@@ -176,11 +176,11 @@ function calcLivePtsValue(rerataHarian, nilaiPtsInput, mode, bH, bU) {
   return null;
 }
 
-function calcLiveSasValue(student, nilaiSasInput, metode, masterTp, kktpMin) {
+function calcLiveSasValue(student, nilaiSasInput, metode, masterTp, kktpMin, weights = [50, 0, 50]) {
   const sasVal = parseScoreVal(nilaiSasInput);
   const nilaiPerTp = student.nilaiPerTp || {};
   let baseSumatif = student.rerataHarianSemester !== null && student.rerataHarianSemester !== undefined
-    ? Number(student.rerataHarianSemester)
+    ? Number(student.rerataSemesterRaw ?? student.rerataHarianSemester)
     : null;
 
   if (metode === 'BOBOT_TP' && masterTp.length > 0) {
@@ -203,16 +203,15 @@ function calcLiveSasValue(student, nilaiSasInput, metode, masterTp, kktpMin) {
     }
   }
 
-  let nilaiAkhirRaw = null;
-  if (baseSumatif !== null && sasVal !== null) {
-    nilaiAkhirRaw = (baseSumatif + sasVal) / 2;
-  } else if (baseSumatif !== null) {
-    nilaiAkhirRaw = baseSumatif;
-  } else if (sasVal !== null) {
-    nilaiAkhirRaw = sasVal;
-  }
-
-  if (nilaiAkhirRaw === null) return null;
+  let total = 0;
+  let divisor = 0;
+  [baseSumatif, student.nilaiUjianPts, sasVal].forEach((value, i) => {
+    if (value == null || !weights[i]) return;
+    total += value * weights[i];
+    divisor += weights[i];
+  });
+  if (!divisor) return null;
+  const nilaiAkhirRaw = total / divisor;
   return Math.min(100, Math.max(1, roundHalfUpClient(nilaiAkhirRaw)));
 }
 
@@ -1441,6 +1440,8 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
     const masterTp = rekapBundle.masterTp || [];
     const kktp = Number(rekapBundle.kktpMin || 70);
     const dirtyCount = Object.keys(dirtySasMap).length;
+    const savedWeights = setting.bobotSas ?? [50, 0, 50];
+    const presets = ['50/0/50', '60/20/20', '50/25/25', '40/30/30', '70/10/20', '100/0/0'];
 
     stageSlot.innerHTML = `
       <form id="sas-setting-form" class="panel" style="margin-bottom:20px;">
@@ -1458,17 +1459,36 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
         </div>
 
         <div class="field" style="margin-top:12px;">
-          <label for="set-metode-sas">Metode Pengolahan Nilai Akhir Semester (PPA 2025)</label>
+          <label for="set-metode-sas">Metode pengolahan nilai harian</label>
           <select id="set-metode-sas" ${!editable ? 'disabled' : ''}>
-            <option value="RATA_RATA" ${setting.metodeSas === 'RATA_RATA' ? 'selected' : ''}>Opsi 1: Rata-rata Sumatif Harian &amp; SAS</option>
+            <option value="RATA_RATA" ${setting.metodeSas === 'RATA_RATA' ? 'selected' : ''}>Opsi 1: Rata-rata sumatif harian</option>
             <option value="BOBOT_TP" ${setting.metodeSas === 'BOBOT_TP' ? 'selected' : ''}>Opsi 2: Pembobotan per Tujuan Pembelajaran (TP)</option>
             <option value="PERSEN_TUNTAS_TP" ${setting.metodeSas === 'PERSEN_TUNTAS_TP' ? 'selected' : ''}>Opsi 3: Persentase Ketuntasan TP terhadap KKTP</option>
           </select>
         </div>
 
-        ${(editable || user.role === 'ADMIN') ? `
+        <fieldset style="min-width:0;margin:16px 0;border:1px solid var(--hairline);" ${!editable || !setting.bobotSas ? 'disabled' : ''}>
+          <legend>Bobot nilai akhir semester</legend>
+          ${!setting.bobotSas ? '<p role="alert">Perbarui Web App Google Apps Script untuk mengatur bobot.</p>' : ''}
+          <div class="field">
+            <label for="sas-preset">Harian / Ujian PTS / Ujian SAS (%)</label>
+            <select id="sas-preset">
+              ${presets.map(p => `<option ${p === savedWeights.join('/') ? 'selected' : ''}>${p}</option>`).join('')}
+              <option value="custom" ${presets.includes(savedWeights.join('/')) ? '' : 'selected'}>Kustom</option>
+            </select>
+          </div>
+          <div class="toolbar-row">
+            ${['Harian', 'Ujian PTS', 'Ujian SAS'].map((name, i) => `<div class="field">
+              <label for="sas-weight-${i}">${name} (%)</label>
+              <input class="sas-weight" id="sas-weight-${i}" type="number" min="0" max="100" step="1" required value="${Number(savedWeights[i])}">
+            </div>`).join('')}
+          </div>
+          <output id="sas-total" aria-live="polite"></output>
+          <p class="section-desc">Gunakan nilai ujian PTS asli. Jika nilai belum lengkap, perhitungan hanya memakai komponen yang sudah terisi sesuai perbandingan bobotnya. Nilai 0 tetap dihitung.</p>
+        </fieldset>
+        ${editable ? `
           <div style="margin-top:16px;display:flex;justify-content:flex-end;">
-            <button type="submit" id="btn-save-sas-setting" class="btn btn-secondary btn-sm">Simpan Metode SAS</button>
+            <button type="submit" id="btn-save-sas-setting" class="btn btn-secondary btn-sm">Simpan metode dan bobot SAS</button>
           </div>
         ` : ''}
       </form>
@@ -1500,6 +1520,7 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
                 <th scope="col" style="width:128px;">NISN</th>
                 <th scope="col" class="sticky-corner">Nama Peserta Didik</th>
                 <th scope="col" style="text-align:center;">Rerata Sumatif Sem.</th>
+                <th scope="col">Ujian PTS</th>
                 <th scope="col" style="text-align:center;">Ujian SAS</th>
                 <th scope="col" style="text-align:center;">Nilai Akhir Sem.</th>
                 <th scope="col" style="text-align:center;">Validasi e-Rapor (T/R)</th>
@@ -1510,7 +1531,7 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
                 const sKey = s.nisn || s.kunci;
                 const d = dirtySasMap[sKey];
                 const sasVal = d ? d.nilaiSas : s.nilaiUjianSas;
-                const liveNa = calcLiveSasValue(s, sasVal, setting.metodeSas || 'RATA_RATA', masterTp, kktp);
+                const liveNa = calcLiveSasValue(s, sasVal, setting.metodeSas || 'RATA_RATA', masterTp, kktp, savedWeights);
                 const below = liveNa !== null && liveNa < kktp;
 
                 return `
@@ -1522,6 +1543,7 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
                       ${s.statusRoster === 'AKTIF_NON_DAPODIK' ? '<span class="tag tag-warn" style="margin-left:4px;">Belum Dapodik</span>' : ''}
                     </th>
                     <td class="mono" style="text-align:center;">${s.rerataHarianSemester ?? '-'}</td>
+                    <td class="mono">${s.nilaiUjianPts ?? '-'}</td>
                     <td style="text-align:center;">
                       <input
                         type="text"
@@ -1556,23 +1578,47 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
 
     const metodeSel = stageSlot.querySelector('#set-metode-sas');
 
+    const inputs = [...stageSlot.querySelectorAll('.sas-weight')];
+    const preset = stageSlot.querySelector('#sas-preset');
+    const weights = () => inputs.map(input => input.valueAsNumber);
+    const validWeights = () => weights().every(w => Number.isInteger(w) && w >= 0 && w <= 100) && weights().reduce((a,b) => a+b, 0) === 100;
     const recalcAllLiveSas = () => {
       const m = metodeSel.value;
+      const valid = validWeights();
+      const total = weights().reduce((a,b) => a+b, 0);
+      const changed = m !== setting.metodeSas || weights().join('/') !== savedWeights.join('/');
+      stageSlot.querySelector('#sas-total').textContent = `Total: ${Number.isFinite(total) ? total + '%' : 'belum lengkap'}. ` + (!valid ? 'Isi angka bulat 0 sampai 100 dengan total 100%.' : changed ? 'Simpan metode dan bobot sebelum menyimpan nilai.' : '');
+      stageSlot.querySelector('#btn-print-sas').disabled = !valid;
+      const save = stageSlot.querySelector('#btn-save-sas');
+      if (save) save.disabled = !valid || changed;
       stageSlot.querySelectorAll('#sas-tbody tr').forEach((tr) => {
         const rIdx = Number(tr.dataset.ridx);
         const student = siswaList[rIdx];
         const sasInp = tr.querySelector('.sas-inp');
-        const liveNa = calcLiveSasValue(student, sasInp.value, m, masterTp, kktp);
+        const liveNa = valid ? calcLiveSasValue(student, sasInp.value, m, masterTp, kktp, weights()) : null;
+        if (!valid || liveNa !== student.nilaiAkhirSemester) tr.lastElementChild.textContent = 'Validasi setelah disimpan';
+        else tr.lastElementChild.textContent = student.statusValidasiErapor ? `${student.statusValidasiErapor} (T:${student.jmlT} R:${student.jmlR})` : 'Menunggu TP/Nilai';
         const cellNa = tr.querySelector('.cell-live-na-sas');
         cellNa.textContent = liveNa !== null ? String(liveNa) : '-';
         cellNa.style.color = (liveNa !== null && liveNa < kktp) ? 'var(--status-err-fg)' : '';
       });
     };
 
+    inputs.forEach(input => input.addEventListener('input', () => {
+      preset.value = 'custom';
+      recalcAllLiveSas();
+    }));
+    preset.addEventListener('change', () => {
+      if (preset.value === 'custom') return inputs[0].focus();
+      preset.value.split('/').forEach((w,i) => { inputs[i].value = w; });
+      recalcAllLiveSas();
+    });
     metodeSel.addEventListener('change', recalcAllLiveSas);
+    recalcAllLiveSas();
 
     stageSlot.querySelector('#sas-setting-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (!editable || !validWeights()) return;
       const btn = stageSlot.querySelector('#btn-save-sas-setting');
       if (btn) {
         btn.disabled = true;
@@ -1586,6 +1632,7 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
           tahunPelajaran: tp,
           semester: sem,
           metodeSas: metodeSel.value,
+          bobotSas: weights(),
           ...(lockChk ? { dikunciAdmin: lockChk.checked ? 'YA' : 'TIDAK' } : {})
         });
         showBanner('Metode hitung Nilai Akhir Semester berhasil disimpan.', 'is-success');
@@ -1594,7 +1641,7 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
         showBanner(err.message, 'is-error');
         if (btn) {
           btn.disabled = false;
-          btn.textContent = 'Simpan Metode SAS';
+          btn.textContent = 'Simpan metode dan bobot SAS';
         }
       }
     });
@@ -1605,9 +1652,10 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
         const tr = stageSlot.querySelector(`#sas-tbody tr[data-ridx="${idx}"]`);
         const rawInp = tr ? tr.querySelector('.sas-inp').value : s.nilaiUjianSas;
         const parsedSas = parseScoreVal(rawInp);
-        const liveNa = calcLiveSasValue(s, parsedSas, m, masterTp, kktp);
+        const liveNa = calcLiveSasValue(s, parsedSas, m, masterTp, kktp, weights());
         return {
           ...s,
+          statusValidasiErapor: liveNa === s.nilaiAkhirSemester ? s.statusValidasiErapor : null,
           nilaiUjianSas: parsedSas,
           nilaiAkhirSemester: liveNa
         };
@@ -1616,6 +1664,7 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
       printNilaiSasMapel({
         rekapBundle,
         metodeSasOverride: m,
+        bobotSas: weights(),
         liveRows,
         config: cfg,
         user,
@@ -1711,7 +1760,10 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
     switchTab(targetTab, false);
   };
 
+  let loadVersion = 0;
   async function loadAllBundle() {
+    const version = ++loadVersion;
+    rekapBundle = null;
     stageSlot.innerHTML = `
       <div class="state-box" aria-busy="true">
         <div class="state-box-title">Memuat data penilaian ${escapeHtml(selectedKelas)} (${escapeHtml(selectedMapel)})...</div>
@@ -1733,11 +1785,9 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
           semester: sem
         })
       ]);
+      if (version !== loadVersion) return;
       rekapBundle = bundleRes;
       formatifList = fmtRes || [];
-      dirtyHarianMap = {};
-      dirtyPtsMap = {};
-      dirtySasMap = {};
       appState.selectedKelas = selectedKelas;
       updateAccessBadge();
       renderCurrentTab();
@@ -1770,11 +1820,13 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
   });
 
   kelasSel.addEventListener('change', () => {
+    dirtyHarianMap = {}; dirtyPtsMap = {}; dirtySasMap = {};
     selectedKelas = kelasSel.value;
     loadAllBundle();
   });
 
   mapelSel.addEventListener('change', () => {
+    dirtyHarianMap = {}; dirtyPtsMap = {}; dirtySasMap = {};
     selectedMapel = mapelSel.value;
     loadAllBundle();
   });

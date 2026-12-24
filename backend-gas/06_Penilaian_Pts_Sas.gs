@@ -18,6 +18,32 @@
  * 1. PENGATURAN PERIODE & KUNCI OPERATOR (pn_periode_setting)
  * ========================================================================== */
 
+function validateBobotSas_(weights) {
+  if (!Array.isArray(weights) || weights.length !== 3 ||
+      !weights.every(w => Number.isInteger(w) && w >= 0 && w <= 100) ||
+      weights.reduce((a, b) => a + b, 0) !== 100) {
+    throw new Error('Bobot harian, PTS, dan SAS harus berupa bilangan bulat 0 sampai 100 dengan total 100%.');
+  }
+  return weights;
+}
+
+// Kolom metode lama tanpa akhiran tetap berarti 50% harian dan 50% SAS.
+function readMetodeSas_(raw) {
+  const [metodeSas, ...parts] = String(raw || 'RATA_RATA').trim().toUpperCase().split('|');
+  return { metodeSas, bobotSas: parts.length ? validateBobotSas_(parts.map(Number)) : [50, 0, 50] };
+}
+
+function weightedSemester_(values, weights) {
+  let total = 0;
+  let divisor = 0;
+  values.forEach((value, i) => {
+    if (value == null || !weights[i]) return;
+    total += value * weights[i];
+    divisor += weights[i];
+  });
+  return divisor ? total / divisor : null;
+}
+
 function getDefaultPeriodeSetting_(tp, sem, kelas, mapel) {
   return {
     tahunPelajaran: tp,
@@ -28,6 +54,7 @@ function getDefaultPeriodeSetting_(tp, sem, kelas, mapel) {
     bobotHarianPts: 50,
     bobotUjianPts: 50,
     metodeSas: 'RATA_RATA',
+    bobotSas: [50, 0, 50],
     dikunciAdmin: false,
     updatedBy: '',
     updatedAt: ''
@@ -64,7 +91,7 @@ function getPeriodeSetting_(kelasRaw, mapelRaw, tahunPelajaranRaw, semesterRaw) 
         modePts: String(r[4] || 'MODE_2_GABUNGAN').trim().toUpperCase(),
         bobotHarianPts: Number(r[5] !== '' ? r[5] : 50),
         bobotUjianPts: Number(r[6] !== '' ? r[6] : 50),
-        metodeSas: String(r[7] || 'RATA_RATA').trim().toUpperCase(),
+        ...readMetodeSas_(r[7]),
         dikunciAdmin: String(r[8] || '').trim().toUpperCase() === 'YA',
         updatedBy: r[9] || '',
         updatedAt: r[10] || ''
@@ -112,7 +139,10 @@ function savePeriodeSetting_(payload, user) {
 
   const actor = String(user.nip !== '-' ? user.nip : user.idGtk);
   const now = nowWib_();
-  const rec = [tp, sem, kelas, mapel, modePts, bobotHarian, bobotUjian, metodeSas, dikunciVal, actor, now];
+  if (!['RATA_RATA', 'BOBOT_TP', 'PERSEN_TUNTAS_TP'].includes(metodeSas)) throw new Error('Metode SAS tidak dikenal.');
+  const weights = validateBobotSas_(payload.bobotSas === undefined ? current.bobotSas : payload.bobotSas);
+  const methodCell = weights.join('|') === '50|0|50' ? metodeSas : [metodeSas, ...weights].join('|');
+  const rec = [tp, sem, kelas, mapel, modePts, bobotHarian, bobotUjian, methodCell, dikunciVal, actor, now];
 
   const ss = getSpreadsheet_();
   const sh = getWritablePnSheet_(ss, 'pn_periode_setting');
@@ -1055,14 +1085,7 @@ function getRekapPenilaianKelasMapel_(kelasRaw, mapelRaw, tahunPelajaranRaw, sem
       }
     }
 
-    let nilaiAkhirRaw = null;
-    if (baseSumatif !== null && ujian.nilaiSas !== null) {
-      nilaiAkhirRaw = (baseSumatif + ujian.nilaiSas) / 2;
-    } else if (baseSumatif !== null) {
-      nilaiAkhirRaw = baseSumatif;
-    } else if (ujian.nilaiSas !== null) {
-      nilaiAkhirRaw = ujian.nilaiSas;
-    }
+    const nilaiAkhirRaw = weightedSemester_([baseSumatif, ujian.nilaiPts, ujian.nilaiSas], setting.bobotSas);
 
     // e-Rapor kolom G wajib bilangan bulat 1..100
     const nilaiAkhirErapor = nilaiAkhirRaw !== null
@@ -1084,6 +1107,7 @@ function getRekapPenilaianKelasMapel_(kelasRaw, mapelRaw, tahunPelajaranRaw, sem
       nilaiUjianPts: ujian.nilaiPts,
       nilaiRaporPts: nilaiRaporPts,
       rerataHarianSemester: rerataHarianSemester !== null ? Math.round(rerataHarianSemester * 100) / 100 : null,
+      rerataSemesterRaw: rerataHarianSemester,
       nilaiUjianSas: ujian.nilaiSas,
       nilaiAkhirSemester: nilaiAkhirErapor,
       nilaiPerTp: nilaiPerTp,

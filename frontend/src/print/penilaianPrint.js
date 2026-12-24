@@ -459,6 +459,7 @@ export function printNilaiPtsMapel({
 export function printNilaiSasMapel({
   rekapBundle,
   metodeSasOverride = '',
+  bobotSas = rekapBundle?.setting?.bobotSas ?? [50, 0, 50],
   liveRows = null,
   config = {},
   user = null,
@@ -475,17 +476,19 @@ export function printNilaiSasMapel({
       <span><strong>Kelas:</strong> ${escapeHtml(rekapBundle.kelas)}</span>
       <span><strong>Muatan Pelajaran:</strong> ${escapeHtml(rekapBundle.mapel)}</span>
       <span><strong>KKTP:</strong> ${kktp}</span>
-      <span><strong>Metode Nilai Akhir:</strong> ${escapeHtml(metode)}</span>
+      <span><strong>Metode harian:</strong> ${escapeHtml(metode)}</span>
+      <span>Harian / Ujian PTS / SAS: ${escapeHtml(bobotSas.join('% / '))}%</span>
     </div>
     <table class="p-tbl">
       <colgroup>
         <col style="width:10mm;">
         <col style="width:25mm;">
         <col>
-        <col style="width:25mm;">
-        <col style="width:23mm;">
-        <col style="width:26mm;">
-        <col style="width:30mm;">
+        <col style="width:20mm;">
+        <col style="width:16mm;">
+        <col style="width:16mm;">
+        <col style="width:20mm;">
+        <col style="width:28mm;">
       </colgroup>
       <thead>
         <tr>
@@ -493,6 +496,7 @@ export function printNilaiSasMapel({
           <th>NISN</th>
           <th>Nama Peserta Didik</th>
           <th>Rerata Sumatif</th>
+          <th>Ujian PTS</th>
           <th>Ujian SAS</th>
           <th>Nilai Akhir Sem.</th>
           <th>Validasi T/R e-Rapor</th>
@@ -511,6 +515,7 @@ export function printNilaiSasMapel({
               <td class="c mono">${escapeHtml(s.nisn || '-')}</td>
               <td>${escapeHtml(s.nama)}${s.statusRoster === 'AKTIF_NON_DAPODIK' ? ' *' : ''}</td>
               <td class="c mono">${s.rerataHarianSemester ?? '-'}</td>
+              <td class="c mono">${s.nilaiUjianPts ?? '-'}</td>
               <td class="c mono">${s.nilaiUjianSas ?? '-'}</td>
               <td class="c mono b ${low ? 'low' : ''}">${na ?? '-'}</td>
               <td class="c">${escapeHtml(trInfo)}</td>
