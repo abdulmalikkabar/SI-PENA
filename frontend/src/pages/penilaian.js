@@ -8,6 +8,19 @@ import {
   printNilaiSasMapel
 } from '../print/penilaianPrint.js';
 
+import { evaluateEraporRowValidity } from '../lib/eraporExcel.js';
+
+function ketuntasanTp(student, tps, kktp) {
+  if (!tps.length) return 'Belum ada TP';
+  const scores = tps.map(t => student.nilaiPerTp?.[t.idTp]).filter(v => v != null);
+  const passed = scores.filter(v => v >= kktp).length;
+  const missing = tps.length - scores.length;
+  const summary = `${passed}/${tps.length} tuntas`;
+  if (missing) return `${summary}, ${missing} belum dinilai`;
+  if (!passed) return `${summary}, perlu remedial`;
+  return passed === tps.length ? `${summary} (semua TP)` : `${summary}, ${tps.length - passed} belum tuntas`;
+}
+
 const FONDASI_FASE_A = [
   { code: 'FONDASI_1', label: '1. Mengenal nilai agama dan budi pekerti' },
   { code: 'FONDASI_2', label: '2. Kematangan emosi untuk berkegiatan di lingkungan belajar' },
@@ -1523,7 +1536,9 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
                 <th scope="col">Ujian PTS</th>
                 <th scope="col" style="text-align:center;">Ujian SAS</th>
                 <th scope="col" style="text-align:center;">Nilai Akhir Sem.</th>
-                <th scope="col" style="text-align:center;">Validasi e-Rapor (T/R)</th>
+                <th scope="col">Ketuntasan TP (KKTP ${kktp})</th>
+                <th scope="col">Capaian e-Rapor (T/R)</th>
+                <th scope="col">Detail</th>
               </tr>
             </thead>
             <tbody id="sas-tbody">
@@ -1562,11 +1577,9 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
                     <td class="mono cell-live-na-sas" style="text-align:center;font-weight:700;font-size:1rem;${below ? 'color:var(--status-err-fg);' : ''}">
                       ${liveNa ?? '-'}
                     </td>
-                    <td style="text-align:center;">
-                      ${s.statusValidasiErapor
-                        ? `<span class="tag ${s.statusValidasiErapor === 'Valid' ? 'tag-ok' : 'tag-warn'}">${escapeHtml(s.statusValidasiErapor)} (T:${s.jmlT} R:${s.jmlR})</span>`
-                        : '<span style="color:var(--ink-subtle);font-size:0.75rem;">Menunggu TP/Nilai</span>'}
-                    </td>
+                    <td>${escapeHtml(ketuntasanTp(s, masterTp, kktp))}</td>
+                    <td class="sas-tr-status"></td>
+                    <td><button type="button" class="btn btn-tertiary btn-sm tp-detail" data-index="${rIdx}" aria-label="Detail capaian TP ${escapeHtml(s.nama)}">Detail capaian TP</button></td>
                   </tr>
                 `;
               }).join('')}
@@ -1577,6 +1590,70 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
     `;
 
     const metodeSel = stageSlot.querySelector('#set-metode-sas');
+    const dialog = document.createElement('dialog');
+    dialog.className = 'carbon-dialog';
+    dialog.setAttribute('aria-labelledby', 'tp-detail-title');
+    stageSlot.appendChild(dialog);
+    stageSlot.querySelectorAll('.tp-detail').forEach(button => button.addEventListener('click', () => {
+      const student = siswaList[Number(button.dataset.index)];
+      const grade = student.nilaiAkhirSemester;
+      const pending = Object.keys(dirtySasMap).length || Object.keys(dirtyHarianMap).length || Object.keys(dirtyPtsMap).length || metodeSel.value !== setting.metodeSas || weights().join('/') !== savedWeights.join('/') || stageSlot.querySelector('#sas-kunci-admin')?.checked !== (user.role === 'ADMIN' ? Boolean(setting.dikunciAdmin) : undefined);
+      const canChoose = !pending && editable && grade != null && masterTp.length > 0 && student.overrideTr !== undefined;
+      const scores = masterTp.map(t => student.nilaiPerTp?.[t.idTp]);
+      const measured = scores.filter(v => v != null);
+      const tied = measured.length > 1 && Math.max(...measured) - Math.min(...measured) < 1e-9;
+      dialog.innerHTML = `
+        <form>
+          <div class="carbon-dialog-head"><h2 id="tp-detail-title" class="section-title">Detail capaian TP: ${escapeHtml(student.nama)}</h2></div>
+          <div class="carbon-dialog-body">
+            <strong>${escapeHtml(ketuntasanTp(student, masterTp, kktp))} | KKTP ${kktp}</strong>
+            <p>Nilai akhir tersimpan: ${grade ?? '-'}. T menandai kekuatan siswa. R menandai kompetensi yang perlu ditingkatkan, bukan berarti tidak tuntas.</p>
+            ${pending ? '<p>Simpan perubahan nilai dan pengaturan terlebih dahulu agar pilihan sesuai nilai terbaru.</p>' : !masterTp.length ? '<p>Tambahkan TP di tab Tujuan Pembelajaran.</p>' : grade == null ? '<p>Simpan nilai terlebih dahulu.</p>' : student.overrideTr === undefined ? '<p>Perbarui Google Apps Script untuk mengaktifkan pilihan guru.</p>' : tied && grade < 100 ? '<p>Nilai TP sama. Gunakan hasil observasi untuk memilih capaian.</p>' : ''}
+            ${masterTp.map((t,i) => {
+              const score = scores[i];
+              const code = student.trByTp?.[t.idTp] || '';
+              return `<div class="field"><label for="tr-${i}"><strong>${escapeHtml(t.kodeTp)}</strong>: ${escapeHtml(t.deskripsiTp)}<br>${score == null ? 'Belum dinilai' : `${Number(score.toFixed(2))} (${score >= kktp ? 'Tuntas' : 'Belum tuntas'})`}</label>
+                <select id="tr-${i}" ${canChoose ? '' : 'disabled'}><option value="">Tanpa tanda</option><option value="T" ${code === 'T' ? 'selected' : ''}>T: Kekuatan</option><option value="R" ${code === 'R' ? 'selected' : ''}>R: Perlu ditingkatkan</option></select></div>`;
+            }).join('')}
+            <p role="status"></p>
+          </div>
+          <div class="carbon-dialog-foot" style="flex-wrap:wrap"><button type="button" class="btn btn-ghost" data-close>Tutup</button>
+            ${canChoose ? '<button type="button" class="btn btn-tertiary" data-reset>Kembali otomatis</button><button class="btn btn-primary" type="submit">Simpan capaian</button>' : ''}
+          </div>
+        </form>`;
+      dialog.querySelector('[data-close]').onclick = () => dialog.close();
+      const choices = [...dialog.querySelectorAll('select')];
+      const status = dialog.querySelector('[role=status]');
+      const selection = () => Object.fromEntries(masterTp.map((t,i) => [t.idTp, choices[i].value]));
+      const validate = () => {
+        const result = evaluateEraporRowValidity(grade, selection(), masterTp.map(t => ({colLetter:t.idTp})));
+        status.textContent = result.reason;
+        return result.excelFormulaValid;
+      };
+      if (canChoose) {
+        const save = async reset => {
+          if (!reset && !validate()) return;
+          const controls = dialog.querySelectorAll('button,select');
+          controls.forEach(el => { el.disabled = true; });
+          status.textContent = 'Menyimpan capaian...';
+          try {
+            await callApi('saveUjianPeriodeBatch', {kelas:selectedKelas, mapel:selectedMapel, tahunPelajaran:tp, semester:sem,
+              items:[{nisn:student.nisn, kunci:student.kunci, overrideTr:reset ? {} : selection()}]});
+            dialog.close();
+            showBanner('Capaian tersimpan. Nilai ujian tidak berubah.');
+            await loadAllBundle();
+          } catch (err) {
+            status.textContent = err.message;
+            controls.forEach(el => { el.disabled = false; });
+          }
+        };
+        dialog.querySelector('form').onsubmit = event => { event.preventDefault(); save(false); };
+        dialog.querySelector('[data-reset]').onclick = () => save(true);
+        choices.forEach(el => el.onchange = validate);
+        validate();
+      }
+      openModal(dialog);
+    }));
 
     const inputs = [...stageSlot.querySelectorAll('.sas-weight')];
     const preset = stageSlot.querySelector('#sas-preset');
@@ -1596,8 +1673,11 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
         const student = siswaList[rIdx];
         const sasInp = tr.querySelector('.sas-inp');
         const liveNa = valid ? calcLiveSasValue(student, sasInp.value, m, masterTp, kktp, weights()) : null;
-        if (!valid || liveNa !== student.nilaiAkhirSemester) tr.lastElementChild.textContent = 'Validasi setelah disimpan';
-        else tr.lastElementChild.textContent = student.statusValidasiErapor ? `${student.statusValidasiErapor} (T:${student.jmlT} R:${student.jmlR})` : 'Menunggu TP/Nilai';
+        const status = tr.querySelector('.sas-tr-status');
+        if (!valid || liveNa !== student.nilaiAkhirSemester) status.textContent = 'Validasi setelah disimpan';
+        else if (student.overrideTr === undefined) status.textContent = 'Perbarui Google Apps Script';
+        else if (student.statusValidasiErapor === 'Pilih capaian') status.textContent = 'Pilih capaian';
+        else status.textContent = student.statusValidasiErapor ? `${student.statusValidasiErapor} (T:${student.jmlT} R:${student.jmlR})` : 'Menunggu TP/Nilai';
         const cellNa = tr.querySelector('.cell-live-na-sas');
         cellNa.textContent = liveNa !== null ? String(liveNa) : '-';
         cellNa.style.color = (liveNa !== null && liveNa < kktp) ? 'var(--status-err-fg)' : '';
@@ -1656,6 +1736,7 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
         return {
           ...s,
           statusValidasiErapor: liveNa === s.nilaiAkhirSemester ? s.statusValidasiErapor : null,
+          ketuntasanTp: ketuntasanTp(s, masterTp, kktp),
           nilaiUjianSas: parsedSas,
           nilaiAkhirSemester: liveNa
         };

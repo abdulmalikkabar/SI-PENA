@@ -186,13 +186,13 @@ export function renderEraporPage(container, appState) {
       const autoTr = computeAutoTrForTemplateTps(nilaiG, parsedTemplate.tpColumns, scoresByCol);
 
       // Utamakan override T/R dari aplikasi atau nilai T/R yang sudah ada pada template
-      const trByCol = { ...autoTr };
+      const trByCol = matched && matched.overrideTr !== undefined ? {} : { ...autoTr };
       parsedTemplate.tpColumns.forEach((tpCol) => {
         const appTpId = appTpIdByColLetter[tpCol.colLetter];
         const savedCode = matched && appTpId && matched.trByTp ? matched.trByTp[appTpId] : '';
-        if (savedCode === 'T' || savedCode === 'R') {
+        if (matched?.overrideTr !== undefined && (savedCode === 'T' || savedCode === 'R')) {
           trByCol[tpCol.colLetter] = savedCode;
-        } else if (!trByCol[tpCol.colLetter] && tStu.existingTr[tpCol.colLetter]) {
+        } else if (!matched && !trByCol[tpCol.colLetter] && tStu.existingTr[tpCol.colLetter]) {
           trByCol[tpCol.colLetter] = tStu.existingTr[tpCol.colLetter];
         }
       });
@@ -280,7 +280,7 @@ export function renderEraporPage(container, appState) {
             Simpan TP &amp; UUID Template ke Database
           </button>
           <button type="button" id="btn-auto-balance-tr" class="btn btn-tertiary btn-sm">
-            Reset Otomatis T/R Sesuai Skor
+            Pulihkan capaian tersimpan
           </button>
           <button type="button" id="btn-download-erapor" class="btn btn-primary btn-sm">
             ${iconSvg('download')}
@@ -346,7 +346,7 @@ export function renderEraporPage(container, appState) {
                           data-col="${escapeHtml(tpCol.colLetter)}"
                           data-tr="T"
                           aria-pressed="${cur === 'T' ? 'true' : 'false'}"
-                          title="Tercapai (T)"
+                          title="Capaian tertinggi (T)"
                         >T</button>
                         <button
                           type="button"
@@ -402,7 +402,7 @@ export function renderEraporPage(container, appState) {
     previewContainer.querySelector('#btn-auto-balance-tr').addEventListener('click', () => {
       matchTemplateWithApp();
       renderFeederPreviewBox(previewContainer);
-      showBanner('Pilihan T dan R diatur ulang otomatis berdasarkan skor TP tertinggi dan terendah.', 'is-success');
+      showBanner('Pilihan T/R kembali mengikuti data penilaian tersimpan.', 'is-success');
     });
 
     previewContainer.querySelector('#btn-sync-tp-uuid').addEventListener('click', async (e) => {

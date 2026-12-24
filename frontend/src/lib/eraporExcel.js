@@ -153,16 +153,8 @@ export function computeAutoTrForTemplateTps(nilaiAkhirInt, tpColumns, appTpScore
     return out;
   }
 
-  if (scored.length === 1) {
-    out[scored[0].colLetter] = 'R';
-    return out;
-  }
-
-  const withScores = scored.filter(x => x.score !== null);
-  const pool = withScores.length >= 2 ? withScores : scored;
-  const sortedDesc = pool.slice().sort((a, b) =>
-    ((b.score !== null ? b.score : 50) - (a.score !== null ? a.score : 50)) || (a.idx - b.idx)
-  );
+  const sortedDesc = scored.filter(x => x.score !== null).sort((a,b) => b.score - a.score);
+  if (sortedDesc.length < 2 || sortedDesc[0].score - sortedDesc[sortedDesc.length - 1].score < 1e-9) return out;
 
   const highest = sortedDesc[0];
   const lowest = sortedDesc[sortedDesc.length - 1];

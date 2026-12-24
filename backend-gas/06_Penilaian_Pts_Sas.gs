@@ -916,6 +916,8 @@ function buildAutoTrErapor_(nilaiRaporInt, tpList, nilaiPerTpMap, overrideTrMap)
     };
   });
 
+  const measured = scoredTps.filter(t => t.score !== null);
+  const needsChoice = nilaiRaporInt < 100 && (measured.length < 2 || measured.every(t => Math.abs(t.score - measured[0].score) < 1e-9));
   if (nilaiRaporInt === 100) {
     // Aturan G=100: jumlah R wajib 0, minimal 1 TP berisi "T"
     const sortedDesc = scoredTps.slice().sort((a, b) =>
@@ -925,13 +927,8 @@ function buildAutoTrErapor_(nilaiRaporInt, tpList, nilaiPerTpMap, overrideTrMap)
       trByTp[sortedDesc[0].idTp] = 'T';
     }
   } else {
-    // Aturan G<100: minimal 1 TP = "T" (tertinggi) dan minimal 1 TP = "R" (terendah)
-    if (scoredTps.length >= 2) {
-      const withScore = scoredTps.filter(x => x.score !== null);
-      const pool = withScore.length >= 2 ? withScore : scoredTps;
-      const sortedDesc = pool.slice().sort((a, b) =>
-        ((b.score !== null ? b.score : 50) - (a.score !== null ? a.score : 50)) || (a.idx - b.idx)
-      );
+    if (!needsChoice) {
+      const sortedDesc = measured.sort((a, b) => b.score - a.score);
       const highest = sortedDesc[0];
       const lowest = sortedDesc[sortedDesc.length - 1];
       trByTp[highest.idTp] = 'T';
@@ -967,7 +964,7 @@ function buildAutoTrErapor_(nilaiRaporInt, tpList, nilaiPerTpMap, overrideTrMap)
     trByTp: trByTp,
     jmlT: jmlT,
     jmlR: jmlR,
-    statusValidasiL: statusL
+    statusValidasiL: needsChoice && !jmlR ? 'Pilih capaian' : statusL
   };
 }
 
@@ -1111,6 +1108,7 @@ function getRekapPenilaianKelasMapel_(kelasRaw, mapelRaw, tahunPelajaranRaw, sem
       nilaiUjianSas: ujian.nilaiSas,
       nilaiAkhirSemester: nilaiAkhirErapor,
       nilaiPerTp: nilaiPerTp,
+      overrideTr: ujian.overrideTr,
       trByTp: trResult.trByTp,
       jmlT: trResult.jmlT,
       jmlR: trResult.jmlR,

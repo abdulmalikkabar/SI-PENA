@@ -499,7 +499,7 @@ export function printNilaiSasMapel({
           <th>Ujian PTS</th>
           <th>Ujian SAS</th>
           <th>Nilai Akhir Sem.</th>
-          <th>Validasi T/R e-Rapor</th>
+          <th>Ketuntasan TP / T/R e-Rapor</th>
         </tr>
       </thead>
       <tbody>
@@ -518,7 +518,7 @@ export function printNilaiSasMapel({
               <td class="c mono">${s.nilaiUjianPts ?? '-'}</td>
               <td class="c mono">${s.nilaiUjianSas ?? '-'}</td>
               <td class="c mono b ${low ? 'low' : ''}">${na ?? '-'}</td>
-              <td class="c">${escapeHtml(trInfo)}</td>
+              <td class="c">${escapeHtml(s.ketuntasanTp || '')}<br>${escapeHtml(s.statusValidasiErapor === 'Pilih capaian' ? 'Pilih capaian' : trInfo)}</td>
             </tr>
           `;
         }).join('')}
