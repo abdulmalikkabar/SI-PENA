@@ -1,5 +1,6 @@
 import { callApi } from '../lib/api.js';
 import { escapeHtml, openModal, iconSvg, announcePolite } from '../lib/ui.js';
+import { printRekapPortofolio } from '../print/penilaianPrint.js';
 
 function readFileAsBase64(file) {
   return new Promise((resolve, reject) => {
@@ -48,6 +49,7 @@ export function renderPortofolioPage(container, appState) {
   let searchQ = '';
   let rosterSiswa = [];
   let portofolioList = [];
+  let currentKepsek = bootstrap.kepsek || null;
   let deletePortoId = '';
 
   container.innerHTML = `
@@ -60,6 +62,10 @@ export function renderPortofolioPage(container, appState) {
         </p>
       </div>
       <div class="page-actions">
+        <button type="button" id="btn-print-porto" class="btn btn-ghost">
+          ${iconSvg('print')}
+          <span>Cetak Portofolio (A4)</span>
+        </button>
         ${canWrite ? `
           <button type="button" id="btn-add-porto" class="btn btn-primary">
             ${iconSvg('plus')}
@@ -206,7 +212,7 @@ export function renderPortofolioPage(container, appState) {
     openModal(portoDialog);
   }
 
-  function renderTable() {
+  function getFilteredPortofolio() {
     const namaByKey = {};
     rosterSiswa.forEach((s) => { namaByKey[s.nisn || s.kunci] = s.nama; });
 
@@ -221,6 +227,11 @@ export function renderPortofolioPage(container, appState) {
         String(p.refleksiGuru || '').toLowerCase().includes(q)
       );
     });
+    return { filtered, namaByKey };
+  }
+
+  function renderTable() {
+    const { filtered, namaByKey } = getFilteredPortofolio();
 
     if (filtered.length === 0) {
       stageSlot.innerHTML = `
@@ -308,6 +319,7 @@ export function renderPortofolioPage(container, appState) {
         callApi('getPortofolio', { kelas: selectedKelas, tahunPelajaran: tp, semester: sem })
       ]);
       rosterSiswa = rosRes.siswa || [];
+      if (rosRes.kepsek) currentKepsek = rosRes.kepsek;
       portofolioList = portoRes || [];
       appState.selectedKelas = selectedKelas;
       renderTable();
@@ -337,6 +349,20 @@ export function renderPortofolioPage(container, appState) {
   });
 
   container.querySelector('#prt-reload-btn').addEventListener('click', loadPortofolio);
+  container.querySelector('#btn-print-porto').addEventListener('click', () => {
+    const { filtered, namaByKey } = getFilteredPortofolio();
+    printRekapPortofolio({
+      kelas: selectedKelas,
+      mapelFilter: filterMapel,
+      tahunPelajaran: tp,
+      semester: sem,
+      items: filtered,
+      namaByKey,
+      config: cfg,
+      user,
+      kepsek: currentKepsek
+    });
+  });
   container.querySelector('#btn-add-porto')?.addEventListener('click', () => openPortoModal(null));
   container.querySelectorAll('.btn-close-porto').forEach(b => b.addEventListener('click', () => portoDialog.close()));
 

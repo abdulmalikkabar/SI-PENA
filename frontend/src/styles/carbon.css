@@ -958,12 +958,15 @@ textarea:focus {
 .carbon-tabs {
   display: flex;
   overflow-x: auto;
+  scroll-snap-type: inline proximity;
   border-bottom: 1px solid var(--hairline);
   margin-bottom: 24px;
   gap: 0;
 }
 
 .carbon-tab {
+  flex: none;
+  scroll-snap-align: start;
   min-height: 48px;
   padding: 12px 20px;
   background: var(--canvas);

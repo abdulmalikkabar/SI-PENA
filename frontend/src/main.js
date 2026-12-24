@@ -55,7 +55,9 @@ function getNavGroups(role) {
     {
       title: 'Penilaian & e-Rapor',
       items: [
-        { hash: '#penilaian', label: 'Input Nilai & Asesmen', icon: 'grade' },
+        { hash: '#penilaian', label: 'Nilai Harian, TP & Formatif', icon: 'grade' },
+        { hash: '#penilaian-pts', label: 'Input Nilai PTS (Mid)', icon: 'grade' },
+        { hash: '#penilaian-sas', label: 'Input Nilai SAS (Semester)', icon: 'grade' },
         { hash: '#rapor-pts', label: 'Leger & Cetak Rapor PTS', icon: 'report' },
         { hash: '#erapor', label: 'Feeder Excel e-Rapor', icon: 'erapor' },
         { hash: '#portofolio', label: 'Portofolio Karya Siswa', icon: 'pelengkap' }
@@ -268,6 +270,8 @@ function resolveValidHash(rawHash, role) {
   const h = String(rawHash || '#dashboard').trim();
   if (h === '#operator' && role === 'ADMIN') return '#operator';
   if (h === '#penilaian') return '#penilaian';
+  if (h === '#penilaian-pts') return '#penilaian-pts';
+  if (h === '#penilaian-sas') return '#penilaian-sas';
   if (h === '#rapor-pts') return '#rapor-pts';
   if (h === '#erapor') return '#erapor';
   if (h === '#portofolio') return '#portofolio';
@@ -295,10 +299,49 @@ function mountPageContent(targetHash) {
 
   updateActiveNavIndicators(targetHash);
 
-  if (targetHash === '#penilaian') {
-    document.title = 'Input Nilai & Asesmen | SDN 15 Bunga Pasang';
-    renderPenilaianPage(mainEl, appState);
-  } else if (targetHash === '#rapor-pts') {
+  const isPenilaianRoute =
+    targetHash === '#penilaian' ||
+    targetHash === '#penilaian-pts' ||
+    targetHash === '#penilaian-sas';
+
+  if (isPenilaianRoute) {
+    const initialTab = targetHash === '#penilaian-pts'
+      ? 'pts'
+      : (targetHash === '#penilaian-sas' ? 'sas' : 'sumatif');
+
+    document.title = targetHash === '#penilaian-pts'
+      ? 'Input Nilai PTS | SDN 15 Bunga Pasang'
+      : (targetHash === '#penilaian-sas'
+        ? 'Input Nilai SAS | SDN 15 Bunga Pasang'
+        : 'Nilai Harian, TP & Formatif | SDN 15 Bunga Pasang');
+
+    if (mainEl.dataset.mountedView === 'penilaian' && typeof mainEl.__switchPenilaianTab === 'function') {
+      mainEl.__switchPenilaianTab(initialTab);
+      return;
+    }
+
+    mainEl.dataset.mountedView = 'penilaian';
+    renderPenilaianPage(mainEl, appState, initialTab, (tabId) => {
+      const syncedHash = tabId === 'pts'
+        ? '#penilaian-pts'
+        : (tabId === 'sas' ? '#penilaian-sas' : '#penilaian');
+      if (window.location.hash !== syncedHash) {
+        window.history.replaceState(null, '', syncedHash);
+      }
+      updateActiveNavIndicators(syncedHash);
+      document.title = syncedHash === '#penilaian-pts'
+        ? 'Input Nilai PTS | SDN 15 Bunga Pasang'
+        : (syncedHash === '#penilaian-sas'
+          ? 'Input Nilai SAS | SDN 15 Bunga Pasang'
+          : 'Nilai Harian, TP & Formatif | SDN 15 Bunga Pasang');
+    });
+    return;
+  }
+
+  delete mainEl.__switchPenilaianTab;
+  mainEl.dataset.mountedView = targetHash;
+
+  if (targetHash === '#rapor-pts') {
     document.title = 'Leger & Rapor PTS | SDN 15 Bunga Pasang';
     renderRaporPtsPage(mainEl, appState);
   } else if (targetHash === '#erapor') {

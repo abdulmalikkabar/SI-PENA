@@ -1,6 +1,7 @@
 import { callApi } from '../lib/api.js';
 import { escapeHtml, iconSvg, announcePolite } from '../lib/ui.js';
 import { printCoverRaporPts, printLembarRaporPts } from '../print/raporPtsPrint.js';
+import { printTabelLegerPts, printCatatanWaliPts } from '../print/penilaianPrint.js';
 
 function canEditWaliData(user, kelas) {
   if (!user) return false;
@@ -111,6 +112,10 @@ export function renderRaporPtsPage(container, appState) {
         </p>
       </div>
       <div class="page-actions">
+        <button type="button" id="pts-print-leger-btn" class="btn btn-ghost">
+          ${iconSvg('print')}
+          <span>Cetak Leger (A4)</span>
+        </button>
         <button type="button" id="pts-xlsx-btn" class="btn btn-ghost">
           ${iconSvg('download')}
           <span>Unduh Leger (.xlsx)</span>
@@ -298,9 +303,15 @@ export function renderRaporPtsPage(container, appState) {
           <h2 class="section-title">Catatan Wali Kelas &amp; Verifikasi Ketidakhadiran Rapor</h2>
           <p class="section-desc">Ketidakhadiran ditarik otomatis dari rekap absensi digital; Wali Kelas dapat menyesuaikan angka atau menulis catatan motivasi siswa.</p>
         </div>
-        ${editable ? `
-          <button type="button" id="btn-save-catatan-wali" class="btn btn-primary btn-sm">Simpan Catatan &amp; Absen Rapor</button>
-        ` : `<span class="tag">Hanya Wali Kelas / Operator dapat mengubah</span>`}
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <button type="button" id="btn-print-catatan-wali" class="btn btn-ghost btn-sm">
+            ${iconSvg('print')}
+            <span>Cetak Catatan &amp; Absen (A4)</span>
+          </button>
+          ${editable ? `
+            <button type="button" id="btn-save-catatan-wali" class="btn btn-primary btn-sm">Simpan Catatan &amp; Absen Rapor</button>
+          ` : `<span class="tag">Hanya Wali Kelas / Operator dapat mengubah</span>`}
+        </div>
       </div>
 
       <div tabindex="0" role="region" aria-label="Tabel catatan wali kelas" class="table-wrapper">
@@ -343,6 +354,26 @@ export function renderRaporPtsPage(container, appState) {
         </table>
       </div>
     `;
+
+    stageSlot.querySelector('#btn-print-catatan-wali').addEventListener('click', () => {
+      const liveWaliMap = { ...waliExtraMap };
+      stageSlot.querySelectorAll('#wali-catatan-tbody tr').forEach((tr) => {
+        const sKey = tr.dataset.skey;
+        liveWaliMap[sKey] = {
+          ...(liveWaliMap[sKey] || {}),
+          sakitManual: Number(tr.querySelector('[data-f="sakit"]').value || 0),
+          izinManual: Number(tr.querySelector('[data-f="izin"]').value || 0),
+          alpaManual: Number(tr.querySelector('[data-f="alpa"]').value || 0),
+          catatanWali: tr.querySelector('[data-f="catatan"]').value.trim()
+        };
+      });
+      printCatatanWaliPts({
+        raporData,
+        waliExtraMap: liveWaliMap,
+        tempatTanggalOverride: tglInp.value.trim(),
+        config: cfg
+      });
+    });
 
     stageSlot.querySelector('#btn-save-catatan-wali')?.addEventListener('click', async (e) => {
       const btn = e.currentTarget;
@@ -449,6 +480,17 @@ export function renderRaporPtsPage(container, appState) {
   });
 
   container.querySelector('#pts-reload-btn').addEventListener('click', loadRaporData);
+
+  container.querySelector('#pts-print-leger-btn').addEventListener('click', () => {
+    if (!raporData) return;
+    printTabelLegerPts({
+      raporData: {
+        ...raporData,
+        tempatTanggalPts: tglInp.value.trim() || raporData.tempatTanggalPts
+      },
+      config: cfg
+    });
+  });
 
   container.querySelector('#pts-print-cover-all').addEventListener('click', () => {
     if (!raporData) return;

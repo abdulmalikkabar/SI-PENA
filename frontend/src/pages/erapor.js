@@ -9,6 +9,7 @@ import {
   normalizeNamaClient,
   triggerExcelDownload
 } from '../lib/eraporExcel.js';
+import { printPratinjauFeederErapor, printRekapNilaiAkademik } from '../print/penilaianPrint.js';
 
 const KODE_AKADEMIK_COLUMNS = [
   'AGAMA', 'PKN', 'B_INDO', 'MM', 'IPAS', 'SBDP', 'PJOK', 'B_INGG', 'PQ', 'BAM', 'KKA', 'TKA'
@@ -34,6 +35,7 @@ export function renderEraporPage(container, appState) {
   const { bootstrap } = appState;
   const user = bootstrap.user || {};
   const cfg = bootstrap.config || {};
+  const kepsek = bootstrap.kepsek || null;
   const tp = cfg.tahun_pelajaran || '2026/2027';
   const sem = String(cfg.semester_aktif || 'I').toUpperCase();
   const kelasList = bootstrap.kelasList || [];
@@ -108,6 +110,30 @@ export function renderEraporPage(container, appState) {
       ? `<div class="notice-banner ${kind}">${escapeHtml(msg)}</div>`
       : '';
     if (msg) announcePolite(msg);
+  }
+
+  function handlePrintFeederA4() {
+    if (!rekapBundle && !parsedTemplate) {
+      showBanner('Data nilai belum selesai dimuat untuk dicetak.', 'is-warning');
+      return;
+    }
+    const tpCols = parsedTemplate ? parsedTemplate.tpColumns : [];
+    const evaluatedRows = parsedTemplate
+      ? rowPlans.map(rp => ({ rp, ev: evaluateEraporRowValidity(rp.nilaiG, rp.trByCol, tpCols) }))
+      : [];
+
+    printPratinjauFeederErapor({
+      kelas: selectedKelas,
+      mapel: selectedMapel,
+      tahunPelajaran: tp,
+      semester: sem,
+      tpCols,
+      evaluatedRows,
+      rekapBundle,
+      config: cfg,
+      user,
+      kepsek
+    });
   }
 
   function matchTemplateWithApp() {
@@ -246,6 +272,10 @@ export function renderEraporPage(container, appState) {
           <p class="section-desc">Sel yang diinjeksi hanya <code>G7:G${6 + rowPlans.length}</code> dan <code>${escapeHtml(tpCols[0].colLetter)}7:${escapeHtml(tpCols[tpCols.length - 1].colLetter)}${6 + rowPlans.length}</code>.</p>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button type="button" id="btn-print-erapor-box" class="btn btn-ghost btn-sm">
+            ${iconSvg('print')}
+            <span>Cetak Pratinjau (A4)</span>
+          </button>
           <button type="button" id="btn-sync-tp-uuid" class="btn btn-ghost btn-sm">
             Simpan TP &amp; UUID Template ke Database
           </button>
@@ -367,6 +397,8 @@ export function renderEraporPage(container, appState) {
       });
     });
 
+    previewContainer.querySelector('#btn-print-erapor-box').addEventListener('click', handlePrintFeederA4);
+
     previewContainer.querySelector('#btn-auto-balance-tr').addEventListener('click', () => {
       matchTemplateWithApp();
       renderFeederPreviewBox(previewContainer);
@@ -484,6 +516,10 @@ export function renderEraporPage(container, appState) {
             }).join('')}
           </select>
         </div>
+        <button type="button" id="btn-print-erapor-toolbar" class="btn btn-ghost">
+          ${iconSvg('print')}
+          <span>Cetak Arsip Nilai e-Rapor (A4)</span>
+        </button>
       </div>
 
       <div id="erp-nondapodik-alert"></div>
@@ -510,6 +546,8 @@ export function renderEraporPage(container, appState) {
     const fileInp = stageSlot.querySelector('#erp-file-inp');
     const nonDapodikSlot = stageSlot.querySelector('#erp-nondapodik-alert');
     const previewSlot = stageSlot.querySelector('#erp-preview-slot');
+
+    stageSlot.querySelector('#btn-print-erapor-toolbar').addEventListener('click', handlePrintFeederA4);
 
     kelasSel.addEventListener('change', () => {
       selectedKelas = kelasSel.value;
@@ -591,6 +629,10 @@ export function renderEraporPage(container, appState) {
           </select>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <button type="button" id="btn-print-akd" class="btn btn-ghost btn-sm">
+            ${iconSvg('print')}
+            <span>Cetak Rekap Semester (A4)</span>
+          </button>
           <div class="copy-feedback-wrap">
             <button type="button" id="btn-copy-tsv-akd" class="btn btn-secondary btn-sm">
               ${iconSvg('copy')}
@@ -622,6 +664,21 @@ export function renderEraporPage(container, appState) {
     const copyBtn = stageSlot.querySelector('#btn-copy-tsv-akd');
     const copyTip = stageSlot.querySelector('#akd-copy-tip');
     const xlsxBtn = stageSlot.querySelector('#btn-xlsx-akd');
+    const printAkdBtn = stageSlot.querySelector('#btn-print-akd');
+
+    printAkdBtn.addEventListener('click', () => {
+      if (!akademikMatrix) return;
+      printRekapNilaiAkademik({
+        kelas: selectedKelas,
+        tahunPelajaran: tp,
+        semester: sem,
+        kodeColumns: KODE_AKADEMIK_COLUMNS,
+        rows: akademikMatrix,
+        config: cfg,
+        user,
+        kepsek
+      });
+    });
 
     akdKelasSel.addEventListener('change', () => {
       selectedKelas = akdKelasSel.value;
