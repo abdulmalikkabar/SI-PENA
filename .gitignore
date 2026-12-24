@@ -1,0 +1,22 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+.clasprc.json
+.clasp.json
+
+# Data & temporary files
+*.xlsx
+*.xls
+*.csv
+*.pdf
+docs/ref/*.xlsx
+docs/ref/*.csv
+
+# Node / Build
+node_modules/
+dist/
+build/
+.vercel/
+.DS_Store
+Thumbs.db

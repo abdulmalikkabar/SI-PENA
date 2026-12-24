@@ -1,0 +1,1392 @@
+import { callApi } from '../lib/api.js';
+import { escapeHtml, openModal, iconSvg, announcePolite } from '../lib/ui.js';
+
+const FONDASI_FASE_A = [
+  { code: 'FONDASI_1', label: '1. Mengenal nilai agama dan budi pekerti' },
+  { code: 'FONDASI_2', label: '2. Kematangan emosi untuk berkegiatan di lingkungan belajar' },
+  { code: 'FONDASI_3', label: '3. Keterampilan sosial dan bahasa yang memadai untuk berinteraksi sehat' },
+  { code: 'FONDASI_4', label: '4. Pemaknaan terhadap belajar yang positif' },
+  { code: 'FONDASI_5', label: '5. Pengembangan keterampilan motorik dan perawatan diri yang memadai' },
+  { code: 'FONDASI_6', label: '6. Kematangan kognitif untuk melakukan kegiatan belajar' }
+];
+
+const KKTP_MODES = [
+  {
+    id: 'DESKRIPSI',
+    label: 'Deskripsi Kriteria',
+    presets: ['Memadai (Tuntas)', 'Belum Memadai (Perlu Bimbingan)']
+  },
+  {
+    id: 'RUBRIK',
+    label: 'Rubrik 4 Tingkat',
+    presets: ['Mahir', 'Cakap', 'Layak', 'Baru Berkembang']
+  },
+  {
+    id: 'INTERVAL',
+    label: 'Interval Nilai',
+    presets: ['86-100 (Sangat Baik)', '70-85 (Sudah Mencapai)', '0-69 (Perlu Intervensi)']
+  },
+  {
+    id: 'PERSENTASE',
+    label: 'Persentase Ketercapaian',
+    presets: ['>= 80% Kriteria Tercapai', '60%-79% Kriteria Tercapai', '< 60% Kriteria Tercapai']
+  }
+];
+
+function roundHalfUpClient(num) {
+  const n = Number(num);
+  if (!isFinite(n)) return 0;
+  return Math.floor(n + 0.5 + 1e-9);
+}
+
+function parseScoreVal(raw) {
+  if (raw === null || raw === undefined) return null;
+  const s = String(raw).trim().replace(',', '.');
+  if (!s || s === '-') return null;
+  const n = Number(s);
+  if (!isFinite(n)) return null;
+  return Math.max(0, Math.min(100, Math.round(n * 100) / 100));
+}
+
+function todayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function canEditMapelClient(user, kelas, mapel, mapelMetaList) {
+  if (!user) return false;
+  if (user.role === 'ADMIN') return true;
+  if (user.role === 'KEPSEK') return false;
+  const allowedKelas = (user.kelasList || []).includes(kelas) || user.waliKelasOf === kelas;
+  if (!allowedKelas) return false;
+
+  const explicit = (user.mapelList || []).filter(m =>
+    m && m.toUpperCase() !== 'GURU KELAS' && m.toUpperCase() !== 'TEMATIK'
+  );
+  if (explicit.length === 0 && user.role === 'WALI') return true;
+
+  const norm = s => String(s || '').trim().toUpperCase();
+  const targetMeta = (mapelMetaList || []).find(m =>
+    norm(m.mapel_db_gtk) === norm(mapel) || norm(m.nama_cetak_pts) === norm(mapel)
+  );
+  return explicit.some(um => {
+    if (norm(um) === norm(mapel)) return true;
+    if (!targetMeta) return false;
+    return norm(um) === norm(targetMeta.mapel_db_gtk) || norm(um) === norm(targetMeta.nama_cetak_pts);
+  });
+}
+
+/**
+ * Mengikat navigasi panah/Enter dan tempel blok angka dari Excel/Google Sheets pada grid input nilai.
+ */
+function bindSpreadsheetGrid(rootEl, inputSelector, onCellChanged) {
+  const getMatrix = () => {
+    const map = {};
+    let maxR = -1;
+    let maxC = -1;
+    rootEl.querySelectorAll(inputSelector).forEach((inp) => {
+      const r = Number(inp.dataset.r);
+      const c = Number(inp.dataset.c);
+      if (!map[r]) map[r] = {};
+      map[r][c] = inp;
+      if (r > maxR) maxR = r;
+      if (c > maxC) maxC = c;
+    });
+    return { map, maxR, maxC };
+  };
+
+  rootEl.querySelectorAll(inputSelector).forEach((inp) => {
+    inp.addEventListener('keydown', (e) => {
+      const r = Number(inp.dataset.r);
+      const c = Number(inp.dataset.c);
+      const { map, maxR, maxC } = getMatrix();
+      let target = null;
+
+      if (e.key === 'Enter' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        target = map[Math.min(maxR, r + 1)]?.[c];
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        target = map[Math.max(0, r - 1)]?.[c];
+      } else if (e.key === 'ArrowRight' && (inp.selectionStart === inp.value.length || inp.type === 'number')) {
+        target = map[r]?.[Math.min(maxC, c + 1)];
+        if (target) e.preventDefault();
+      } else if (e.key === 'ArrowLeft' && (inp.selectionStart === 0 || inp.type === 'number')) {
+        target = map[r]?.[Math.max(0, c - 1)];
+        if (target) e.preventDefault();
+      }
+
+      if (target && !target.disabled) {
+        target.focus();
+        if (target.select) target.select();
+      }
+    });
+
+    inp.addEventListener('paste', (e) => {
+      if (inp.disabled || inp.readOnly) return;
+      const text = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+      if (!text.includes('\t') && !text.includes('\n')) return;
+
+      e.preventDefault();
+      const startR = Number(inp.dataset.r);
+      const startC = Number(inp.dataset.c);
+      const { map } = getMatrix();
+
+      const rows = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+      if (rows.length > 1 && rows[rows.length - 1] === '') rows.pop();
+
+      let filled = 0;
+      rows.forEach((line, dr) => {
+        const cols = line.split('\t');
+        cols.forEach((cellVal, dc) => {
+          const dest = map[startR + dr]?.[startC + dc];
+          if (!dest || dest.disabled || dest.readOnly) return;
+          const parsed = parseScoreVal(cellVal);
+          dest.value = parsed !== null ? String(parsed) : '';
+          dest.classList.add('is-dirty');
+          onCellChanged(dest);
+          filled++;
+        });
+      });
+
+      if (filled > 0) {
+        announcePolite(`${filled} sel nilai berhasil ditempel dari papan klip.`);
+      }
+    });
+  });
+}
+
+export function renderPenilaianPage(container, appState) {
+  const { bootstrap } = appState;
+  const user = bootstrap.user || {};
+  const cfg = bootstrap.config || {};
+  const tp = cfg.tahun_pelajaran || '2026/2027';
+  const sem = String(cfg.semester_aktif || 'I').toUpperCase();
+  const kelasList = bootstrap.kelasList || [];
+  const mapelMeta = bootstrap.mapelMeta || [];
+
+  if (kelasList.length === 0 || mapelMeta.length === 0) {
+    container.innerHTML = `
+      <div class="page-header">
+        <div>
+          <div class="page-eyebrow">Kurikulum &amp; Asesmen</div>
+          <h1 class="page-title">Input Nilai &amp; Asesmen</h1>
+        </div>
+      </div>
+      <div class="state-box">
+        <div class="state-box-title">Kelas atau metadata mata pelajaran belum tersedia</div>
+        <p class="state-box-desc">Pastikan akun Anda memiliki kelas di db_gtk dan metadata mapel telah diinisialisasi.</p>
+      </div>
+    `;
+    return;
+  }
+
+  let selectedKelas = appState.selectedKelas && kelasList.includes(appState.selectedKelas)
+    ? appState.selectedKelas
+    : kelasList[0];
+
+  const defaultMapelObj = mapelMeta.find(m =>
+    canEditMapelClient(user, selectedKelas, m.mapel_db_gtk || m.nama_cetak_pts, mapelMeta)
+  ) || mapelMeta[0];
+  let selectedMapel = defaultMapelObj.mapel_db_gtk || defaultMapelObj.nama_cetak_pts;
+
+  let activeTab = 'sumatif';
+  let showRemedialCols = false;
+  let rekapBundle = null;
+  let formatifList = [];
+  let dirtyHarianMap = {};
+  let dirtyUjianMap = {};
+  let editingColHeader = null;
+
+  container.innerHTML = `
+    <div class="page-header">
+      <div>
+        <div class="page-eyebrow">Panduan Pembelajaran &amp; Asesmen (PPA) Edisi Revisi 2025</div>
+        <h1 class="page-title">Input Nilai, Formatif, &amp; Rumus Dual-Mode PTS</h1>
+        <p class="page-subtitle">
+          Mendukung navigasi tombol panah/Enter, salin-tempel blok angka dari Excel, pemisahan Formatif vs Sumatif, serta kunci periode.
+        </p>
+      </div>
+      <div class="page-actions">
+        <a href="#rapor-pts" class="btn btn-tertiary">Buka Leger &amp; Cetak Rapor PTS</a>
+      </div>
+    </div>
+
+    <div id="pnl-banner-slot" aria-live="polite"></div>
+
+    <div class="toolbar-row" aria-label="Pemilih Kelas dan Mata Pelajaran">
+      <div class="field">
+        <label for="pnl-kelas-sel">Rombel / Kelas</label>
+        <select id="pnl-kelas-sel">
+          ${kelasList.map(k => `<option value="${escapeHtml(k)}" ${k === selectedKelas ? 'selected' : ''}>${escapeHtml(k)}</option>`).join('')}
+        </select>
+      </div>
+
+      <div class="field" style="flex:2 1 260px;">
+        <label for="pnl-mapel-sel">Muatan Pelajaran</label>
+        <select id="pnl-mapel-sel">
+          ${mapelMeta.map(m => {
+            const val = m.mapel_db_gtk || m.nama_cetak_pts;
+            return `<option value="${escapeHtml(val)}" ${val === selectedMapel ? 'selected' : ''}>[${escapeHtml(m.kategori_pts)}] ${escapeHtml(m.nama_cetak_pts)}</option>`;
+          }).join('')}
+        </select>
+      </div>
+
+      <div id="pnl-access-badge" style="display:flex;align-items:center;min-height:44px;"></div>
+
+      <button type="button" id="pnl-reload-btn" class="btn btn-ghost">
+        ${iconSvg('refresh')}
+        <span>Muat Ulang</span>
+      </button>
+    </div>
+
+    <div class="carbon-tabs" role="tablist" aria-label="Tahapan Asesmen Mata Pelajaran" style="margin-top:16px;">
+      <button type="button" role="tab" class="carbon-tab" id="pnl-tab-tp" data-tab="tp" aria-selected="false" aria-controls="pnl-stage">
+        1. Tujuan Pembelajaran (TP)
+      </button>
+      <button type="button" role="tab" class="carbon-tab" id="pnl-tab-formatif" data-tab="formatif" aria-selected="false" aria-controls="pnl-stage">
+        2. Asesmen Formatif &amp; Fondasi
+      </button>
+      <button type="button" role="tab" class="carbon-tab" id="pnl-tab-sumatif" data-tab="sumatif" aria-selected="true" aria-controls="pnl-stage">
+        3. Sumatif Harian (Sticky-Grid)
+      </button>
+      <button type="button" role="tab" class="carbon-tab" id="pnl-tab-pts" data-tab="pts" aria-selected="false" aria-controls="pnl-stage">
+        4. PTS, SAS &amp; Rumus Dual-Mode
+      </button>
+    </div>
+
+    <div id="pnl-stage" role="tabpanel" aria-labelledby="pnl-tab-sumatif"></div>
+
+    <dialog id="nh-col-dialog" class="carbon-dialog" closedby="any" aria-labelledby="nh-col-title">
+      <div class="carbon-dialog-head">
+        <h1 id="nh-col-title">Atur Kolom Sumatif Harian</h1>
+        <button type="button" class="btn btn-ghost btn-sm btn-close-nhcol" aria-label="Tutup dialog">${iconSvg('close')}</button>
+      </div>
+      <form id="nh-col-form" novalidate>
+        <div class="carbon-dialog-body">
+          <div id="nh-col-err"></div>
+          <input type="hidden" id="nh-f-id">
+          <div class="split-2col">
+            <div class="field">
+              <label for="nh-f-nama">Nama Kolom (Singkat)</label>
+              <input type="text" id="nh-f-nama" required data-error="nh-f-nama-err" placeholder="Contoh: SLM 1 atau Sumatif Bab 1">
+              <div id="nh-f-nama-err" class="error-msg">Nama kolom penilaian wajib diisi.</div>
+            </div>
+            <div class="field">
+              <label for="nh-f-tp">Tujuan Pembelajaran (TP) Terkait</label>
+              <select id="nh-f-tp"></select>
+            </div>
+          </div>
+          <div class="split-2col">
+            <div class="field">
+              <label for="nh-f-teknik">Teknik Asesmen</label>
+              <select id="nh-f-teknik">
+                <option value="TES_TULIS">Tes Tulis</option>
+                <option value="TES_LISAN">Tes Lisan</option>
+                <option value="PRAKTIK">Praktik / Kinerja</option>
+                <option value="PROYEK">Proyek</option>
+                <option value="PRODUK">Produk</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="nh-f-tgl">Tanggal Pelaksanaan</label>
+              <input type="date" id="nh-f-tgl">
+            </div>
+          </div>
+          <div class="split-2col">
+            <div class="field">
+              <label for="nh-f-bobot">Bobot Kolom</label>
+              <input type="number" id="nh-f-bobot" min="0.1" max="100" step="0.1" value="1">
+            </div>
+            <div style="display:flex;align-items:flex-end;">
+              <label class="checkbox-row" for="nh-f-masuk-pts">
+                <input type="checkbox" id="nh-f-masuk-pts" checked>
+                <span>Ikut masuk hitungan Rapor PTS</span>
+              </label>
+            </div>
+          </div>
+        </div>
+        <div class="carbon-dialog-foot">
+          <button type="button" id="nh-col-delete-btn" class="btn btn-danger" style="margin-right:auto;display:none;">Hapus Kolom</button>
+          <button type="button" class="btn btn-ghost btn-close-nhcol">Batal</button>
+          <button type="submit" id="nh-col-save-btn" class="btn btn-primary">Simpan Kolom</button>
+        </div>
+      </form>
+    </dialog>
+  `;
+
+  const bannerSlot = container.querySelector('#pnl-banner-slot');
+  const stageSlot = container.querySelector('#pnl-stage');
+  const accessBadgeSlot = container.querySelector('#pnl-access-badge');
+  const kelasSel = container.querySelector('#pnl-kelas-sel');
+  const mapelSel = container.querySelector('#pnl-mapel-sel');
+  const tabBtns = Array.from(container.querySelectorAll('.carbon-tab'));
+
+  const nhDialog = container.querySelector('#nh-col-dialog');
+  const nhForm = container.querySelector('#nh-col-form');
+
+  function showBanner(msg, kind = 'is-success') {
+    bannerSlot.innerHTML = msg
+      ? `<div class="notice-banner ${kind}">${escapeHtml(msg)}</div>`
+      : '';
+    if (msg) announcePolite(msg);
+  }
+
+  function isEditableNow() {
+    if (!rekapBundle) return false;
+    const roleOk = canEditMapelClient(user, selectedKelas, selectedMapel, mapelMeta);
+    if (!roleOk) return false;
+    if (rekapBundle.setting?.dikunciAdmin && user.role !== 'ADMIN') return false;
+    return true;
+  }
+
+  function updateAccessBadge() {
+    if (!rekapBundle) {
+      accessBadgeSlot.innerHTML = '';
+      return;
+    }
+    const locked = Boolean(rekapBundle.setting?.dikunciAdmin);
+    const canEditRole = canEditMapelClient(user, selectedKelas, selectedMapel, mapelMeta);
+    if (locked && user.role !== 'ADMIN') {
+      accessBadgeSlot.innerHTML = `<span class="tag tag-warn">Dikunci Operator (Baca Saja)</span>`;
+    } else if (!canEditRole) {
+      accessBadgeSlot.innerHTML = `<span class="tag">Mode Lihat Saja</span>`;
+    } else {
+      accessBadgeSlot.innerHTML = `<span class="tag tag-ok">Mode Edit Aktif | KKTP ${rekapBundle.kktpMin || 70}</span>`;
+    }
+  }
+
+  /* Tab 1: Tujuan Pembelajaran (pn_master_tp) */
+  function renderTpTab() {
+    const editable = isEditableNow();
+    const tpDraft = (rekapBundle.masterTp || []).map(t => ({ ...t }));
+
+    const drawTpRows = () => {
+      stageSlot.innerHTML = `
+        <div class="panel">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">Daftar Tujuan Pembelajaran (${escapeHtml(selectedKelas)} - ${escapeHtml(selectedMapel)})</h2>
+              <p class="section-desc">Digunakan untuk pengaitan Sumatif Harian, perhitungan bobot TP, serta penentuan otomatis capaian tertinggi (T) dan perlu peningkatan (R) pada ekspor e-Rapor.</p>
+            </div>
+            ${editable ? `
+              <div style="display:flex;gap:8px;">
+                <button type="button" id="btn-add-tp" class="btn btn-ghost btn-sm">${iconSvg('plus')}<span>Tambah Baris TP</span></button>
+                <button type="button" id="btn-save-tp" class="btn btn-primary btn-sm">Simpan Daftar TP</button>
+              </div>
+            ` : ''}
+          </div>
+
+          ${tpDraft.length === 0 ? `
+            <div class="state-box" style="margin-top:12px;">
+              <div class="state-box-title">Belum ada Tujuan Pembelajaran (TP) pada mata pelajaran ini</div>
+              <p class="state-box-desc">Klik tombol Tambah Baris TP untuk mengisi rumusan TP semester ini (atau impor otomatis dari template e-Rapor pada Tahap 5).</p>
+            </div>
+          ` : `
+            <div tabindex="0" role="region" aria-label="Tabel Tujuan Pembelajaran" class="table-wrapper" style="margin-top:12px;">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col" style="width:110px;">Kode TP</th>
+                    <th scope="col">Deskripsi Lengkap Tujuan Pembelajaran</th>
+                    <th scope="col" style="width:110px;">Bobot (%)</th>
+                    <th scope="col" style="width:130px;">Masuk PTS</th>
+                    ${editable ? `<th scope="col" style="width:90px;">Hapus</th>` : ''}
+                  </tr>
+                </thead>
+                <tbody id="tp-tbody">
+                  ${tpDraft.map((t, i) => `
+                    <tr data-idx="${i}">
+                      <td><input type="text" data-f="kodeTp" value="${escapeHtml(t.kodeTp || ('TP-' + (i + 1)))}" ${!editable ? 'disabled' : ''}></td>
+                      <td><input type="text" data-f="deskripsiTp" value="${escapeHtml(t.deskripsiTp || '')}" placeholder="Contoh: Peserta didik mampu..." ${!editable ? 'disabled' : ''}></td>
+                      <td><input type="number" min="0" max="100" data-f="bobotPersen" value="${Number(t.bobotPersen || 0)}" ${!editable ? 'disabled' : ''}></td>
+                      <td style="text-align:center;">
+                        <input type="checkbox" data-f="masukPts" ${t.masukPts !== false ? 'checked' : ''} style="width:20px;height:20px;" ${!editable ? 'disabled' : ''} aria-label="Masuk PTS">
+                      </td>
+                      ${editable ? `
+                        <td><button type="button" class="btn btn-ghost btn-sm btn-remove-tp" data-idx="${i}">Hapus</button></td>
+                      ` : ''}
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          `}
+        </div>
+      `;
+
+      const syncFromDom = () => {
+        stageSlot.querySelectorAll('#tp-tbody tr').forEach((tr) => {
+          const idx = Number(tr.dataset.idx);
+          if (!tpDraft[idx]) return;
+          tpDraft[idx].kodeTp = tr.querySelector('[data-f="kodeTp"]').value.trim();
+          tpDraft[idx].deskripsiTp = tr.querySelector('[data-f="deskripsiTp"]').value.trim();
+          tpDraft[idx].bobotPersen = Number(tr.querySelector('[data-f="bobotPersen"]').value || 0);
+          tpDraft[idx].masukPts = tr.querySelector('[data-f="masukPts"]').checked;
+        });
+      };
+
+      stageSlot.querySelector('#btn-add-tp')?.addEventListener('click', () => {
+        syncFromDom();
+        tpDraft.push({
+          idTp: '',
+          kodeTp: 'TP-' + (tpDraft.length + 1),
+          deskripsiTp: '',
+          bobotPersen: 0,
+          masukPts: true
+        });
+        drawTpRows();
+      });
+
+      stageSlot.querySelectorAll('.btn-remove-tp').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          syncFromDom();
+          tpDraft.splice(Number(btn.dataset.idx), 1);
+          drawTpRows();
+        });
+      });
+
+      stageSlot.querySelector('#btn-save-tp')?.addEventListener('click', async (e) => {
+        syncFromDom();
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = 'Menyimpan...';
+        try {
+          await callApi('saveMasterTpBatch', {
+            kelas: selectedKelas,
+            mapel: selectedMapel,
+            tahunPelajaran: tp,
+            semester: sem,
+            items: tpDraft
+          });
+          showBanner('Daftar Tujuan Pembelajaran berhasil disimpan.', 'is-success');
+          await loadAllBundle();
+        } catch (err) {
+          showBanner(err.message, 'is-error');
+          btn.disabled = false;
+          btn.textContent = 'Simpan Daftar TP';
+        }
+      });
+    };
+
+    drawTpRows();
+  }
+
+  /* Tab 2: Asesmen Formatif & 6 Kemampuan Fondasi Fase A (pn_formatif) */
+  function renderFormatifTab() {
+    const isFaseA = String(rekapBundle.fase || '').toUpperCase() === 'A';
+    const editable = canEditMapelClient(user, selectedKelas, selectedMapel, mapelMeta);
+    const tps = rekapBundle.masterTp || [];
+    const siswaList = rekapBundle.siswa || [];
+
+    let jenisFmt = isFaseA ? 'ASESMEN_AWAL_FONDASI' : 'FORMATIF_PROSES';
+    let targetRef = isFaseA
+      ? FONDASI_FASE_A[0].code
+      : (tps[0]?.idTp || 'UMUM');
+    let kktpMode = 'RUBRIK';
+
+    const drawFormatif = () => {
+      const modeObj = KKTP_MODES.find(m => m.id === kktpMode) || KKTP_MODES[0];
+
+      // Petakan catatan terbaru tiap siswa untuk targetRef yang sedang dipilih
+      const existingByStudent = {};
+      formatifList
+        .filter(f => f.jenis === jenisFmt && (f.idTp || 'UMUM') === targetRef)
+        .forEach((f) => {
+          existingByStudent[f.nisn] = f;
+        });
+
+      stageSlot.innerHTML = `
+        <div class="notice-banner">
+          <div>
+            <strong>Pemisahan Tegas Formatif (PPA Edisi Revisi 2025):</strong>
+            Catatan asesmen formatif dan asesmen awal kemampuan fondasi hanya dipakai untuk umpan balik perbaikan pembelajaran serta <strong>tidak pernah masuk atau menjadi pembagi nilai rapor</strong>.
+          </div>
+        </div>
+
+        <div class="toolbar-row">
+          <div class="field">
+            <label for="fmt-jenis-sel">Jenis Asesmen Formatif</label>
+            <select id="fmt-jenis-sel">
+              <option value="FORMATIF_PROSES" ${jenisFmt === 'FORMATIF_PROSES' ? 'selected' : ''}>Formatif Proses Pembelajaran (per TP)</option>
+              <option value="ASESMEN_AWAL_FONDASI" ${jenisFmt === 'ASESMEN_AWAL_FONDASI' ? 'selected' : ''}>
+                Asesmen Awal 6 Kemampuan Fondasi ${isFaseA ? '(Fase A)' : '(Transisi/Diagnostik)'}
+              </option>
+            </select>
+          </div>
+
+          <div class="field" style="flex:2 1 240px;">
+            <label for="fmt-ref-sel">${jenisFmt === 'ASESMEN_AWAL_FONDASI' ? 'Dimensi Kemampuan Fondasi' : 'Tujuan Pembelajaran (TP)'}</label>
+            <select id="fmt-ref-sel">
+              ${jenisFmt === 'ASESMEN_AWAL_FONDASI'
+                ? FONDASI_FASE_A.map(fd => `<option value="${fd.code}" ${fd.code === targetRef ? 'selected' : ''}>${escapeHtml(fd.label)}</option>`).join('')
+                : (tps.length > 0
+                  ? tps.map(t => `<option value="${escapeHtml(t.idTp)}" ${t.idTp === targetRef ? 'selected' : ''}>${escapeHtml(t.kodeTp)} - ${escapeHtml(t.deskripsiTp)}</option>`).join('')
+                  : `<option value="UMUM">Observasi Umum Mata Pelajaran</option>`)}
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="fmt-kktp-sel">Pendekatan KKTP (4 Opsi)</label>
+            <select id="fmt-kktp-sel">
+              ${KKTP_MODES.map(m => `<option value="${m.id}" ${m.id === kktpMode ? 'selected' : ''}>${escapeHtml(m.label)}</option>`).join('')}
+            </select>
+          </div>
+
+          ${editable ? `
+            <button type="button" id="btn-save-fmt" class="btn btn-primary">Simpan Catatan Formatif</button>
+          ` : ''}
+        </div>
+
+        <div tabindex="0" role="region" aria-label="Tabel asesmen formatif peserta didik" class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col" style="width:46px;">No</th>
+                <th scope="col" class="sticky-corner">Nama Peserta Didik</th>
+                <th scope="col" style="min-width:210px;">Tingkat Ketercapaian (${escapeHtml(modeObj.label)})</th>
+                <th scope="col" style="min-width:220px;">Catatan Observasi Guru</th>
+                <th scope="col" style="min-width:200px;">Tindak Lanjut / Intervensi</th>
+              </tr>
+            </thead>
+            <tbody id="fmt-tbody">
+              ${siswaList.map((s, idx) => {
+                const sKey = s.nisn || s.kunci;
+                const rec = existingByStudent[sKey] || {};
+                return `
+                  <tr data-nisn="${escapeHtml(s.nisn)}" data-kunci="${escapeHtml(s.kunci)}" data-id="${escapeHtml(rec.id || '')}">
+                    <td class="mono">${idx + 1}</td>
+                    <th scope="row">${escapeHtml(s.nama)}</th>
+                    <td>
+                      <input
+                        type="text"
+                        data-f="levelKktp"
+                        list="fmt-preset-list"
+                        value="${escapeHtml(rec.levelKktp || '')}"
+                        placeholder="Pilih atau ketik capaian"
+                        ${!editable ? 'disabled' : ''}
+                      >
+                    </td>
+                    <td>
+                      <input
+                        type="text"
+                        data-f="catatan"
+                        value="${escapeHtml(rec.catatan || '')}"
+                        placeholder="Catatan perkembangan siswa"
+                        ${!editable ? 'disabled' : ''}
+                      >
+                    </td>
+                    <td>
+                      <input
+                        type="text"
+                        data-f="tindakLanjut"
+                        value="${escapeHtml(rec.tindakLanjut || '')}"
+                        placeholder="Umpan balik / pendampingan"
+                        ${!editable ? 'disabled' : ''}
+                      >
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+          <datalist id="fmt-preset-list">
+            ${modeObj.presets.map(p => `<option value="${escapeHtml(p)}"></option>`).join('')}
+          </datalist>
+        </div>
+      `;
+
+      stageSlot.querySelector('#fmt-jenis-sel').addEventListener('change', (e) => {
+        jenisFmt = e.target.value;
+        targetRef = jenisFmt === 'ASESMEN_AWAL_FONDASI'
+          ? FONDASI_FASE_A[0].code
+          : (tps[0]?.idTp || 'UMUM');
+        drawFormatif();
+      });
+
+      stageSlot.querySelector('#fmt-ref-sel').addEventListener('change', (e) => {
+        targetRef = e.target.value;
+        drawFormatif();
+      });
+
+      stageSlot.querySelector('#fmt-kktp-sel').addEventListener('change', (e) => {
+        kktpMode = e.target.value;
+        drawFormatif();
+      });
+
+      stageSlot.querySelector('#btn-save-fmt')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = 'Menyimpan...';
+        try {
+          const items = [];
+          stageSlot.querySelectorAll('#fmt-tbody tr').forEach((tr) => {
+            const lvl = tr.querySelector('[data-f="levelKktp"]').value.trim();
+            const cat = tr.querySelector('[data-f="catatan"]').value.trim();
+            const tl = tr.querySelector('[data-f="tindakLanjut"]').value.trim();
+            if (!lvl && !cat && !tl && !tr.dataset.id) return;
+            items.push({
+              id: tr.dataset.id || '',
+              tanggal: todayIso(),
+              nisn: tr.dataset.nisn,
+              kunci: tr.dataset.kunci,
+              idTp: targetRef,
+              jenis: jenisFmt,
+              levelKktp: lvl,
+              catatan: cat,
+              tindakLanjut: tl
+            });
+          });
+
+          if (items.length === 0) {
+            showBanner('Isi minimal satu baris catatan formatif sebelum menyimpan.', 'is-warning');
+            btn.disabled = false;
+            btn.textContent = 'Simpan Catatan Formatif';
+            return;
+          }
+
+          await callApi('saveFormatifBatch', {
+            kelas: selectedKelas,
+            mapel: selectedMapel,
+            tahunPelajaran: tp,
+            semester: sem,
+            items
+          });
+          formatifList = await callApi('getFormatif', {
+            kelas: selectedKelas,
+            mapel: selectedMapel,
+            tahunPelajaran: tp,
+            semester: sem
+          });
+          showBanner(`${items.length} catatan asesmen formatif berhasil disimpan.`, 'is-success');
+          drawFormatif();
+        } catch (err) {
+          showBanner(err.message, 'is-error');
+          btn.disabled = false;
+          btn.textContent = 'Simpan Catatan Formatif';
+        }
+      });
+    };
+
+    drawFormatif();
+  }
+
+  /* Modal Tambah/Edit Kolom Sumatif Harian */
+  function openNhColModal(colObj = null) {
+    editingColHeader = colObj;
+    container.querySelector('#nh-col-err').innerHTML = '';
+    const tps = rekapBundle.masterTp || [];
+    const tpSel = container.querySelector('#nh-f-tp');
+    tpSel.innerHTML = `<option value="">Tanpa pengaitan TP spesifik</option>` +
+      tps.map(t => `<option value="${escapeHtml(t.idTp)}">${escapeHtml(t.kodeTp)} - ${escapeHtml(t.deskripsiTp.slice(0, 48))}</option>`).join('');
+
+    container.querySelector('#nh-f-id').value = colObj ? colObj.idPenilaian : '';
+    container.querySelector('#nh-f-nama').value = colObj ? colObj.namaKolom : `SLM ${(rekapBundle.harian?.headers?.length || 0) + 1}`;
+    tpSel.value = colObj ? (colObj.idTp || '') : (tps[0]?.idTp || '');
+    container.querySelector('#nh-f-teknik').value = colObj ? (colObj.teknik || 'TES_TULIS') : 'TES_TULIS';
+    container.querySelector('#nh-f-tgl').value = colObj && colObj.tanggal ? colObj.tanggal : todayIso();
+    container.querySelector('#nh-f-bobot').value = colObj ? (colObj.bobot ?? 1) : 1;
+    container.querySelector('#nh-f-masuk-pts').checked = colObj ? colObj.masukPts !== false : true;
+    container.querySelector('#nh-col-delete-btn').style.display = colObj ? 'inline-flex' : 'none';
+
+    openModal(nhDialog);
+  }
+
+  /* Tab 3: Sumatif Harian Sticky-Grid */
+  function renderSumatifTab() {
+    const editable = isEditableNow();
+    const headers = rekapBundle.harian?.headers || [];
+    const details = rekapBundle.harian?.details || {};
+    const siswaList = rekapBundle.siswa || [];
+    const kktp = Number(rekapBundle.kktpMin || 70);
+    const tpCodeById = {};
+    (rekapBundle.masterTp || []).forEach((t) => { tpCodeById[t.idTp] = t.kodeTp; });
+
+    const dirtyCount = Object.keys(dirtyHarianMap).length;
+
+    stageSlot.innerHTML = `
+      <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+        <div>
+          <h2 class="section-title">Grid Sumatif Harian (${headers.length} Kolom Penilaian)</h2>
+          <p class="section-desc">
+            Gunakan tombol panah / Enter untuk berpindah sel, atau langsung <strong>Ctrl+V (Paste)</strong> blok nilai dari Microsoft Excel.
+          </p>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <label class="checkbox-row" for="chk-show-remedial" style="min-height:38px;">
+            <input type="checkbox" id="chk-show-remedial" ${showRemedialCols ? 'checked' : ''}>
+            <span>Tampilkan kolom Nilai Remedial</span>
+          </label>
+          ${editable ? `
+            <button type="button" id="btn-add-nh-col" class="btn btn-tertiary btn-sm">
+              ${iconSvg('plus')}
+              <span>Tambah Kolom Nilai</span>
+            </button>
+            <button type="button" id="btn-save-nh-grid" class="btn btn-primary btn-sm">
+              Simpan Nilai Harian ${dirtyCount > 0 ? `(${dirtyCount})` : ''}
+            </button>
+          ` : ''}
+        </div>
+      </div>
+
+      ${headers.length === 0 ? `
+        <div class="state-box">
+          <div class="state-box-title">Belum ada kolom penilaian sumatif harian</div>
+          <p class="state-box-desc">
+            Klik tombol <strong>Tambah Kolom Nilai</strong> untuk membuat kolom penilaian lingkup materi pertama pada ${escapeHtml(selectedMapel)}.
+          </p>
+        </div>
+      ` : `
+        <div tabindex="0" role="region" aria-label="Grid input nilai sumatif harian" class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col" style="width:44px;">No</th>
+                <th scope="col" class="sticky-corner" style="min-width:190px;">Nama Peserta Didik</th>
+                ${headers.map((h, hIdx) => `
+                  <th scope="col" style="text-align:center;min-width:${showRemedialCols ? '186px' : '106px'};">
+                    <div style="display:flex;align-items:center;justify-content:center;gap:6px;">
+                      <span>${escapeHtml(h.namaKolom)}</span>
+                      ${editable ? `
+                        <button
+                          type="button"
+                          class="btn-edit-nhcol"
+                          data-hidx="${hIdx}"
+                          aria-label="Ubah kolom ${escapeHtml(h.namaKolom)}"
+                          title="Pengaturan kolom"
+                          style="background:var(--canvas);border:1px solid var(--hairline-strong);padding:2px 6px;font-size:0.6875rem;"
+                        >
+                          Ubah
+                        </button>
+                      ` : ''}
+                    </div>
+                    <div style="font-size:0.6875rem;font-weight:400;color:var(--ink-muted);margin-top:2px;">
+                      ${escapeHtml(tpCodeById[h.idTp] || 'Umum')} | ${h.masukPts ? 'Masuk PTS' : 'Non-PTS'}
+                    </div>
+                    ${showRemedialCols ? `
+                      <div style="display:flex;justify-content:space-around;font-size:0.6875rem;margin-top:4px;border-top:1px solid var(--hairline);padding-top:2px;">
+                        <span>Awal</span><span>Remedial</span>
+                      </div>
+                    ` : ''}
+                  </th>
+                `).join('')}
+                <th scope="col" style="text-align:center;">Rerata PTS</th>
+                <th scope="col" style="text-align:center;">Rerata Sem.</th>
+              </tr>
+            </thead>
+            <tbody id="nh-grid-tbody">
+              ${siswaList.map((s, rIdx) => {
+                const sKey = s.nisn || s.kunci;
+                let colCursor = 0;
+
+                const cellsHtml = headers.map((h) => {
+                  const compKey = h.idPenilaian + '|' + sKey;
+                  const savedCell = (details[h.idPenilaian] && details[h.idPenilaian][sKey]) || { nilaiAwal: null, nilaiRemedial: null, nilaiDipakai: null };
+                  const draftCell = dirtyHarianMap[compKey];
+
+                  const awalVal = draftCell ? draftCell.nilaiAwal : savedCell.nilaiAwal;
+                  const remVal = draftCell ? draftCell.nilaiRemedial : savedCell.nilaiRemedial;
+                  const dipakaiNow = remVal !== null && remVal !== '' ? Number(remVal) : (awalVal !== null && awalVal !== '' ? Number(awalVal) : null);
+                  const belowKktp = dipakaiNow !== null && dipakaiNow < kktp;
+
+                  const cAwal = colCursor++;
+                  if (!showRemedialCols) {
+                    return `
+                      <td style="text-align:center;">
+                        <input
+                          type="text"
+                          inputmode="decimal"
+                          class="score-grid-input ${draftCell ? 'is-dirty' : ''} ${belowKktp ? 'is-below-kktp' : ''}"
+                          data-r="${rIdx}"
+                          data-c="${cAwal}"
+                          data-idp="${escapeHtml(h.idPenilaian)}"
+                          data-skey="${escapeHtml(sKey)}"
+                          data-nisn="${escapeHtml(s.nisn)}"
+                          data-kunci="${escapeHtml(s.kunci)}"
+                          data-field="awal"
+                          value="${awalVal !== null && awalVal !== undefined ? awalVal : ''}"
+                          aria-label="Nilai ${escapeHtml(h.namaKolom)} ${escapeHtml(s.nama)}"
+                          ${!editable ? 'disabled' : ''}
+                        >
+                        ${remVal !== null && remVal !== undefined && remVal !== ''
+                          ? `<div class="mono" style="font-size:0.6875rem;color:var(--status-ok-fg);">Rem: ${remVal}</div>`
+                          : ''}
+                      </td>
+                    `;
+                  }
+
+                  const cRem = colCursor++;
+                  return `
+                    <td style="text-align:center;">
+                      <div class="score-cell-pair" style="justify-content:center;">
+                        <input
+                          type="text"
+                          inputmode="decimal"
+                          class="score-grid-input ${draftCell ? 'is-dirty' : ''} ${awalVal !== null && Number(awalVal) < kktp ? 'is-below-kktp' : ''}"
+                          data-r="${rIdx}"
+                          data-c="${cAwal}"
+                          data-idp="${escapeHtml(h.idPenilaian)}"
+                          data-skey="${escapeHtml(sKey)}"
+                          data-nisn="${escapeHtml(s.nisn)}"
+                          data-kunci="${escapeHtml(s.kunci)}"
+                          data-field="awal"
+                          value="${awalVal !== null && awalVal !== undefined ? awalVal : ''}"
+                          placeholder="Awal"
+                          aria-label="Nilai awal ${escapeHtml(h.namaKolom)} ${escapeHtml(s.nama)}"
+                          ${!editable ? 'disabled' : ''}
+                        >
+                        <input
+                          type="text"
+                          inputmode="decimal"
+                          class="score-grid-input ${draftCell ? 'is-dirty' : ''}"
+                          data-r="${rIdx}"
+                          data-c="${cRem}"
+                          data-idp="${escapeHtml(h.idPenilaian)}"
+                          data-skey="${escapeHtml(sKey)}"
+                          data-nisn="${escapeHtml(s.nisn)}"
+                          data-kunci="${escapeHtml(s.kunci)}"
+                          data-field="remedial"
+                          value="${remVal !== null && remVal !== undefined ? remVal : ''}"
+                          placeholder="Rem"
+                          aria-label="Nilai remedial ${escapeHtml(h.namaKolom)} ${escapeHtml(s.nama)}"
+                          ${!editable ? 'disabled' : ''}
+                        >
+                      </div>
+                    </td>
+                  `;
+                }).join('');
+
+                return `
+                  <tr>
+                    <td class="mono">${rIdx + 1}</td>
+                    <th scope="row">
+                      ${escapeHtml(s.nama)}
+                      ${s.statusRoster === 'AKTIF_NON_DAPODIK' ? '<span class="tag tag-warn" style="margin-left:4px;">Belum Dapodik</span>' : ''}
+                    </th>
+                    ${cellsHtml}
+                    <td class="mono" style="text-align:center;font-weight:600;">${s.rerataHarianPts ?? '-'}</td>
+                    <td class="mono" style="text-align:center;font-weight:600;">${s.rerataHarianSemester ?? '-'}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `}
+    `;
+
+    stageSlot.querySelector('#chk-show-remedial').addEventListener('change', (e) => {
+      showRemedialCols = e.target.checked;
+      renderSumatifTab();
+    });
+
+    stageSlot.querySelector('#btn-add-nh-col')?.addEventListener('click', () => openNhColModal(null));
+    stageSlot.querySelectorAll('.btn-edit-nhcol').forEach((btn) => {
+      btn.addEventListener('click', () => openNhColModal(headers[Number(btn.dataset.hidx)]));
+    });
+
+    const recordInputDirty = (inp) => {
+      const idP = inp.dataset.idp;
+      const sKey = inp.dataset.skey;
+      const compKey = idP + '|' + sKey;
+      const saved = (details[idP] && details[idP][sKey]) || { nilaiAwal: null, nilaiRemedial: null };
+      const existingDraft = dirtyHarianMap[compKey] || {
+        idPenilaian: idP,
+        nisn: inp.dataset.nisn,
+        kunci: inp.dataset.kunci,
+        nilaiAwal: saved.nilaiAwal,
+        nilaiRemedial: saved.nilaiRemedial
+      };
+
+      const parsed = parseScoreVal(inp.value);
+      if (inp.dataset.field === 'remedial') {
+        existingDraft.nilaiRemedial = parsed;
+      } else {
+        existingDraft.nilaiAwal = parsed;
+      }
+      dirtyHarianMap[compKey] = existingDraft;
+      inp.classList.add('is-dirty');
+      inp.classList.toggle('is-below-kktp', parsed !== null && parsed < kktp);
+
+      const saveBtn = stageSlot.querySelector('#btn-save-nh-grid');
+      if (saveBtn) {
+        saveBtn.textContent = `Simpan Nilai Harian (${Object.keys(dirtyHarianMap).length})`;
+      }
+    };
+
+    stageSlot.querySelectorAll('.score-grid-input').forEach((inp) => {
+      inp.addEventListener('input', () => recordInputDirty(inp));
+      inp.addEventListener('blur', () => {
+        const p = parseScoreVal(inp.value);
+        inp.value = p !== null ? String(p) : '';
+      });
+    });
+
+    bindSpreadsheetGrid(stageSlot, '.score-grid-input', recordInputDirty);
+
+    stageSlot.querySelector('#btn-save-nh-grid')?.addEventListener('click', async (e) => {
+      const items = Object.values(dirtyHarianMap);
+      if (items.length === 0) {
+        showBanner('Belum ada perubahan nilai harian untuk disimpan.', 'is-warning');
+        return;
+      }
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan...';
+      try {
+        await callApi('saveNilaiHarianDetailBatch', {
+          kelas: selectedKelas,
+          mapel: selectedMapel,
+          tahunPelajaran: tp,
+          semester: sem,
+          items
+        });
+        dirtyHarianMap = {};
+        showBanner(`${items.length} sel nilai sumatif harian berhasil disimpan.`, 'is-success');
+        await loadAllBundle();
+      } catch (err) {
+        showBanner(err.message, 'is-error');
+        btn.disabled = false;
+        btn.textContent = `Simpan Nilai Harian (${items.length})`;
+      }
+    });
+  }
+
+  /* Tab 4: PTS, SAS & Rumus Dual-Mode */
+  function renderPtsSasTab() {
+    const editable = isEditableNow();
+    const setting = rekapBundle.setting || {};
+    const siswaList = rekapBundle.siswa || [];
+
+    const calcLivePts = (rerataHarian, nilaiPtsInput, mode, bH, bU) => {
+      const ptsVal = parseScoreVal(nilaiPtsInput);
+      if (mode === 'MODE_1_MURNI_PTS') {
+        return ptsVal !== null ? roundHalfUpClient(ptsVal) : null;
+      }
+      if (bU === 0 && rerataHarian !== null) return roundHalfUpClient(rerataHarian);
+      if (bH === 0 && ptsVal !== null) return roundHalfUpClient(ptsVal);
+      if (rerataHarian !== null && ptsVal !== null && (bH + bU) > 0) {
+        return roundHalfUpClient(((bH * rerataHarian) + (bU * ptsVal)) / (bH + bU));
+      }
+      return null;
+    };
+
+    stageSlot.innerHTML = `
+      <form id="periode-setting-form" class="panel" style="margin-bottom:20px;">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Rumus Dual-Mode Nilai Rapor PTS &amp; Nilai Akhir Semester</h2>
+            <p class="section-desc">Setiap kombinasi Kelas &amp; Mata Pelajaran dapat memilih rumus murni ujian PTS atau gabungan bobot fleksibel (pembulatan bilangan bulat half-up).</p>
+          </div>
+          ${user.role === 'ADMIN' ? `
+            <label class="checkbox-row" for="set-kunci-admin">
+              <input type="checkbox" id="set-kunci-admin" ${setting.dikunciAdmin ? 'checked' : ''}>
+              <span><strong>Kunci Periode (Operator)</strong></span>
+            </label>
+          ` : ''}
+        </div>
+
+        <div class="split-2col" style="margin-top:12px;">
+          <div class="field">
+            <label for="set-mode-pts">Mode Rumus Nilai Rapor PTS</label>
+            <select id="set-mode-pts" ${!editable ? 'disabled' : ''}>
+              <option value="MODE_1_MURNI_PTS" ${setting.modePts === 'MODE_1_MURNI_PTS' ? 'selected' : ''}>MODE 1: Murni 100% Nilai Ujian PTS</option>
+              <option value="MODE_2_GABUNGAN" ${setting.modePts !== 'MODE_1_MURNI_PTS' ? 'selected' : ''}>MODE 2: Gabungan Rerata Sumatif Harian + Ujian PTS</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="set-metode-sas">Metode Hitung Nilai Akhir Semester (e-Rapor)</label>
+            <select id="set-metode-sas" ${!editable ? 'disabled' : ''}>
+              <option value="RATA_RATA" ${setting.metodeSas === 'RATA_RATA' ? 'selected' : ''}>Opsi 1: Rata-rata Sumatif</option>
+              <option value="BOBOT_TP" ${setting.metodeSas === 'BOBOT_TP' ? 'selected' : ''}>Opsi 2: Pembobotan per Tujuan Pembelajaran (TP)</option>
+              <option value="PERSEN_TUNTAS_TP" ${setting.metodeSas === 'PERSEN_TUNTAS_TP' ? 'selected' : ''}>Opsi 3: Persentase Ketuntasan TP terhadap KKTP</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="bobot-pts-box" style="margin-top:16px;${setting.modePts === 'MODE_1_MURNI_PTS' ? 'display:none;' : ''}">
+          <div class="split-2col">
+            <div class="field">
+              <label for="set-bobot-harian">Bobot Rerata Sumatif Harian (%)</label>
+              <input type="number" id="set-bobot-harian" min="0" max="100" value="${setting.bobotHarianPts ?? 50}" ${!editable ? 'disabled' : ''}>
+            </div>
+            <div class="field">
+              <label for="set-bobot-ujian">Bobot Nilai Ujian PTS (%)</label>
+              <input type="number" id="set-bobot-ujian" min="0" max="100" value="${setting.bobotUjianPts ?? 50}" ${!editable ? 'disabled' : ''}>
+            </div>
+          </div>
+          ${editable ? `
+            <div class="preset-btn-group" style="margin-top:8px;">
+              <span style="font-size:0.75rem;color:var(--ink-muted);align-self:center;">Preset cepat:</span>
+              <button type="button" class="btn btn-ghost btn-sm btn-bobot-preset" data-h="50" data-u="50">50 : 50</button>
+              <button type="button" class="btn btn-ghost btn-sm btn-bobot-preset" data-h="60" data-u="40">60 : 40</button>
+              <button type="button" class="btn btn-ghost btn-sm btn-bobot-preset" data-h="70" data-u="30">70 : 30</button>
+              <button type="button" class="btn btn-ghost btn-sm btn-bobot-preset" data-h="100" data-u="0">100 : 0 (Tanpa Ujian PTS)</button>
+            </div>
+          ` : ''}
+        </div>
+
+        ${(editable || user.role === 'ADMIN') ? `
+          <div style="margin-top:16px;display:flex;justify-content:flex-end;">
+            <button type="submit" id="btn-save-setting" class="btn btn-secondary btn-sm">Simpan Pengaturan Rumus</button>
+          </div>
+        ` : ''}
+      </form>
+
+      <div class="panel">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Input Nilai Ujian PTS &amp; SAS (Mendukung Paste dari Excel)</h2>
+            <p class="section-desc">Kolom Nilai Rapor PTS otomatis dihitung secara langsung sesuai rumus di atas.</p>
+          </div>
+          ${editable ? `
+            <button type="button" id="btn-save-ujian" class="btn btn-primary btn-sm">
+              Simpan Nilai PTS &amp; SAS ${Object.keys(dirtyUjianMap).length > 0 ? `(${Object.keys(dirtyUjianMap).length})` : ''}
+            </button>
+          ` : ''}
+        </div>
+
+        <div tabindex="0" role="region" aria-label="Tabel input nilai ujian PTS dan SAS" class="table-wrapper" style="margin-top:12px;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col" style="width:44px;">No</th>
+                <th scope="col" class="sticky-corner">Nama Peserta Didik</th>
+                <th scope="col" style="text-align:center;">Rerata Harian PTS</th>
+                <th scope="col" style="text-align:center;">Ujian PTS</th>
+                <th scope="col" style="text-align:center;">Nilai Rapor PTS</th>
+                <th scope="col" style="text-align:center;">Rerata Harian Sem.</th>
+                <th scope="col" style="text-align:center;">Ujian SAS</th>
+                <th scope="col" style="text-align:center;">Nilai Akhir Sem.</th>
+                <th scope="col" style="text-align:center;">Validasi e-Rapor (T/R)</th>
+              </tr>
+            </thead>
+            <tbody id="ujian-tbody">
+              ${siswaList.map((s, rIdx) => {
+                const sKey = s.nisn || s.kunci;
+                const d = dirtyUjianMap[sKey];
+                const ptsVal = d && d.nilaiPts !== undefined ? d.nilaiPts : s.nilaiUjianPts;
+                const sasVal = d && d.nilaiSas !== undefined ? d.nilaiSas : s.nilaiUjianSas;
+
+                return `
+                  <tr data-skey="${escapeHtml(sKey)}" data-rhpts="${s.rerataHarianPts ?? ''}">
+                    <td class="mono">${rIdx + 1}</td>
+                    <th scope="row">
+                      ${escapeHtml(s.nama)}
+                      ${s.statusRoster === 'AKTIF_NON_DAPODIK' ? '<span class="tag tag-warn" style="margin-left:4px;">Belum Dapodik</span>' : ''}
+                    </th>
+                    <td class="mono" style="text-align:center;">${s.rerataHarianPts ?? '-'}</td>
+                    <td style="text-align:center;">
+                      <input
+                        type="text"
+                        inputmode="decimal"
+                        class="score-grid-input ujian-inp ${d ? 'is-dirty' : ''}"
+                        data-r="${rIdx}"
+                        data-c="0"
+                        data-skey="${escapeHtml(sKey)}"
+                        data-nisn="${escapeHtml(s.nisn)}"
+                        data-kunci="${escapeHtml(s.kunci)}"
+                        data-uf="pts"
+                        value="${ptsVal !== null && ptsVal !== undefined ? ptsVal : ''}"
+                        aria-label="Nilai ujian PTS ${escapeHtml(s.nama)}"
+                        ${!editable ? 'disabled' : ''}
+                      >
+                    </td>
+                    <td class="mono cell-live-rapor-pts" style="text-align:center;font-weight:700;font-size:1rem;">
+                      ${s.nilaiRaporPts ?? '-'}
+                    </td>
+                    <td class="mono" style="text-align:center;">${s.rerataHarianSemester ?? '-'}</td>
+                    <td style="text-align:center;">
+                      <input
+                        type="text"
+                        inputmode="decimal"
+                        class="score-grid-input ujian-inp ${d ? 'is-dirty' : ''}"
+                        data-r="${rIdx}"
+                        data-c="1"
+                        data-skey="${escapeHtml(sKey)}"
+                        data-nisn="${escapeHtml(s.nisn)}"
+                        data-kunci="${escapeHtml(s.kunci)}"
+                        data-uf="sas"
+                        value="${sasVal !== null && sasVal !== undefined ? sasVal : ''}"
+                        aria-label="Nilai ujian SAS ${escapeHtml(s.nama)}"
+                        ${!editable ? 'disabled' : ''}
+                      >
+                    </td>
+                    <td class="mono" style="text-align:center;font-weight:700;">${s.nilaiAkhirSemester ?? '-'}</td>
+                    <td style="text-align:center;">
+                      ${s.statusValidasiErapor
+                        ? `<span class="tag ${s.statusValidasiErapor === 'Valid' ? 'tag-ok' : 'tag-warn'}">${escapeHtml(s.statusValidasiErapor)} (T:${s.jmlT} R:${s.jmlR})</span>`
+                        : '<span style="color:var(--ink-subtle);font-size:0.75rem;">Menunggu TP/Nilai</span>'}
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    const modeSel = stageSlot.querySelector('#set-mode-pts');
+    const bobotBox = stageSlot.querySelector('#bobot-pts-box');
+    const bHInp = stageSlot.querySelector('#set-bobot-harian');
+    const bUInp = stageSlot.querySelector('#set-bobot-ujian');
+
+    const recalcAllLivePts = () => {
+      const m = modeSel.value;
+      const bH = Number(bHInp.value || 0);
+      const bU = Number(bUInp.value || 0);
+      stageSlot.querySelectorAll('#ujian-tbody tr').forEach((tr) => {
+        const rhRaw = tr.dataset.rhpts;
+        const rh = rhRaw !== '' ? Number(rhRaw) : null;
+        const ptsInp = tr.querySelector('[data-uf="pts"]');
+        const res = calcLivePts(rh, ptsInp.value, m, bH, bU);
+        tr.querySelector('.cell-live-rapor-pts').textContent = res !== null ? String(res) : '-';
+      });
+    };
+
+    modeSel.addEventListener('change', () => {
+      bobotBox.style.display = modeSel.value === 'MODE_1_MURNI_PTS' ? 'none' : 'block';
+      recalcAllLivePts();
+    });
+    bHInp.addEventListener('input', recalcAllLivePts);
+    bUInp.addEventListener('input', recalcAllLivePts);
+
+    stageSlot.querySelectorAll('.btn-bobot-preset').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        bHInp.value = btn.dataset.h;
+        bUInp.value = btn.dataset.u;
+        recalcAllLivePts();
+      });
+    });
+
+    stageSlot.querySelector('#periode-setting-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = stageSlot.querySelector('#btn-save-setting');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Menyimpan...';
+      }
+      try {
+        const lockChk = stageSlot.querySelector('#set-kunci-admin');
+        await callApi('savePeriodeSetting', {
+          kelas: selectedKelas,
+          mapel: selectedMapel,
+          tahunPelajaran: tp,
+          semester: sem,
+          modePts: modeSel.value,
+          bobotHarianPts: Number(bHInp.value || 0),
+          bobotUjianPts: Number(bUInp.value || 0),
+          metodeSas: stageSlot.querySelector('#set-metode-sas').value,
+          ...(lockChk ? { dikunciAdmin: lockChk.checked ? 'YA' : 'TIDAK' } : {})
+        });
+        showBanner('Pengaturan rumus penilaian berhasil disimpan.', 'is-success');
+        await loadAllBundle();
+      } catch (err) {
+        showBanner(err.message, 'is-error');
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Simpan Pengaturan Rumus';
+        }
+      }
+    });
+
+    const recordUjianDirty = (inp) => {
+      const sKey = inp.dataset.skey;
+      const tr = inp.closest('tr');
+      const ptsInp = tr.querySelector('[data-uf="pts"]');
+      const sasInp = tr.querySelector('[data-uf="sas"]');
+      dirtyUjianMap[sKey] = {
+        nisn: inp.dataset.nisn,
+        kunci: inp.dataset.kunci,
+        nilaiPts: parseScoreVal(ptsInp.value),
+        nilaiSas: parseScoreVal(sasInp.value)
+      };
+      inp.classList.add('is-dirty');
+      recalcAllLivePts();
+
+      const saveBtn = stageSlot.querySelector('#btn-save-ujian');
+      if (saveBtn) {
+        saveBtn.textContent = `Simpan Nilai PTS & SAS (${Object.keys(dirtyUjianMap).length})`;
+      }
+    };
+
+    stageSlot.querySelectorAll('.ujian-inp').forEach((inp) => {
+      inp.addEventListener('input', () => recordUjianDirty(inp));
+      inp.addEventListener('blur', () => {
+        const p = parseScoreVal(inp.value);
+        inp.value = p !== null ? String(p) : '';
+      });
+    });
+
+    bindSpreadsheetGrid(stageSlot, '.ujian-inp', recordUjianDirty);
+
+    stageSlot.querySelector('#btn-save-ujian')?.addEventListener('click', async (e) => {
+      const items = Object.values(dirtyUjianMap);
+      if (items.length === 0) {
+        showBanner('Belum ada perubahan nilai ujian PTS/SAS.', 'is-warning');
+        return;
+      }
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan...';
+      try {
+        await callApi('saveUjianPeriodeBatch', {
+          kelas: selectedKelas,
+          mapel: selectedMapel,
+          tahunPelajaran: tp,
+          semester: sem,
+          items
+        });
+        dirtyUjianMap = {};
+        showBanner(`Nilai PTS/SAS untuk ${items.length} siswa berhasil disimpan.`, 'is-success');
+        await loadAllBundle();
+      } catch (err) {
+        showBanner(err.message, 'is-error');
+        btn.disabled = false;
+        btn.textContent = `Simpan Nilai PTS & SAS (${items.length})`;
+      }
+    });
+  }
+
+  function renderCurrentTab() {
+    if (!rekapBundle) return;
+    if (activeTab === 'tp') renderTpTab();
+    else if (activeTab === 'formatif') renderFormatifTab();
+    else if (activeTab === 'pts') renderPtsSasTab();
+    else renderSumatifTab();
+  }
+
+  function switchTab(tabId) {
+    activeTab = tabId;
+    tabBtns.forEach((b) => {
+      const sel = b.dataset.tab === tabId;
+      b.setAttribute('aria-selected', sel ? 'true' : 'false');
+      if (sel) stageSlot.setAttribute('aria-labelledby', b.id);
+    });
+    renderCurrentTab();
+  }
+
+  async function loadAllBundle() {
+    stageSlot.innerHTML = `
+      <div class="state-box" aria-busy="true">
+        <div class="state-box-title">Memuat data penilaian ${escapeHtml(selectedKelas)} (${escapeHtml(selectedMapel)})...</div>
+        <p class="state-box-desc">Menghitung TP, nilai sumatif harian, rumus Dual-Mode PTS, dan validasi T/R e-Rapor.</p>
+      </div>
+    `;
+    try {
+      const [bundleRes, fmtRes] = await Promise.all([
+        callApi('getRekapPenilaianKelasMapel', {
+          kelas: selectedKelas,
+          mapel: selectedMapel,
+          tahunPelajaran: tp,
+          semester: sem
+        }),
+        callApi('getFormatif', {
+          kelas: selectedKelas,
+          mapel: selectedMapel,
+          tahunPelajaran: tp,
+          semester: sem
+        })
+      ]);
+      rekapBundle = bundleRes;
+      formatifList = fmtRes || [];
+      dirtyHarianMap = {};
+      dirtyUjianMap = {};
+      appState.selectedKelas = selectedKelas;
+      updateAccessBadge();
+      renderCurrentTab();
+    } catch (err) {
+      stageSlot.innerHTML = `
+        <div class="state-box">
+          <div class="state-box-title" style="color:var(--status-err-fg);">Gagal memuat data penilaian</div>
+          <p class="state-box-desc">${escapeHtml(err.message)}</p>
+          <button type="button" id="pnl-retry-btn" class="btn btn-primary btn-sm">Coba Lagi</button>
+        </div>
+      `;
+      stageSlot.querySelector('#pnl-retry-btn')?.addEventListener('click', loadAllBundle);
+    }
+  }
+
+  tabBtns.forEach((btn, idx) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const dir = e.key === 'ArrowRight' ? 1 : -1;
+        const next = tabBtns[(idx + dir + tabBtns.length) % tabBtns.length];
+        next.focus();
+        switchTab(next.dataset.tab);
+      }
+    });
+  });
+
+  kelasSel.addEventListener('change', () => {
+    selectedKelas = kelasSel.value;
+    loadAllBundle();
+  });
+
+  mapelSel.addEventListener('change', () => {
+    selectedMapel = mapelSel.value;
+    loadAllBundle();
+  });
+
+  container.querySelector('#pnl-reload-btn').addEventListener('click', loadAllBundle);
+
+  container.querySelectorAll('.btn-close-nhcol').forEach(b => b.addEventListener('click', () => nhDialog.close()));
+
+  nhForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!nhForm.checkValidity()) {
+      nhForm.querySelector(':invalid')?.focus();
+      return;
+    }
+    const saveBtn = container.querySelector('#nh-col-save-btn');
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Menyimpan...';
+    try {
+      await callApi('saveNilaiHarianHeader', {
+        item: {
+          idPenilaian: container.querySelector('#nh-f-id').value.trim(),
+          tahunPelajaran: tp,
+          semester: sem,
+          kelas: selectedKelas,
+          mapel: selectedMapel,
+          namaKolom: container.querySelector('#nh-f-nama').value.trim(),
+          idTp: container.querySelector('#nh-f-tp').value,
+          teknik: container.querySelector('#nh-f-teknik').value,
+          tanggal: container.querySelector('#nh-f-tgl').value,
+          bobot: Number(container.querySelector('#nh-f-bobot').value || 1),
+          masukPts: container.querySelector('#nh-f-masuk-pts').checked ? 'YA' : 'TIDAK'
+        }
+      });
+      nhDialog.close();
+      showBanner('Kolom sumatif harian berhasil disimpan.', 'is-success');
+      await loadAllBundle();
+    } catch (err) {
+      container.querySelector('#nh-col-err').innerHTML = `<div class="notice-banner is-error">${escapeHtml(err.message)}</div>`;
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Simpan Kolom';
+    }
+  });
+
+  container.querySelector('#nh-col-delete-btn').addEventListener('click', async (e) => {
+    if (!editingColHeader) return;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      await callApi('deleteNilaiHarianHeader', { idPenilaian: editingColHeader.idPenilaian });
+      nhDialog.close();
+      showBanner(`Kolom "${editingColHeader.namaKolom}" berhasil dihapus.`, 'is-success');
+      await loadAllBundle();
+    } catch (err) {
+      container.querySelector('#nh-col-err').innerHTML = `<div class="notice-banner is-error">${escapeHtml(err.message)}</div>`;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  loadAllBundle();
+}

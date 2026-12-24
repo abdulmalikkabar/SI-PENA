@@ -1,0 +1,782 @@
+import { callApi } from '../lib/api.js';
+import { escapeHtml, openModal, iconSvg, announcePolite, formatRoleLabel } from '../lib/ui.js';
+
+const CONFIG_FIELDS = [
+  { key: 'nama_sekolah', label: 'Nama Resmi Sekolah (Tanpa Awalan UPT)', type: 'text' },
+  { key: 'alamat_sekolah', label: 'Alamat Sekolah', type: 'text' },
+  { key: 'npsn', label: 'NPSN Sekolah', type: 'text' },
+  { key: 'tahun_pelajaran', label: 'Tahun Pelajaran Aktif (Format YYYY/YYYY)', type: 'text' },
+  { key: 'semester_aktif', label: 'Semester Aktif', type: 'select', options: ['I', 'II'] },
+  { key: 'status_masuk_diterima', label: 'Status Valid Siswa Masuk (Kolom L rekap_siswa_masuk)', type: 'text' },
+  { key: 'tempat_tanggal_pts', label: 'Tempat & Tanggal Tanda Tangan Rapor PTS', type: 'text' },
+  { key: 'opsi_rapor_fase_a', label: 'Opsi Tampilan Nilai Rapor PTS Fase A (Kelas 1 & 2)', type: 'select', options: ['DENGAN_ANGKA', 'TANPA_ANGKA'] },
+  { key: 'ambang_alpa_peringatan', label: 'Ambang Hari Alpa untuk Peringatan Dini', type: 'number' },
+  { key: 'kertas_absen_default', label: 'Ukuran Cetak Daftar Hadir Default', type: 'select', options: ['A4_LANDSCAPE'] },
+  { key: 'tampilkan_rekap_absen', label: 'Tampilkan Kolom Rekap S|I|A|Jml di Cetak Absen', type: 'select', options: ['YA', 'TIDAK'] },
+  { key: 'drive_folder_portofolio_id', label: 'ID Folder Google Drive Portofolio (Opsional)', type: 'text' }
+];
+
+export function renderOperatorPage(container, appState) {
+  const { bootstrap } = appState;
+  const user = bootstrap.user || {};
+
+  if (user.role !== 'ADMIN') {
+    container.innerHTML = `
+      <div class="state-box">
+        <div class="state-box-title" style="color:var(--status-err-fg);">Akses Terbatas Operator Sekolah</div>
+        <p class="state-box-desc">Halaman Panel Operator hanya dapat diakses oleh akun dengan hak akses ADMIN (Operator).</p>
+      </div>
+    `;
+    return;
+  }
+
+  let activeTab = 'config';
+  let akunList = null;
+  let akunSearch = '';
+  let mutasiData = null;
+  let mapelDraft = (bootstrap.mapelMeta || []).map(m => ({ ...m }));
+  let bannerMsg = '';
+  let bannerType = 'is-success';
+
+  container.innerHTML = `
+    <div class="page-header">
+      <div>
+        <div class="page-eyebrow">Administrasi Sistem &amp; Kontrol Akses</div>
+        <h1 class="page-title">Panel Operator Sekolah</h1>
+        <p class="page-subtitle">
+          Kelola konfigurasi <code>pn_config</code>, PIN guru <code>pn_auth</code>, metadata 10 muatan pelajaran <code>pn_mapel_meta</code>, dan override mutasi non-Dapodik.
+        </p>
+      </div>
+      <div class="page-actions">
+        <button type="button" id="op-clear-cache-btn" class="btn btn-ghost">
+          ${iconSvg('refresh')}
+          <span>Bersihkan Cache Server</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="op-banner-slot" aria-live="polite"></div>
+
+    <div class="carbon-tabs" role="tablist" aria-label="Menu Panel Operator">
+      <button type="button" role="tab" class="carbon-tab" id="tab-btn-config" data-tab="config" aria-selected="true" aria-controls="op-tabpanel">
+        1. Konfigurasi Sekolah
+      </button>
+      <button type="button" role="tab" class="carbon-tab" id="tab-btn-auth" data-tab="auth" aria-selected="false" aria-controls="op-tabpanel">
+        2. Akun &amp; PIN Guru
+      </button>
+      <button type="button" role="tab" class="carbon-tab" id="tab-btn-mapel" data-tab="mapel" aria-selected="false" aria-controls="op-tabpanel">
+        3. Mata Pelajaran &amp; Kunci Periode
+      </button>
+      <button type="button" role="tab" class="carbon-tab" id="tab-btn-mutasi" data-tab="mutasi" aria-selected="false" aria-controls="op-tabpanel">
+        4. Override Siswa Non-Dapodik
+      </button>
+    </div>
+
+    <div id="op-tabpanel" role="tabpanel" aria-labelledby="tab-btn-config"></div>
+
+    <dialog id="pin-dialog" class="carbon-dialog" closedby="any" aria-labelledby="pin-dialog-title">
+      <div class="carbon-dialog-head">
+        <h1 id="pin-dialog-title">Atur PIN &amp; Peran Akun</h1>
+        <button type="button" class="btn btn-ghost btn-sm btn-close-pin" aria-label="Tutup dialog">${iconSvg('close')}</button>
+      </div>
+      <form id="pin-form" novalidate>
+        <div class="carbon-dialog-body">
+          <div id="pin-dialog-err"></div>
+          <div class="field">
+            <label for="pin-f-nama">Nama Guru / Staf</label>
+            <input type="text" id="pin-f-nama" readonly>
+          </div>
+          <div class="split-2col">
+            <div class="field">
+              <label for="pin-f-nip">NIP atau ID Login</label>
+              <input type="text" id="pin-f-nip" required spellcheck="false" data-error="pin-f-nip-err">
+              <div id="pin-f-nip-err" class="error-msg">NIP atau ID Login wajib diisi.</div>
+            </div>
+            <div class="field">
+              <label for="pin-f-role">Peran Akses (RBAC)</label>
+              <select id="pin-f-role">
+                <option value="WALI">WALI (Wali Kelas)</option>
+                <option value="GURU_MAPEL">GURU_MAPEL (Guru Mapel)</option>
+                <option value="KEPSEK">KEPSEK (Kepala Sekolah)</option>
+                <option value="ADMIN">ADMIN (Operator)</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="pin-f-secret">PIN Baru (Minimal 4 Karakter)</label>
+            <input type="text" id="pin-f-secret" required minlength="4" autocomplete="off" spellcheck="false" data-error="pin-f-secret-err" placeholder="Contoh: 246810">
+            <span class="field-hint">PIN disimpan di pn_auth menggunakan hash SHA-256 + salt unik.</span>
+            <div id="pin-f-secret-err" class="error-msg">PIN wajib diisi minimal 4 karakter.</div>
+          </div>
+        </div>
+        <div class="carbon-dialog-foot">
+          <button type="button" class="btn btn-ghost btn-close-pin">Batal</button>
+          <button type="submit" id="pin-save-btn" class="btn btn-primary">Simpan PIN</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="override-dialog" class="carbon-dialog" closedby="any" aria-labelledby="ov-dialog-title">
+      <div class="carbon-dialog-head">
+        <h1 id="ov-dialog-title">Override Data Siswa Non-Dapodik</h1>
+        <button type="button" class="btn btn-ghost btn-sm btn-close-ov" aria-label="Tutup dialog">${iconSvg('close')}</button>
+      </div>
+      <form id="override-form" novalidate>
+        <div class="carbon-dialog-body">
+          <div id="ov-dialog-err"></div>
+          <input type="hidden" id="ov-f-kunci">
+          <div class="split-2col">
+            <div class="field">
+              <label for="ov-f-nama">Nama Siswa</label>
+              <input type="text" id="ov-f-nama" required>
+            </div>
+            <div class="field">
+              <label for="ov-f-nisn">NISN (10 Digit)</label>
+              <input type="text" id="ov-f-nisn" inputmode="numeric" placeholder="Contoh: 0123456789">
+            </div>
+          </div>
+          <div class="split-2col">
+            <div class="field">
+              <label for="ov-f-kelas">Penempatan Rombel / Kelas Baku</label>
+              <select id="ov-f-kelas">
+                <option value="">Ikuti Surat Masuk</option>
+                ${(bootstrap.allKelasList || []).map(k => `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label for="ov-f-nis">NIS Sementara (Opsional)</label>
+              <input type="text" id="ov-f-nis" placeholder="Nomor induk sementara">
+            </div>
+          </div>
+          <div class="split-2col">
+            <div class="field">
+              <label for="ov-f-jk">Override Jenis Kelamin</label>
+              <select id="ov-f-jk">
+                <option value="">Ikuti Surat Masuk</option>
+                <option value="L">L (Laki-laki)</option>
+                <option value="P">P (Perempuan)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="ov-f-aksi">Aksi Operator</label>
+              <select id="ov-f-aksi">
+                <option value="">NORMAL (Ikuti aturan rekonsiliasi)</option>
+                <option value="AKTIFKAN">AKTIFKAN (Paksa aktif di roster)</option>
+                <option value="ARSIPKAN">ARSIPKAN (Sembunyikan dari roster)</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="ov-f-catatan">Catatan Operator</label>
+            <input type="text" id="ov-f-catatan" placeholder="Contoh: Menunggu sinkronisasi Dapodik tarik siswa">
+          </div>
+        </div>
+        <div class="carbon-dialog-foot">
+          <button type="button" class="btn btn-ghost btn-close-ov">Batal</button>
+          <button type="submit" id="ov-save-btn" class="btn btn-primary">Simpan Override</button>
+        </div>
+      </form>
+    </dialog>
+  `;
+
+  const bannerSlot = container.querySelector('#op-banner-slot');
+  const panelSlot = container.querySelector('#op-tabpanel');
+  const tabBtns = Array.from(container.querySelectorAll('.carbon-tab'));
+
+  const pinDialog = container.querySelector('#pin-dialog');
+  const pinForm = container.querySelector('#pin-form');
+  const ovDialog = container.querySelector('#override-dialog');
+  const ovForm = container.querySelector('#override-form');
+
+  function showBanner(msg, type = 'is-success') {
+    bannerMsg = msg;
+    bannerType = type;
+    bannerSlot.innerHTML = bannerMsg
+      ? `<div class="notice-banner ${bannerType}">${escapeHtml(bannerMsg)}</div>`
+      : '';
+    if (msg) announcePolite(msg);
+  }
+
+  function renderConfigTab() {
+    const cfg = appState.bootstrap.config || {};
+    panelSlot.innerHTML = `
+      <form id="op-config-form" class="panel">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Pengaturan Identitas &amp; Parameter Sekolah (pn_config)</h2>
+            <p class="section-desc">Perubahan Tahun Pelajaran atau Status Masuk Diterima otomatis menyegarkan cache rekonsiliasi roster.</p>
+          </div>
+        </div>
+        <div class="split-2col" style="margin-top:16px;">
+          ${CONFIG_FIELDS.map(f => {
+            const val = cfg[f.key] ?? '';
+            if (f.type === 'select') {
+              return `
+                <div class="field">
+                  <label for="cfg-${f.key}">${escapeHtml(f.label)}</label>
+                  <select id="cfg-${f.key}" name="${f.key}">
+                    ${f.options.map(opt => `<option value="${opt}" ${String(val).toUpperCase() === opt ? 'selected' : ''}>${opt}</option>`).join('')}
+                  </select>
+                </div>
+              `;
+            }
+            return `
+              <div class="field">
+                <label for="cfg-${f.key}">${escapeHtml(f.label)}</label>
+                <input type="${f.type}" id="cfg-${f.key}" name="${f.key}" value="${escapeHtml(val)}">
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <div style="margin-top:24px;display:flex;justify-content:flex-end;">
+          <button type="submit" id="cfg-submit-btn" class="btn btn-primary">Simpan Konfigurasi</button>
+        </div>
+      </form>
+    `;
+
+    const cfgForm = panelSlot.querySelector('#op-config-form');
+    const cfgBtn = panelSlot.querySelector('#cfg-submit-btn');
+    cfgForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      cfgBtn.disabled = true;
+      cfgBtn.textContent = 'Menyimpan...';
+      try {
+        const updates = CONFIG_FIELDS.map(f => ({
+          key: f.key,
+          value: cfgForm.elements[f.key].value.trim()
+        }));
+        const updatedCfg = await callApi('saveConfigBatch', { updates });
+        appState.bootstrap.config = updatedCfg;
+        showBanner('Konfigurasi sekolah berhasil diperbarui.', 'is-success');
+      } catch (err) {
+        showBanner('Gagal menyimpan konfigurasi: ' + err.message, 'is-error');
+      } finally {
+        cfgBtn.disabled = false;
+        cfgBtn.textContent = 'Simpan Konfigurasi';
+      }
+    });
+  }
+
+  function openPinModal(item) {
+    container.querySelector('#pin-dialog-err').innerHTML = '';
+    const fNama = container.querySelector('#pin-f-nama');
+    const fNip = container.querySelector('#pin-f-nip');
+    const fRole = container.querySelector('#pin-f-role');
+    const fSecret = container.querySelector('#pin-f-secret');
+
+    fNama.value = item ? item.nama : 'Akun Khusus Baru';
+    fNip.value = item ? item.loginId : '';
+    fNip.readOnly = Boolean(item);
+    fRole.value = item && item.role ? item.role : 'GURU_MAPEL';
+    fSecret.value = '';
+    openModal(pinDialog);
+  }
+
+  function renderAuthTable() {
+    if (!akunList) return;
+    const q = akunSearch.trim().toLowerCase();
+    const filtered = akunList.filter((a) => {
+      if (!q) return true;
+      return (
+        String(a.nama || '').toLowerCase().includes(q) ||
+        String(a.loginId || '').toLowerCase().includes(q) ||
+        String(a.nip || '').toLowerCase().includes(q) ||
+        String(a.jabatan || '').toLowerCase().includes(q)
+      );
+    });
+
+    const tableBox = panelSlot.querySelector('#op-auth-table-box');
+    if (!tableBox) return;
+
+    if (filtered.length === 0) {
+      tableBox.innerHTML = `
+        <div class="state-box">
+          <div class="state-box-title">Tidak ada akun guru yang cocok</div>
+          <p class="state-box-desc">Ubah kata kunci pencarian atau periksa data aktif pada tab db_gtk.</p>
+        </div>
+      `;
+      return;
+    }
+
+    tableBox.innerHTML = `
+      <div tabindex="0" role="region" aria-label="Tabel manajemen akun dan PIN guru" class="table-wrapper">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col" class="sticky-corner">Nama GTK</th>
+              <th scope="col">ID Login / NIP</th>
+              <th scope="col">Penugasan db_gtk</th>
+              <th scope="col">Role RBAC</th>
+              <th scope="col">Status PIN</th>
+              <th scope="col">Tindakan</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered.map((a, idx) => `
+              <tr>
+                <th scope="row">
+                  <div>${escapeHtml(a.nama)}</div>
+                  <div style="font-weight:400;font-size:0.75rem;color:var(--ink-muted);">${escapeHtml(a.jabatan)}</div>
+                </th>
+                <td class="mono">${escapeHtml(a.loginId)}</td>
+                <td style="font-size:0.8125rem;">
+                  <div><strong>Kelas:</strong> ${escapeHtml((a.kelas || []).join(', ') || '-')}</div>
+                  <div style="color:var(--ink-muted);"><strong>Mapel:</strong> ${escapeHtml((a.mapel || []).join('; ') || '-')}</div>
+                </td>
+                <td><span class="tag tag-info">${escapeHtml(formatRoleLabel(a.role))}</span></td>
+                <td>
+                  ${a.hasPin
+                    ? (a.aktif ? '<span class="tag tag-ok">PIN Aktif</span>' : '<span class="tag tag-err">Nonaktif</span>')
+                    : '<span class="tag tag-warn">Belum Ada PIN</span>'}
+                </td>
+                <td>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-primary btn-sm btn-set-pin" data-idx="${idx}">
+                      ${a.hasPin ? 'Reset PIN' : 'Buat PIN'}
+                    </button>
+                    ${a.hasPin ? `
+                      <button type="button" class="btn btn-ghost btn-sm btn-toggle-auth" data-id="${escapeHtml(a.loginId)}" data-next="${a.aktif ? 'TIDAK' : 'YA'}">
+                        ${a.aktif ? 'Nonaktifkan' : 'Aktifkan'}
+                      </button>
+                    ` : ''}
+                  </div>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    tableBox.querySelectorAll('.btn-set-pin').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const item = filtered[Number(btn.dataset.idx)];
+        openPinModal(item);
+      });
+    });
+
+    tableBox.querySelectorAll('.btn-toggle-auth').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try {
+          await callApi('toggleStatusAkunAuth', {
+            nip: btn.dataset.id,
+            aktif: btn.dataset.next
+          });
+          showBanner(`Status akun ${btn.dataset.id} diperbarui.`, 'is-success');
+          await loadAuthTab(true);
+        } catch (err) {
+          showBanner(err.message, 'is-error');
+          btn.disabled = false;
+        }
+      });
+    });
+  }
+
+  async function loadAuthTab(force = false) {
+    panelSlot.innerHTML = `
+      <div class="toolbar-row">
+        <div class="field">
+          <label for="op-auth-search">Cari Nama Guru, NIP, atau Jabatan</label>
+          <input type="search" id="op-auth-search" value="${escapeHtml(akunSearch)}" placeholder="Ketik nama guru atau NIP">
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button type="button" id="op-add-custom-acc" class="btn btn-tertiary">
+            ${iconSvg('plus')}
+            <span>Akun Khusus Non-GTK</span>
+          </button>
+        </div>
+      </div>
+      <div id="op-auth-table-box">
+        <div class="state-box" aria-busy="true">
+          <div class="state-box-title">Memuat daftar guru (whitelist db_gtk) &amp; status PIN...</div>
+        </div>
+      </div>
+    `;
+
+    panelSlot.querySelector('#op-auth-search').addEventListener('input', (e) => {
+      akunSearch = e.target.value;
+      renderAuthTable();
+    });
+
+    panelSlot.querySelector('#op-add-custom-acc').addEventListener('click', () => openPinModal(null));
+
+    if (!akunList || force) {
+      try {
+        akunList = await callApi('getDaftarAkunAuth');
+      } catch (err) {
+        panelSlot.querySelector('#op-auth-table-box').innerHTML = `
+          <div class="state-box">
+            <div class="state-box-title" style="color:var(--status-err-fg);">Gagal memuat akun guru</div>
+            <p class="state-box-desc">${escapeHtml(err.message)}</p>
+          </div>
+        `;
+        return;
+      }
+    }
+    renderAuthTable();
+  }
+
+  function renderMapelTab() {
+    const allKelas = bootstrap.allKelasList || [];
+    panelSlot.innerHTML = `
+      <section class="panel-muted" style="margin-bottom:24px;">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Kunci / Buka Kunci Periode Penilaian (PTS &amp; SAS)</h2>
+            <p class="section-desc">Saat periode dikunci, guru tidak dapat mengubah nilai harian, TP, atau ujian hingga dibuka kembali oleh Operator.</p>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-top:12px;">
+          <div class="field" style="min-width:200px;">
+            <label for="lock-kelas-sel">Target Kelas</label>
+            <select id="lock-kelas-sel" style="background:var(--canvas);">
+              <option value="">Seluruh Kelas</option>
+              ${allKelas.map(k => `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join('')}
+            </select>
+          </div>
+          <button type="button" id="btn-lock-all" class="btn btn-secondary">
+            ${iconSvg('lock')}
+            <span>Kunci Periode</span>
+          </button>
+          <button type="button" id="btn-unlock-all" class="btn btn-tertiary">
+            <span>Buka Kunci Periode</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Pemetaan Mata Pelajaran Rapor PTS &amp; e-Rapor (pn_mapel_meta)</h2>
+            <p class="section-desc">8 Muatan Pelajaran Wajib + 2 Muatan Lokal (Budaya Alam Minangkabau dan Pendidikan Al-Qur'an).</p>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" id="btn-add-mapel-row" class="btn btn-ghost btn-sm">
+              ${iconSvg('plus')}
+              <span>Tambah Baris</span>
+            </button>
+            <button type="button" id="btn-save-mapel" class="btn btn-primary btn-sm">Simpan Metadata Mapel</button>
+          </div>
+        </div>
+
+        <div tabindex="0" role="region" aria-label="Tabel pemetaan mata pelajaran" class="table-wrapper" style="margin-top:12px;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">ID</th>
+                <th scope="col">Nama di db_gtk</th>
+                <th scope="col">Nama Cetak Rapor PTS</th>
+                <th scope="col">Kode Akademik</th>
+                <th scope="col">Kategori</th>
+                <th scope="col">Urut</th>
+                <th scope="col">Kode D2 e-Rapor</th>
+                <th scope="col">KKTP</th>
+              </tr>
+            </thead>
+            <tbody id="mapel-edit-tbody">
+              ${mapelDraft.map((m, idx) => `
+                <tr data-row="${idx}">
+                  <td><input type="text" data-col="id_mapel" value="${escapeHtml(m.id_mapel)}" style="min-width:68px;"></td>
+                  <td><input type="text" data-col="mapel_db_gtk" value="${escapeHtml(m.mapel_db_gtk)}" style="min-width:210px;"></td>
+                  <td><input type="text" data-col="nama_cetak_pts" value="${escapeHtml(m.nama_cetak_pts)}" style="min-width:210px;"></td>
+                  <td><input type="text" data-col="kode_nilai_akademik" value="${escapeHtml(m.kode_nilai_akademik)}" style="min-width:86px;"></td>
+                  <td>
+                    <select data-col="kategori_pts" style="min-width:96px;">
+                      <option value="WAJIB" ${String(m.kategori_pts).toUpperCase() === 'WAJIB' ? 'selected' : ''}>WAJIB</option>
+                      <option value="MULOK" ${String(m.kategori_pts).toUpperCase() === 'MULOK' ? 'selected' : ''}>MULOK</option>
+                    </select>
+                  </td>
+                  <td><input type="number" data-col="urutan_pts" value="${Number(m.urutan_pts || idx + 1)}" style="width:72px;"></td>
+                  <td><input type="text" data-col="kode_mapel_d2" value="${escapeHtml(m.kode_mapel_d2 || '')}" style="min-width:110px;"></td>
+                  <td><input type="number" data-col="kktp_min" value="${Number(m.kktp_min || 70)}" style="width:76px;"></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+
+    const syncDraftFromDom = () => {
+      const trs = Array.from(panelSlot.querySelectorAll('#mapel-edit-tbody tr'));
+      mapelDraft = trs.map((tr, i) => {
+        const prev = mapelDraft[i] || { metode_hitung_default: 'RATA_RATA' };
+        const obj = { ...prev };
+        tr.querySelectorAll('[data-col]').forEach((inp) => {
+          obj[inp.dataset.col] = inp.value.trim();
+        });
+        return obj;
+      });
+    };
+
+    panelSlot.querySelector('#btn-add-mapel-row').addEventListener('click', () => {
+      syncDraftFromDom();
+      const nextNum = String(mapelDraft.length + 1).padStart(2, '0');
+      mapelDraft.push({
+        id_mapel: 'M' + nextNum,
+        mapel_db_gtk: '',
+        nama_cetak_pts: '',
+        kode_nilai_akademik: '',
+        kategori_pts: 'MULOK',
+        urutan_pts: mapelDraft.length + 1,
+        kode_mapel_d2: '',
+        metode_hitung_default: 'RATA_RATA',
+        kktp_min: 70
+      });
+      renderMapelTab();
+    });
+
+    panelSlot.querySelector('#btn-save-mapel').addEventListener('click', async (e) => {
+      syncDraftFromDom();
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan...';
+      try {
+        const saved = await callApi('saveMapelMetaBatch', { items: mapelDraft });
+        mapelDraft = saved.map(m => ({ ...m }));
+        appState.bootstrap.mapelMeta = saved;
+        showBanner('Metadata mata pelajaran berhasil disimpan.', 'is-success');
+        renderMapelTab();
+      } catch (err) {
+        showBanner(err.message, 'is-error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Simpan Metadata Mapel';
+      }
+    });
+
+    const handleLockAction = async (dikunci) => {
+      const kls = panelSlot.querySelector('#lock-kelas-sel').value;
+      try {
+        const res = await callApi('setKunciPeriodeAdmin', {
+          kelas: kls,
+          dikunci: dikunci ? 'YA' : 'TIDAK'
+        });
+        showBanner(
+          `Periode penilaian ${kls || 'seluruh kelas'} berhasil ${dikunci ? 'dikunci' : 'dibuka'} (${res.totalUpdated} kombinasi kelas-mapel).`,
+          'is-success'
+        );
+      } catch (err) {
+        showBanner(err.message, 'is-error');
+      }
+    };
+
+    panelSlot.querySelector('#btn-lock-all').addEventListener('click', () => handleLockAction(true));
+    panelSlot.querySelector('#btn-unlock-all').addEventListener('click', () => handleLockAction(false));
+  }
+
+  function openOverrideModal(s) {
+    container.querySelector('#ov-dialog-err').innerHTML = '';
+    container.querySelector('#ov-f-kunci').value = s.kunci || s.kunciSiswa || '';
+    container.querySelector('#ov-f-nama').value = s.nama || s.namaOverride || '';
+    container.querySelector('#ov-f-nisn').value = s.nisn || s.nisnOverride || '';
+    container.querySelector('#ov-f-kelas').value = s.kelas || s.kelasOverride || '';
+    container.querySelector('#ov-f-nis').value = s.nis || s.nisSementara || '';
+    container.querySelector('#ov-f-jk').value = s.jk || s.jkOverride || '';
+    container.querySelector('#ov-f-aksi').value = s.aksiOperator || '';
+    container.querySelector('#ov-f-catatan').value = s.catatanOperator || s.catatan || '';
+    openModal(ovDialog);
+  }
+
+  async function loadMutasiTab() {
+    panelSlot.innerHTML = `
+      <div class="state-box" aria-busy="true">
+        <div class="state-box-title">Memuat data rekonsiliasi mutasi &amp; override non-Dapodik...</div>
+      </div>
+    `;
+    try {
+      mutasiData = await callApi('getRekonsiliasiMutasi');
+      const belum = mutasiData.belumDapodik || [];
+      const arsip = mutasiData.diarsipkan || [];
+      const perluUpdate = mutasiData.perluUpdateDapodik || [];
+
+      panelSlot.innerHTML = `
+        <div class="section-block">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">Siswa Masuk Belum Terdaftar di db_siswa (${belum.length})</h2>
+              <p class="section-desc">Gunakan tombol Kelola Override untuk menetapkan rombel spesifik, NIS sementara, atau mengarsipkan baris.</p>
+            </div>
+          </div>
+          ${belum.length === 0 ? `
+            <div class="state-box">
+              <div class="state-box-title">Tidak ada siswa non-Dapodik aktif</div>
+              <p class="state-box-desc">Seluruh siswa masuk berstatus diterima sudah masuk ke tab db_siswa.</p>
+            </div>
+          ` : `
+            <div tabindex="0" role="region" aria-label="Tabel siswa belum Dapodik" class="table-wrapper">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Nama Siswa</th>
+                    <th scope="col">NISN</th>
+                    <th scope="col">Kelas</th>
+                    <th scope="col">JK</th>
+                    <th scope="col">Tgl Masuk &amp; Asal</th>
+                    <th scope="col">Catatan</th>
+                    <th scope="col">Tindakan</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${belum.map((s, i) => `
+                    <tr>
+                      <th scope="row">${escapeHtml(s.nama)}</th>
+                      <td class="mono">${escapeHtml(s.nisn || '-')}</td>
+                      <td>${escapeHtml(s.kelas || 'Belum diatur')}</td>
+                      <td>${escapeHtml(s.jk || '-')}</td>
+                      <td>${escapeHtml(s.tglMasuk || '-')} ${s.sekolahAsal ? '(' + escapeHtml(s.sekolahAsal) + ')' : ''}</td>
+                      <td>${escapeHtml(s.catatanOperator || '-')}</td>
+                      <td>
+                        <button type="button" class="btn btn-primary btn-sm btn-ov-belum" data-idx="${i}">Kelola Override</button>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          `}
+        </div>
+
+        <div class="split-2col">
+          <div class="panel">
+            <h3 class="section-title" style="margin-bottom:8px;">Siswa Keluar Masih di db_siswa (${perluUpdate.length})</h3>
+            <p class="section-desc" style="margin-bottom:12px;">Siswa ini sudah berstatus PINDAH_KELUAR di aplikasi; silakan mutasikan pada Dapodik &amp; perbarui db_siswa.</p>
+            ${perluUpdate.length === 0
+              ? `<div style="font-size:0.8125rem;color:var(--ink-subtle);">Tidak ada siswa keluar yang tertinggal di db_siswa.</div>`
+              : `<ul style="padding-left:18px;margin:0;font-size:0.875rem;">
+                  ${perluUpdate.map(s => `<li><strong>${escapeHtml(s.nama)}</strong> (${escapeHtml(s.kelas)}) | Tgl Keluar: ${escapeHtml(s.tglKeluar || '-')}</li>`).join('')}
+                </ul>`}
+          </div>
+
+          <div class="panel">
+            <h3 class="section-title" style="margin-bottom:8px;">Baris Masuk Diarsipkan Operator (${arsip.length})</h3>
+            <p class="section-desc" style="margin-bottom:12px;">Siswa masuk yang disembunyikan dari roster melalui aksi ARSIPKAN.</p>
+            ${arsip.length === 0
+              ? `<div style="font-size:0.8125rem;color:var(--ink-subtle);">Tidak ada data diarsipkan.</div>`
+              : `<div style="display:flex;flex-direction:column;gap:8px;">
+                  ${arsip.map((s, idx) => `
+                    <div style="display:flex;justify-content:space-between;align-items:center;padding:8px;background:var(--surface-1);border:1px solid var(--hairline);">
+                      <span style="font-size:0.8125rem;"><strong>${escapeHtml(s.nama)}</strong> (${escapeHtml(s.kelas || '-')})</span>
+                      <button type="button" class="btn btn-ghost btn-sm btn-ov-arsip" data-idx="${idx}">Pulihkan</button>
+                    </div>
+                  `).join('')}
+                </div>`}
+          </div>
+        </div>
+      `;
+
+      panelSlot.querySelectorAll('.btn-ov-belum').forEach((btn) => {
+        btn.addEventListener('click', () => openOverrideModal(belum[Number(btn.dataset.idx)]));
+      });
+      panelSlot.querySelectorAll('.btn-ov-arsip').forEach((btn) => {
+        btn.addEventListener('click', () => openOverrideModal(arsip[Number(btn.dataset.idx)]));
+      });
+    } catch (err) {
+      panelSlot.innerHTML = `
+        <div class="state-box">
+          <div class="state-box-title" style="color:var(--status-err-fg);">Gagal memuat data rekonsiliasi</div>
+          <p class="state-box-desc">${escapeHtml(err.message)}</p>
+        </div>
+      `;
+    }
+  }
+
+  function switchTab(tabName) {
+    activeTab = tabName;
+    tabBtns.forEach((btn) => {
+      const selected = btn.dataset.tab === tabName;
+      btn.setAttribute('aria-selected', selected ? 'true' : 'false');
+      if (selected) panelSlot.setAttribute('aria-labelledby', btn.id);
+    });
+    if (tabName === 'config') renderConfigTab();
+    else if (tabName === 'auth') loadAuthTab(false);
+    else if (tabName === 'mapel') renderMapelTab();
+    else if (tabName === 'mutasi') loadMutasiTab();
+  }
+
+  tabBtns.forEach((btn, idx) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const dir = e.key === 'ArrowRight' ? 1 : -1;
+        const nextBtn = tabBtns[(idx + dir + tabBtns.length) % tabBtns.length];
+        nextBtn.focus();
+        switchTab(nextBtn.dataset.tab);
+      }
+    });
+  });
+
+  container.querySelectorAll('.btn-close-pin').forEach(b => b.addEventListener('click', () => pinDialog.close()));
+  container.querySelectorAll('.btn-close-ov').forEach(b => b.addEventListener('click', () => ovDialog.close()));
+
+  pinForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!pinForm.checkValidity()) {
+      pinForm.querySelector(':invalid')?.focus();
+      return;
+    }
+    const saveBtn = container.querySelector('#pin-save-btn');
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Menyimpan...';
+    try {
+      const nipVal = container.querySelector('#pin-f-nip').value.trim();
+      const roleVal = container.querySelector('#pin-f-role').value;
+      const pinVal = container.querySelector('#pin-f-secret').value;
+      await callApi('setPinGuru', { nip: nipVal, role: roleVal, pin: pinVal, aktif: 'YA' });
+      pinDialog.close();
+      showBanner(`PIN untuk akun ${nipVal} (${roleVal}) berhasil disimpan.`, 'is-success');
+      await loadAuthTab(true);
+    } catch (err) {
+      container.querySelector('#pin-dialog-err').innerHTML = `<div class="notice-banner is-error">${escapeHtml(err.message)}</div>`;
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Simpan PIN';
+    }
+  });
+
+  ovForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const saveBtn = container.querySelector('#ov-save-btn');
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Menyimpan...';
+    try {
+      const item = {
+        kunciSiswa: container.querySelector('#ov-f-kunci').value,
+        nama: container.querySelector('#ov-f-nama').value.trim(),
+        nisn: container.querySelector('#ov-f-nisn').value.trim(),
+        kelasBaku: container.querySelector('#ov-f-kelas').value,
+        nisSementara: container.querySelector('#ov-f-nis').value.trim(),
+        jkOverride: container.querySelector('#ov-f-jk').value,
+        aksiOperator: container.querySelector('#ov-f-aksi').value,
+        catatan: container.querySelector('#ov-f-catatan').value.trim()
+      };
+      await callApi('saveOverrideNonDapodik', { item });
+      ovDialog.close();
+      showBanner(`Override siswa ${item.nama} berhasil disimpan.`, 'is-success');
+      await loadMutasiTab();
+    } catch (err) {
+      container.querySelector('#ov-dialog-err').innerHTML = `<div class="notice-banner is-error">${escapeHtml(err.message)}</div>`;
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Simpan Override';
+    }
+  });
+
+  container.querySelector('#op-clear-cache-btn').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      await callApi('clearAllCache');
+      await appState.refreshBootstrap();
+      showBanner('Cache server berhasil dibersihkan dan data referensi disegarkan.', 'is-success');
+    } catch (err) {
+      showBanner(err.message, 'is-error');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  switchTab(activeTab);
+}
