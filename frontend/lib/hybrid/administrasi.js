@@ -1,0 +1,619 @@
+import { ApiError, dbDelete, dbSelect, dbSelectOne, dbUpsert, eq } from './db.js';
+import {
+  getStudentStorageKey,
+  isSameMapel,
+  makeId,
+  normalizeKelas,
+  normalizeTahunPelajaran,
+  parseTanggalID,
+  resolveMapelKey,
+  todayWib
+} from './utils.js';
+import { callGasBridge } from './bridge.js';
+import { getConfig, getMapelMeta } from './roster.js';
+import { assertEditMapel, assertWaliOrAdmin, canViewKelas } from './authKalender.js';
+
+const DIMENSI_PROFIL_LULUSAN = Object.freeze([
+  'Keimanan dan Ketakwaan terhadap Tuhan YME',
+  'Kewargaan',
+  'Penalaran Kritis',
+  'Kreativitas',
+  'Kolaborasi',
+  'Kemandirian',
+  'Kesehatan',
+  'Komunikasi'
+]);
+
+function generateDeskripsiKokurikuler(namaSiswa, dimensiKuat, dimensiPenguatan) {
+  const nama = String(namaSiswa || 'Peserta didik').trim();
+  const kuat = String(dimensiKuat || '').trim();
+  const penguatan = String(dimensiPenguatan || '').trim();
+  if (!kuat && !penguatan) return '';
+  if (kuat && penguatan) {
+    return (
+      'Dalam kegiatan kokurikuler, ' +
+      nama +
+      ' menunjukkan perkembangan sangat baik pada dimensi ' +
+      kuat +
+      ', serta perlu penguatan berkelanjutan pada dimensi ' +
+      penguatan +
+      '.'
+    );
+  }
+  if (kuat) {
+    return (
+      'Dalam kegiatan kokurikuler, ' +
+      nama +
+      ' menunjukkan perkembangan sangat baik dan konsisten pada dimensi ' +
+      kuat +
+      '.'
+    );
+  }
+  return 'Dalam kegiatan kokurikuler, ' + nama + ' terus dibimbing untuk memperkuat dimensi ' + penguatan + '.';
+}
+
+function generateDeskripsiEkskul(namaEkskul, skor) {
+  const eks = String(namaEkskul || 'Ekstrakurikuler').trim();
+  const n = Number(skor || 0);
+  const mapPredikat = {
+    4: {
+      predikat: 'Sangat Baik',
+      teks: 'Sangat aktif, disiplin, dan mampu menjadi teladan dalam kegiatan ' + eks + '.'
+    },
+    3: {
+      predikat: 'Baik',
+      teks: 'Aktif mengikuti dan menguasai keterampilan dasar dengan baik dalam kegiatan ' + eks + '.'
+    },
+    2: {
+      predikat: 'Cukup',
+      teks: 'Cukup aktif mengikuti kegiatan ' + eks + ', namun masih perlu meningkatkan konsistensi latihan.'
+    },
+    1: {
+      predikat: 'Perlu Bimbingan',
+      teks: 'Perlu motivasi dan bimbingan lebih lanjut agar aktif berpartisipasi dalam kegiatan ' + eks + '.'
+    }
+  };
+  return mapPredikat[n] || { predikat: '-', teks: '' };
+}
+
+function parseJsonPayload(raw, fallback = {}) {
+  if (raw && typeof raw === 'object') return raw;
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : fallback;
+    } catch {
+      return { raw };
+    }
+  }
+  return fallback;
+}
+
+/* ==========================================================================
+ * 1. KOKURIKULER — 8 DIMENSI PROFIL LULUSAN (pn_kokurikuler)
+ * ========================================================================== */
+
+export async function getKokurikuler(kelasRaw, tahunPelajaranRaw, semesterRaw) {
+  const cfg = await getConfig();
+  const tp = normalizeTahunPelajaran(tahunPelajaranRaw || cfg.tahun_pelajaran || '2026/2027');
+  const sem = String(semesterRaw || cfg.semester_aktif || 'I').trim().toUpperCase();
+  const kelas = normalizeKelas(kelasRaw);
+
+  const rows = await dbSelect('pn_kokurikuler', {
+    tahun_pelajaran: eq(tp),
+    semester: eq(sem),
+    kelas: eq(kelas)
+  });
+
+  const dataMap = {};
+  for (const r of rows) {
+    const sKey = getStudentStorageKey(r.nisn);
+    if (!sKey) continue;
+    dataMap[sKey] = {
+      dimensiKuat: r.dimensi_kuat || '',
+      dimensiPenguatan: r.dimensi_penguatan || '',
+      deskripsiFinal: r.deskripsi_final || '',
+      updatedAt: r.updated_at || ''
+    };
+  }
+
+  return {
+    tahunPelajaran: tp,
+    semester: sem,
+    kelas,
+    daftarDimensi: DIMENSI_PROFIL_LULUSAN,
+    items: dataMap
+  };
+}
+
+export async function saveKokurikulerBatch(payload, user) {
+  const body = payload || {};
+  const cfg = await getConfig();
+  const tp = normalizeTahunPelajaran(body.tahunPelajaran || cfg.tahun_pelajaran || '2026/2027');
+  const sem = String(body.semester || cfg.semester_aktif || 'I').trim().toUpperCase();
+  const kelas = await assertWaliOrAdmin(user, body.kelas);
+
+  const now = new Date().toISOString();
+  const byKey = new Map();
+  let saved = 0;
+
+  for (const it of body.items || []) {
+    if (!it) continue;
+    const sKey = getStudentStorageKey(it.nisn || it.kunci);
+    if (!sKey) continue;
+    const kuat = String(it.dimensiKuat || '').trim();
+    const penguatan = String(it.dimensiPenguatan || '').trim();
+    let deskripsi = String(it.deskripsiFinal || '').trim();
+    if (!deskripsi && (kuat || penguatan)) {
+      deskripsi = generateDeskripsiKokurikuler(it.nama || it.namaSiswa, kuat, penguatan);
+    }
+
+    byKey.set(sKey, {
+      tahun_pelajaran: tp,
+      semester: sem,
+      kelas,
+      nisn: sKey,
+      dimensi_kuat: kuat,
+      dimensi_penguatan: penguatan,
+      deskripsi_final: deskripsi,
+      updated_at: now
+    });
+    saved++;
+  }
+
+  const rows = [...byKey.values()];
+  if (rows.length > 0) {
+    await dbUpsert('pn_kokurikuler', rows, { onConflict: 'tahun_pelajaran,semester,kelas,nisn' });
+  }
+  return { saved };
+}
+
+/* ==========================================================================
+ * 2. EKSTRAKURIKULER & CATATAN WALI KELAS (pn_ekskul_wali)
+ * ========================================================================== */
+
+export async function getEkskulWali(kelasRaw, tahunPelajaranRaw, semesterRaw) {
+  const cfg = await getConfig();
+  const tp = normalizeTahunPelajaran(tahunPelajaranRaw || cfg.tahun_pelajaran || '2026/2027');
+  const sem = String(semesterRaw || cfg.semester_aktif || 'I').trim().toUpperCase();
+  const kelas = normalizeKelas(kelasRaw);
+
+  const rows = await dbSelect('pn_ekskul_wali', {
+    tahun_pelajaran: eq(tp),
+    semester: eq(sem),
+    kelas: eq(kelas)
+  });
+
+  const items = {};
+  for (const r of rows) {
+    const sKey = getStudentStorageKey(r.nisn);
+    if (!sKey) continue;
+
+    let ekskulList = r.ekskul;
+    if (typeof ekskulList === 'string') {
+      try {
+        ekskulList = JSON.parse(ekskulList);
+      } catch {
+        ekskulList = [];
+      }
+    }
+
+    items[sKey] = {
+      ekskul: Array.isArray(ekskulList) ? ekskulList : [],
+      sakitManual:
+        r.sakit_manual !== null && r.sakit_manual !== undefined && r.sakit_manual !== ''
+          ? Number(r.sakit_manual)
+          : null,
+      izinManual:
+        r.izin_manual !== null && r.izin_manual !== undefined && r.izin_manual !== ''
+          ? Number(r.izin_manual)
+          : null,
+      alpaManual:
+        r.alpa_manual !== null && r.alpa_manual !== undefined && r.alpa_manual !== ''
+          ? Number(r.alpa_manual)
+          : null,
+      catatanWali: r.catatan_wali || '',
+      updatedAt: r.updated_at || ''
+    };
+  }
+
+  return { tahunPelajaran: tp, semester: sem, kelas, items };
+}
+
+export async function saveEkskulWaliBatch(payload, user) {
+  const body = payload || {};
+  const cfg = await getConfig();
+  const tp = normalizeTahunPelajaran(body.tahunPelajaran || cfg.tahun_pelajaran || '2026/2027');
+  const sem = String(body.semester || cfg.semester_aktif || 'I').trim().toUpperCase();
+  const kelas = await assertWaliOrAdmin(user, body.kelas);
+
+  const now = new Date().toISOString();
+  const byKey = new Map();
+  let saved = 0;
+
+  for (const it of body.items || []) {
+    if (!it) continue;
+    const sKey = getStudentStorageKey(it.nisn || it.kunci);
+    if (!sKey) continue;
+
+    const rawEkskul = Array.isArray(it.ekskul) ? it.ekskul : [];
+    const normalizedEkskul = rawEkskul
+      .filter(e => e && String(e.nama || '').trim())
+      .map(e => {
+        const skor = Math.min(4, Math.max(1, parseInt(e.skor || 3, 10) || 3));
+        const gen = generateDeskripsiEkskul(e.nama, skor);
+        return {
+          nama: String(e.nama).trim(),
+          skor,
+          predikat: gen.predikat,
+          deskripsi: String(e.deskripsi || '').trim() || gen.teks
+        };
+      });
+
+    const sMan =
+      it.sakitManual !== undefined && it.sakitManual !== null && it.sakitManual !== ''
+        ? Math.max(0, parseInt(it.sakitManual, 10) || 0)
+        : null;
+    const iMan =
+      it.izinManual !== undefined && it.izinManual !== null && it.izinManual !== ''
+        ? Math.max(0, parseInt(it.izinManual, 10) || 0)
+        : null;
+    const aMan =
+      it.alpaManual !== undefined && it.alpaManual !== null && it.alpaManual !== ''
+        ? Math.max(0, parseInt(it.alpaManual, 10) || 0)
+        : null;
+
+    byKey.set(sKey, {
+      tahun_pelajaran: tp,
+      semester: sem,
+      kelas,
+      nisn: sKey,
+      ekskul: normalizedEkskul,
+      sakit_manual: sMan,
+      izin_manual: iMan,
+      alpa_manual: aMan,
+      catatan_wali: String(it.catatanWali || '').trim(),
+      updated_at: now
+    });
+    saved++;
+  }
+
+  const rows = [...byKey.values()];
+  if (rows.length > 0) {
+    await dbUpsert('pn_ekskul_wali', rows, { onConflict: 'tahun_pelajaran,semester,kelas,nisn' });
+  }
+  return { saved };
+}
+
+/* ==========================================================================
+ * 3. PORTOFOLIO KARYA SISWA + UPLOAD GOOGLE DRIVE (pn_portofolio)
+ * ========================================================================== */
+
+export async function getPortofolio(kelasRaw, mapelRaw, tahunPelajaranRaw, semesterRaw) {
+  const [cfg, mapelMeta] = await Promise.all([getConfig(), getMapelMeta()]);
+  const tp = normalizeTahunPelajaran(tahunPelajaranRaw || cfg.tahun_pelajaran || '2026/2027');
+  const sem = String(semesterRaw || cfg.semester_aktif || 'I').trim().toUpperCase();
+  const kelas = normalizeKelas(kelasRaw);
+  const mapel = mapelRaw ? String(mapelRaw).trim() : '';
+
+  const rows = await dbSelect('pn_portofolio', {
+    tahun_pelajaran: eq(tp),
+    semester: eq(sem),
+    kelas: eq(kelas)
+  });
+
+  return rows
+    .filter(r => !mapel || isSameMapel(r.mapel, mapel, mapelMeta))
+    .map(r => ({
+      id: r.id,
+      tanggal: parseTanggalID(r.tanggal) || String(r.tanggal || ''),
+      tahunPelajaran: r.tahun_pelajaran,
+      semester: r.semester,
+      kelas: normalizeKelas(r.kelas),
+      mapel: r.mapel || '',
+      nisn: getStudentStorageKey(r.nisn),
+      judulKarya: r.judul_karya || '',
+      fileIdDrive: r.file_id_drive || '',
+      refleksiGuru: r.refleksi_guru || ''
+    }));
+}
+
+export async function savePortofolio(item, user) {
+  const data = item || {};
+  const [cfg, mapelMeta] = await Promise.all([getConfig(), getMapelMeta()]);
+  const tp = normalizeTahunPelajaran(data.tahunPelajaran || cfg.tahun_pelajaran || '2026/2027');
+  const sem = String(data.semester || cfg.semester_aktif || 'I').trim().toUpperCase();
+  const kelas = normalizeKelas(data.kelas);
+  const mapel = String(data.mapel || '').trim();
+
+  if (mapel) {
+    await assertEditMapel(user, kelas, mapel);
+  } else {
+    await assertWaliOrAdmin(user, kelas);
+  }
+
+  let fileIdDrive = String(data.fileIdDrive || '').trim();
+  const uploadBase64 = data.fileBase64 || data.base64Data;
+  if (uploadBase64) {
+    const uploaded = await callGasBridge(
+      'uploadDriveFile',
+      {
+        base64Data: uploadBase64,
+        fileName: data.fileName || '',
+        mimeType: data.mimeType || 'application/octet-stream',
+        folderId: cfg.drive_folder_portofolio_id || ''
+      },
+      30000
+    );
+    fileIdDrive = String(uploaded?.fileId || '').trim();
+  }
+
+  const rawId = String(data.id || '').trim();
+  const existing = rawId ? await dbSelectOne('pn_portofolio', { id: eq(rawId), select: 'id' }) : null;
+  const id = rawId || makeId('PRT');
+  const mapelKey = mapel ? resolveMapelKey(mapel, mapelMeta) : '';
+
+  await dbUpsert(
+    'pn_portofolio',
+    {
+      id,
+      tanggal: parseTanggalID(data.tanggal) || todayWib(),
+      tahun_pelajaran: tp,
+      semester: sem,
+      kelas,
+      mapel_key: mapelKey,
+      mapel,
+      nisn: getStudentStorageKey(data.nisn || data.kunci),
+      judul_karya: String(data.judulKarya || '').trim(),
+      file_id_drive: fileIdDrive,
+      refleksi_guru: String(data.refleksiGuru || '').trim(),
+      updated_at: new Date().toISOString()
+    },
+    { onConflict: 'id' }
+  );
+
+  return { id, fileIdDrive, status: existing ? 'updated' : 'created' };
+}
+
+export async function deletePortofolio(idRaw, user) {
+  const id = String(idRaw || '').trim();
+  if (!id) throw new ApiError('ID portofolio wajib diisi.', 'INVALID_INPUT', 400);
+
+  const row = await dbSelectOne('pn_portofolio', { id: eq(id) });
+  if (!row) return { deleted: 0 };
+
+  if (row.mapel) {
+    await assertEditMapel(user, row.kelas, row.mapel);
+  } else {
+    await assertWaliOrAdmin(user, row.kelas);
+  }
+
+  await dbDelete('pn_portofolio', { id: eq(id) });
+  return { deleted: 1 };
+}
+
+/* ==========================================================================
+ * 4. RAK ADMINISTRASI PEMBELAJARAN (pn_rpp_prota_promes)
+ * ========================================================================== */
+
+export async function getDokumenPembelajaran(params, user) {
+  const filters = params || {};
+  const [cfg, mapelMeta] = await Promise.all([getConfig(), getMapelMeta()]);
+  const tp = normalizeTahunPelajaran(filters.tahunPelajaran || cfg.tahun_pelajaran || '2026/2027');
+  const sem = filters.semester ? String(filters.semester).trim().toUpperCase() : '';
+  const jenis = filters.jenisDok ? String(filters.jenisDok).trim().toUpperCase() : '';
+  const kelas = filters.kelas ? normalizeKelas(filters.kelas) : '';
+  const mapel = filters.mapel ? String(filters.mapel).trim() : '';
+
+  const query = {};
+  if (tp) query.tahun_pelajaran = eq(tp);
+  if (sem) query.semester = eq(sem);
+  if (jenis) query.jenis_dok = eq(jenis);
+  if (kelas) query.kelas = eq(kelas);
+
+  const rows = await dbSelect('pn_rpp_prota_promes', query);
+  const out = [];
+
+  for (const r of rows) {
+    const klsRow = normalizeKelas(r.kelas);
+    if (!(await canViewKelas(user, klsRow))) continue;
+    if (mapel && !isSameMapel(r.mapel, mapel, mapelMeta)) continue;
+
+    out.push({
+      id: r.id,
+      jenisDok: r.jenis_dok,
+      tahunPelajaran: r.tahun_pelajaran,
+      semester: r.semester,
+      kelas: klsRow,
+      mapel: r.mapel || '',
+      nipGuru: r.nip_guru || '',
+      judul: r.judul || '',
+      payload: parseJsonPayload(r.payload, {}),
+      updatedAt: r.updated_at || ''
+    });
+  }
+
+  return out;
+}
+
+export async function saveDokumenPembelajaran(item, user) {
+  const data = item || {};
+  const [cfg, mapelMeta] = await Promise.all([getConfig(), getMapelMeta()]);
+  const tp = normalizeTahunPelajaran(data.tahunPelajaran || cfg.tahun_pelajaran || '2026/2027');
+  const sem = String(data.semester || cfg.semester_aktif || 'I').trim().toUpperCase();
+  const kelas = normalizeKelas(data.kelas);
+  const mapel = String(data.mapel || '').trim();
+  const jenisDok = String(data.jenisDok || 'MODUL_AJAR').trim().toUpperCase();
+
+  await assertEditMapel(user, kelas, mapel);
+
+  const rawId = String(data.id || '').trim();
+  const existing = rawId ? await dbSelectOne('pn_rpp_prota_promes', { id: eq(rawId), select: 'id' }) : null;
+  const id = rawId || makeId('DOK');
+
+  await dbUpsert(
+    'pn_rpp_prota_promes',
+    {
+      id,
+      jenis_dok: jenisDok,
+      tahun_pelajaran: tp,
+      semester: sem,
+      kelas,
+      mapel_key: resolveMapelKey(mapel, mapelMeta),
+      mapel,
+      nip_guru: String(data.nipGuru || (user?.nip && user.nip !== '-' ? user.nip : user?.idGtk || '')),
+      judul: String(data.judul || jenisDok).trim(),
+      payload: parseJsonPayload(data.payload, {}),
+      updated_at: new Date().toISOString()
+    },
+    { onConflict: 'id' }
+  );
+
+  return { id, status: existing ? 'updated' : 'created' };
+}
+
+export async function deleteDokumenPembelajaran(idRaw, user) {
+  const id = String(idRaw || '').trim();
+  if (!id) throw new ApiError('ID dokumen wajib diisi.', 'INVALID_INPUT', 400);
+
+  const row = await dbSelectOne('pn_rpp_prota_promes', { id: eq(id) });
+  if (!row) return { deleted: 0 };
+
+  await assertEditMapel(user, row.kelas, row.mapel);
+  await dbDelete('pn_rpp_prota_promes', { id: eq(id) });
+  return { deleted: 1 };
+}
+
+/* ==========================================================================
+ * 5. JADWAL PELAJARAN & JADWAL PIKET 6 HARI (pn_jadwal_piket)
+ * ========================================================================== */
+
+export async function getJadwalPiket(kelasRaw, tahunPelajaranRaw) {
+  const cfg = await getConfig();
+  const tp = normalizeTahunPelajaran(tahunPelajaranRaw || cfg.tahun_pelajaran || '2026/2027');
+  const kelas = normalizeKelas(kelasRaw);
+
+  const out = { JADWAL_PELAJARAN: null, JADWAL_PIKET: null };
+  const rows = await dbSelect('pn_jadwal_piket', {
+    tahun_pelajaran: eq(tp),
+    kelas: eq(kelas)
+  });
+
+  for (const r of rows) {
+    const jenis = String(r.jenis || '').trim().toUpperCase();
+    out[jenis] = {
+      jenis,
+      payload: parseJsonPayload(r.payload, {}),
+      updatedAt: r.updated_at || ''
+    };
+  }
+
+  return out;
+}
+
+export async function saveJadwalPiket(payload, user) {
+  const body = payload || {};
+  const cfg = await getConfig();
+  const tp = normalizeTahunPelajaran(body.tahunPelajaran || cfg.tahun_pelajaran || '2026/2027');
+  const kelas = await assertWaliOrAdmin(user, body.kelas);
+  const jenis = String(body.jenis || 'JADWAL_PELAJARAN').trim().toUpperCase();
+
+  const existing = await dbSelectOne('pn_jadwal_piket', {
+    tahun_pelajaran: eq(tp),
+    kelas: eq(kelas),
+    jenis: eq(jenis),
+    select: 'jenis'
+  });
+
+  await dbUpsert(
+    'pn_jadwal_piket',
+    {
+      tahun_pelajaran: tp,
+      kelas,
+      jenis,
+      payload: parseJsonPayload(body.payload, {}),
+      updated_at: new Date().toISOString()
+    },
+    { onConflict: 'tahun_pelajaran,kelas,jenis' }
+  );
+
+  return { kelas, jenis, status: existing ? 'updated' : 'created' };
+}
+
+/* ==========================================================================
+ * 6. INVENTARIS RUANG KELAS (pn_inventaris_kelas)
+ * ========================================================================== */
+
+export async function getInventarisKelas(kelasRaw, tahunPelajaranRaw) {
+  const cfg = await getConfig();
+  const tp = normalizeTahunPelajaran(tahunPelajaranRaw || cfg.tahun_pelajaran || '2026/2027');
+  const kelas = normalizeKelas(kelasRaw);
+
+  const rows = await dbSelect('pn_inventaris_kelas', {
+    tahun_pelajaran: eq(tp),
+    kelas: eq(kelas)
+  });
+
+  return rows.map(r => ({
+    id: r.id,
+    tahunPelajaran: r.tahun_pelajaran,
+    kelas: normalizeKelas(r.kelas),
+    namaBarang: r.nama_barang || '',
+    jumlah: Number(r.jumlah || 0),
+    kondisiBaik: Number(r.kondisi_baik || 0),
+    kondisiRusakRingan: Number(r.kondisi_rusak_ringan || 0),
+    kondisiRusakBerat: Number(r.kondisi_rusak_berat || 0),
+    keterangan: r.keterangan || ''
+  }));
+}
+
+export async function saveInventarisBatch(payload, user) {
+  const body = payload || {};
+  const cfg = await getConfig();
+  const tp = normalizeTahunPelajaran(body.tahunPelajaran || cfg.tahun_pelajaran || '2026/2027');
+  const kelas = await assertWaliOrAdmin(user, body.kelas);
+
+  await dbDelete('pn_inventaris_kelas', {
+    tahun_pelajaran: eq(tp),
+    kelas: eq(kelas)
+  });
+
+  const now = new Date().toISOString();
+  const byId = new Map();
+  let saved = 0;
+
+  for (const it of body.items || []) {
+    if (!it) continue;
+    const nama = String(it.namaBarang || '').trim();
+    if (!nama) continue;
+
+    const baik = Math.max(0, parseInt(it.kondisiBaik || 0, 10) || 0);
+    const ringan = Math.max(0, parseInt(it.kondisiRusakRingan || 0, 10) || 0);
+    const berat = Math.max(0, parseInt(it.kondisiRusakBerat || 0, 10) || 0);
+    const jml =
+      it.jumlah !== undefined && it.jumlah !== null && it.jumlah !== ''
+        ? Math.max(0, parseInt(it.jumlah, 10) || 0)
+        : baik + ringan + berat;
+    const id = String(it.id || '').trim() || makeId('INV');
+
+    byId.set(id, {
+      id,
+      tahun_pelajaran: tp,
+      kelas,
+      nama_barang: nama,
+      jumlah: jml,
+      kondisi_baik: baik,
+      kondisi_rusak_ringan: ringan,
+      kondisi_rusak_berat: berat,
+      keterangan: String(it.keterangan || '').trim(),
+      updated_at: now
+    });
+    saved++;
+  }
+
+  const rows = [...byId.values()];
+  if (rows.length > 0) {
+    await dbUpsert('pn_inventaris_kelas', rows, { onConflict: 'id' });
+  }
+  return { saved };
+}

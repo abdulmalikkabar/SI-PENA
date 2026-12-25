@@ -725,7 +725,7 @@ export function renderOperatorPage(container, appState) {
     const title = migration ? 'Migrasi Data Lama ke Supabase' : 'Sinkronisasi SISFO ke Supabase';
     const description = migration
       ? 'Google Sheets tetap utuh. Migrasi melewati baris identik dan hanya memperbarui setelan awal sekolah atau mata pelajaran yang belum diubah. Akun dan PIN (pn_auth) dikelola terpisah.'
-      : 'Periksa jumlah baris sebelum menyimpan salinan data. Aplikasi tetap membaca data dari Google Sheets.';
+      : 'Sinkronkan data induk siswa, GTK, dan mutasi dari Google Sheets SISFO ke Supabase PostgreSQL. Data di Google Sheets tidak berubah.';
     const panel = document.createElement('section');
     panel.className = 'panel';
     panel.innerHTML = `

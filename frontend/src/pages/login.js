@@ -173,7 +173,7 @@ export function renderLoginPage(rootEl, { onLoginSuccess, flashError = '' }) {
         password: passInput.value
       });
 
-      setSession(data.token, data.user, data.gasUrl);
+      setSession(data.token, data.user);
       announcePolite('Login berhasil sebagai ' + (data.user?.nama || 'pengguna'));
       onLoginSuccess(data);
     } catch (err) {

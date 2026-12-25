@@ -1,14 +1,16 @@
 function sisfoBridge_(body) {
   const secret = PropertiesService.getScriptProperties().getProperty('SISFO_BRIDGE_SECRET');
   const deny = () => fail_('Akses ditolak.', 'FORBIDDEN');
-  if (!secret || secret.length < 32 || typeof body.request !== 'string' || body.request.length > 512) return deny();
+  if (!secret || secret.length < 32 || typeof body.request !== 'string' || body.request.length > 15000000) return deny();
   const sign = text => Utilities.computeHmacSha256Signature(text, secret, Utilities.Charset.UTF_8)
     .map(b => ('0' + ((b + 256) % 256).toString(16)).slice(-2)).join('');
   if (!timingSafeEqual_(sign(body.request), body.signature)) return deny();
   const req = JSON.parse(body.request);
-  if (!['previewSisfo', 'syncSisfo', 'readLegacy'].includes(req.action) || !Number.isSafeInteger(req.time) ||
+  const allowedActions = ['previewSisfo', 'syncSisfo', 'readLegacy', 'verifyLegacyLogin', 'uploadDriveFile'];
+  if (!allowedActions.includes(req.action) || !Number.isSafeInteger(req.time) ||
       Math.abs(Date.now() - req.time) > 60000 || !/^[a-f0-9-]{36}$/.test(req.nonce)) return deny();
-  const user = requireAuth_(req.token, ['ADMIN']);
+  if (req.action !== 'uploadDriveFile' && body.request.length > 1024) return deny();
+
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(2000)) return fail_('Server sibuk.', 'BUSY');
   try {
@@ -18,6 +20,31 @@ function sisfoBridge_(body) {
     cache.put(id, '1', 125);
   } finally {
     lock.releaseLock();
+  }
+
+  if (req.action === 'verifyLegacyLogin') {
+    const loginRes = handleLogin_({ username: req.username, password: req.password });
+    const parsed = JSON.parse(loginRes.getContent());
+    if (!parsed || parsed.ok !== true || !parsed.data || !parsed.data.user) {
+      return fail_(parsed && parsed.error ? parsed.error : 'Kredensial tidak cocok.', 'UNAUTHORIZED');
+    }
+    return ok_({ user: parsed.data.user });
+  }
+
+  if (req.action === 'uploadDriveFile') {
+    try {
+      const uploaded = uploadPortofolioFileToDrive_(req.base64Data, req.fileName, req.mimeType);
+      return ok_(uploaded);
+    } catch (err) {
+      return fail_('Gagal mengunggah berkas ke Google Drive.', 'DRIVE_ERROR');
+    }
+  }
+
+  let user;
+  if (req.trustedAdmin && typeof req.trustedAdmin === 'object' && req.trustedAdmin.role === 'ADMIN') {
+    user = req.trustedAdmin;
+  } else {
+    user = requireAuth_(req.token, ['ADMIN']);
   }
   try {
     if (req.action === 'readLegacy') {

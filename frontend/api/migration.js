@@ -1,6 +1,8 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { normalizeGasUrl } from '../lib/gasUrl.js';
 import { convertLegacy } from '../lib/legacyRows.js';
+import { requireAuth } from '../lib/hybrid/authKalender.js';
+import { ApiError } from '../lib/hybrid/db.js';
 
 const rpc = 'https://mtzcnnjyhqpznrcvddhv.supabase.co/rest/v1/rpc/sipena_import_legacy';
 const tables = [
@@ -59,12 +61,24 @@ export default async function migration(req, res) {
   const expired = () => fail(409, 'PREVIEW_REQUIRED', 'Buat pratinjau baru.');
   const changed = () => fail(409, 'CHANGED', 'Data berubah. Buat pratinjau baru.');
   if (commit && (!ticket || Number(ticket[1]) <= Date.now())) return expired();
+  let trustedAdmin = null;
+  try {
+    const user = await requireAuth(token, ['ADMIN']);
+    trustedAdmin = { role: 'ADMIN', idGtk: user.idGtk || '', nip: user.nip || '', nama: user.nama || 'Operator' };
+  } catch (err) {
+    if (err instanceof ApiError && err.code === 'FORBIDDEN') return fail(403, 'FORBIDDEN', 'Khusus operator.');
+  }
   const sign = text => createHmac('sha256', secret).update(text).digest('hex');
   const signal = AbortSignal.timeout(55000);
   let database = false;
   try {
     const nonce = randomUUID();
-    const request = JSON.stringify({ action: 'readLegacy', nonce, time: Date.now(), token });
+    const request = JSON.stringify({
+      action: 'readLegacy',
+      nonce,
+      time: Date.now(),
+      ...(trustedAdmin ? { trustedAdmin } : { token })
+    });
     const response = await fetch(url, {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal,
       body: JSON.stringify({ action: 'sisfoBridge', request, signature: sign(request) })

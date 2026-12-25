@@ -1,7 +1,5 @@
-import { normalizeGasUrl } from '../../lib/gasUrl.js';
-
-const SESSION_KEY = 'sd15bp_session_v1';
-const server = normalizeGasUrl(import.meta.env.VITE_GAS_URL);
+const SESSION_KEY = 'sd15bp_hybrid_session_v1';
+const LEGACY_SESSION_KEY = 'sd15bp_session_v1';
 const connectionError = 'Tidak dapat terhubung ke server sekolah. Periksa koneksi internet atau hubungi operator sekolah.';
 
 export function getSession() {
@@ -9,7 +7,7 @@ export function getSession() {
     const raw = localStorage.getItem(SESSION_KEY);
     if (!raw) return null;
     const session = JSON.parse(raw);
-    if (!server || !session?.token || !session.user || session.gasUrl !== server) {
+    if (!session?.token || !session.user) {
       clearSession();
       return null;
     }
@@ -22,9 +20,12 @@ export function getSession() {
 export function prepareSession() {
   try {
     localStorage.removeItem('sd15bp_gas_url_override');
-    if (localStorage.getItem(SESSION_KEY) && !getSession()) {
-      clearSession();
-      return 'Koneksi server telah diperbarui. Silakan masuk kembali.';
+    const hadLegacy = Boolean(localStorage.getItem(LEGACY_SESSION_KEY));
+    if (hadLegacy) {
+      localStorage.removeItem(LEGACY_SESSION_KEY);
+      if (!getSession()) {
+        return 'Aplikasi telah beralih ke Database Hybrid Supabase. Silakan masuk kembali.';
+      }
     }
   } catch {
     return 'Izinkan penyimpanan di browser untuk masuk ke aplikasi.';
@@ -32,8 +33,8 @@ export function prepareSession() {
   return '';
 }
 
-export function setSession(token, user, gasUrl) {
-  const payload = { token, user, gasUrl, savedAt: Date.now() };
+export function setSession(token, user) {
+  const payload = { token, user, savedAt: Date.now() };
   localStorage.setItem(SESSION_KEY, JSON.stringify(payload));
   return payload;
 }
@@ -49,17 +50,18 @@ export function setOnUnauthorized(fn) {
 }
 
 export async function callApi(action, params = {}) {
-  if (!server) throw new Error('Server sekolah belum dikonfigurasi dengan benar. Hubungi operator sekolah.');
   const token = action === 'login' ? undefined : getSession()?.token;
   let json;
   try {
-    const response = await fetch(server, {
+    const response = await fetch('/api/app', {
       method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ ...params, action, token }),
-      redirect: 'follow'
+      mode: 'same-origin',
+      redirect: 'error',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...params, action, ...(token ? { token } : {}) }),
+      signal: AbortSignal.timeout(45000)
     });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     json = await response.json();
   } catch (cause) {
     throw new Error(connectionError, { cause });
@@ -77,6 +79,5 @@ export async function callApi(action, params = {}) {
     throw err;
   }
 
-  if (action === 'login') return { ...json.data, gasUrl: server };
   return json.data;
 }

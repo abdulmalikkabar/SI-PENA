@@ -1,5 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { normalizeGasUrl } from '../lib/gasUrl.js';
+import { requireAuth } from '../lib/hybrid/authKalender.js';
+import { ApiError } from '../lib/hybrid/db.js';
 
 const project = 'https://mtzcnnjyhqpznrcvddhv.supabase.co';
 const groups = ['siswa', 'gtk', 'masuk', 'keluar'];
@@ -21,8 +23,22 @@ export default async function sisfo(req, res) {
   const sign = text => createHmac('sha256', secret).update(text).digest('hex');
   const [until, proof] = typeof confirmation === 'string' ? confirmation.split('.') : [];
   if (save && (!/^\d{13}$/.test(until) || Number(until) <= Date.now() || !proof)) return fail(409, 'PREVIEW_REQUIRED', 'Ulangi pratinjau.');
+  let trustedAdmin = null;
+  if (key) {
+    try {
+      const user = await requireAuth(token, ['ADMIN']);
+      trustedAdmin = { role: 'ADMIN', idGtk: user.idGtk || '', nip: user.nip || '', nama: user.nama || 'Operator' };
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'FORBIDDEN') return fail(403, 'FORBIDDEN', 'Khusus operator.');
+    }
+  }
   try {
-    const request = JSON.stringify({ action, token, time: Date.now(), nonce: randomUUID() });
+    const request = JSON.stringify({
+      action,
+      ...(trustedAdmin ? { trustedAdmin } : { token }),
+      time: Date.now(),
+      nonce: randomUUID()
+    });
     const response = await fetch(url, {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action: 'sisfoBridge', request, signature: sign(request) }), signal: AbortSignal.timeout(25000)
