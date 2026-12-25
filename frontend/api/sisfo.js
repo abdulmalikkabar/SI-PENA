@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from 'node:crypto';
+import { normalizeGasUrl } from '../lib/gasUrl.js';
 
 const project = 'https://mtzcnnjyhqpznrcvddhv.supabase.co';
 const groups = ['siswa', 'gtk', 'masuk', 'keluar'];
@@ -7,8 +8,9 @@ export default async function sisfo(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
   const fail = (status, code, error) => res.status(status).json({ ok: false, code, error });
   if (req.method !== 'POST') return fail(405, 'METHOD', 'Gunakan POST.');
-  const { GAS_BRIDGE_URL: url, SISFO_BRIDGE_SECRET: secret, SUPABASE_SECRET_KEY: key, SISFO_SYNC_MODE: mode } = process.env;
-  if (!['preview', 'write'].includes(mode) || !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url || '') || !secret || secret.length < 32) {
+  const url = normalizeGasUrl(process.env.GAS_BRIDGE_URL);
+  const { SISFO_BRIDGE_SECRET: secret, SUPABASE_SECRET_KEY: key, SISFO_SYNC_MODE: mode } = process.env;
+  if (!['preview', 'write'].includes(mode) || !url || !secret || secret.length < 32) {
     return fail(503, 'DISABLED', 'Sinkronisasi belum dikonfigurasi.');
   }
   const { action, token, confirmation } = req.body || {};

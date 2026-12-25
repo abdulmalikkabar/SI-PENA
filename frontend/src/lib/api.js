@@ -1,7 +1,7 @@
+import { normalizeGasUrl } from '../../lib/gasUrl.js';
+
 const SESSION_KEY = 'sd15bp_session_v1';
-const configuredUrl = String(import.meta.env.VITE_GAS_URL || '').trim();
-const server = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(configuredUrl)
-  && !configuredUrl.includes('GANTI_DENGAN_DEPLOYMENT_ID') ? configuredUrl : '';
+const server = normalizeGasUrl(import.meta.env.VITE_GAS_URL);
 const connectionError = 'Tidak dapat terhubung ke server sekolah. Periksa koneksi internet atau hubungi operator sekolah.';
 
 export function getSession() {
