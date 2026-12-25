@@ -1,5 +1,6 @@
 import { callApi } from '../lib/api.js';
 import { callSisfo } from '../lib/sisfo.js';
+import { callMigration } from '../lib/migration.js';
 import { escapeHtml, openModal, iconSvg, announcePolite, formatRoleLabel } from '../lib/ui.js';
 
 const CONFIG_FIELDS = [
@@ -32,7 +33,7 @@ export function renderOperatorPage(container, appState) {
   }
 
   let activeTab = 'config';
-  let sisfoPanel;
+  const transferPanels = new Map();
   let akunList = null;
   let akunSearch = '';
   let mutasiData = null;
@@ -74,6 +75,9 @@ export function renderOperatorPage(container, appState) {
       </button>
       <button type="button" role="tab" class="carbon-tab" id="tab-btn-sisfo" data-tab="sisfo" aria-selected="false" aria-controls="op-tabpanel">
         5. Sinkronisasi SISFO
+      </button>
+      <button type="button" role="tab" class="carbon-tab" id="tab-btn-migration" data-tab="migration" aria-selected="false" aria-controls="op-tabpanel">
+        6. Migrasi Data Lama ke Supabase
       </button>
     </div>
 
@@ -690,35 +694,66 @@ export function renderOperatorPage(container, appState) {
     }
   }
 
-  function createSisfoPanel() {
+  function migrationTables({ summary, errors = [], saved }) {
+    const counts = summary.length ? `
+      <div class="table-wrapper" style="margin-bottom:16px;" tabindex="0" role="region" aria-label="Jumlah baris per tabel">
+        <table class="data-table" aria-label="${saved ? 'Hasil migrasi' : 'Pratinjau migrasi'}">
+          <thead><tr>
+            <th scope="col">Tabel</th><th scope="col">Sumber</th><th scope="col">Baru</th>
+            <th scope="col">Pembaruan</th><th scope="col">Identik</th><th scope="col">Konflik</th>
+          </tr></thead>
+          <tbody>${summary.map(item => `
+            <tr><th scope="row">${escapeHtml(item.table)}</th>
+              ${[item.source, item.insert, item.updated, item.skip, item.conflict].map(n => `<td>${n.toLocaleString('id-ID')}</td>`).join('')}
+            </tr>`).join('')}</tbody>
+        </table>
+      </div>` : '';
+    if (!errors.length) return counts;
+    return `${counts}
+      <div class="table-wrapper" tabindex="0" role="region" aria-label="Masalah pada data sumber">
+        <table class="data-table" aria-label="Kesalahan validasi migrasi">
+          <thead><tr><th scope="col">Tabel</th><th scope="col">Baris</th><th scope="col">Masalah</th></tr></thead>
+          <tbody>${errors.map(item => `
+            <tr><th scope="row">${escapeHtml(item.table)}</th><td>${item.row || 'Seluruh tabel'}</td>
+              <td>${escapeHtml(item.message)}</td></tr>`).join('')}</tbody>
+        </table>
+      </div>`;
+  }
+
+  function createTransferPanel(kind) {
+    const migration = kind === 'migration';
+    const title = migration ? 'Migrasi Data Lama ke Supabase' : 'Sinkronisasi SISFO ke Supabase';
+    const description = migration
+      ? 'Google Sheets tetap utuh. Migrasi melewati baris identik dan hanya memperbarui setelan awal sekolah atau mata pelajaran yang belum diubah. Akun dan PIN (pn_auth) dikelola terpisah.'
+      : 'Periksa jumlah baris sebelum menyimpan salinan data. Aplikasi tetap membaca data dari Google Sheets.';
     const panel = document.createElement('section');
     panel.className = 'panel';
     panel.innerHTML = `
       <div class="section-head">
         <div>
-          <h2 class="section-title">Sinkronisasi SISFO ke Supabase</h2>
-          <p class="section-desc">Periksa jumlah baris sebelum menyimpan salinan data. Aplikasi tetap membaca data dari Google Sheets.</p>
+          <h2 class="section-title">${title}</h2>
+          <p class="section-desc">${description}</p>
         </div>
-        <button type="button" id="sisfo-preview" class="btn btn-tertiary">Pratinjau data</button>
+        <button type="button" id="${kind}-preview" class="btn btn-tertiary">Pratinjau data</button>
       </div>
-      <div id="sisfo-counts"></div>
+      <div id="${kind}-counts"></div>
       <div role="status" aria-atomic="true" tabindex="-1"></div>
-      <div id="sisfo-actions" hidden>
+      <div id="${kind}-actions" hidden>
         <button type="button" class="btn btn-primary">Simpan ke Supabase</button>
       </div>
-      <dialog class="carbon-dialog" aria-labelledby="sisfo-title" aria-describedby="sisfo-detail">
-        <div class="carbon-dialog-head"><h2 id="sisfo-title">Simpan salinan data SISFO?</h2></div>
-        <div class="carbon-dialog-body" id="sisfo-detail">Supabase akan menerima data siswa, GTK, dan mutasi sesuai pratinjau, bukan hanya jumlah baris. Data di Google Sheets tidak berubah.</div>
+      <dialog class="carbon-dialog" aria-labelledby="${kind}-title" aria-describedby="${kind}-detail">
+        <div class="carbon-dialog-head"><h2 id="${kind}-title">${migration ? 'Simpan data lama ke Supabase?' : 'Simpan salinan data SISFO?'}</h2></div>
+        <div class="carbon-dialog-body" id="${kind}-detail">${migration ? '' : 'Supabase akan menerima data siswa, GTK, dan mutasi sesuai pratinjau, bukan hanya jumlah baris. Data di Google Sheets tidak berubah.'}</div>
         <div class="carbon-dialog-foot" style="flex-wrap:wrap;">
           <button type="button" class="btn btn-ghost" autofocus>Batal</button>
-          <button type="button" id="sisfo-confirm" class="btn btn-primary">Ya, simpan</button>
+          <button type="button" id="${kind}-confirm" class="btn btn-primary">Ya, simpan</button>
         </div>
       </dialog>
     `;
-    const preview = panel.querySelector('#sisfo-preview');
-    const summary = panel.querySelector('#sisfo-counts');
+    const preview = panel.querySelector(`#${kind}-preview`);
+    const summary = panel.querySelector(`#${kind}-counts`);
     const status = panel.querySelector('[role="status"]');
-    const actions = panel.querySelector('#sisfo-actions');
+    const actions = panel.querySelector(`#${kind}-actions`);
     const dialog = panel.querySelector('dialog');
     let confirmation;
     let expiresAt;
@@ -750,12 +785,14 @@ export function renderOperatorPage(container, appState) {
       clearPreview();
       preview.disabled = true;
       summary.replaceChildren();
-      notify(save ? 'Menyimpan salinan ke Supabase…' : 'Memeriksa data SISFO…');
+      notify(save ? 'Menyimpan salinan ke Supabase…' : migration ? 'Memeriksa data lama…' : 'Memeriksa data SISFO…');
       status.focus();
       try {
-        const data = save ? await callSisfo('syncSisfo', proof) : await callSisfo('previewSisfo');
+        const data = migration
+          ? await callMigration(save ? 'commitMigration' : 'previewMigration', proof)
+          : await callSisfo(save ? 'syncSisfo' : 'previewSisfo', proof);
         const groups = { siswa: 'Siswa', gtk: 'GTK', masuk: 'Mutasi masuk', keluar: 'Mutasi keluar' };
-        summary.innerHTML = `
+        summary.innerHTML = migration ? migrationTables(data) : `
           <div class="table-wrapper" style="margin-bottom:16px;">
             <table class="data-table" aria-label="Jumlah baris SISFO">
               <thead><tr><th scope="col">Data</th><th scope="col">Jumlah baris</th></tr></thead>
@@ -765,7 +802,16 @@ export function renderOperatorPage(container, appState) {
             </table>
           </div>`;
         preview.textContent = 'Ulangi pratinjau';
-        if (save) return notify('Salinan data SISFO tersedia di Supabase.', 'is-success');
+        if (migration) {
+          if (save) return notify('Migrasi selesai. Data di Google Sheets tetap utuh.', 'is-success');
+          if (data.errors.length || data.summary.some(item => item.conflict)) {
+            return notify('Migrasi terhenti. Periksa tabel yang bermasalah, lalu ulangi pratinjau. Belum ada data yang disimpan.', 'is-warning');
+          }
+          const added = data.summary.reduce((sum, item) => sum + item.insert, 0);
+          const updated = data.summary.reduce((sum, item) => sum + item.updated, 0);
+          if (!added && !updated) return notify('Tidak ada baris yang perlu ditambahkan atau diperbarui.');
+          dialog.querySelector('.carbon-dialog-body').textContent = `Supabase akan menerima ${added.toLocaleString('id-ID')} baris baru dan ${updated.toLocaleString('id-ID')} pembaruan setelan awal sesuai pratinjau. Data di Google Sheets tidak berubah.`;
+        } else if (save) return notify('Salinan data SISFO tersedia di Supabase.', 'is-success');
         if (data.canSave !== true) return notify('Hanya pratinjau. Server belum mengizinkan penyimpanan.');
         expiresAt = Number(data.confirmation?.split('.')[0]);
         if (!Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) return expire();
@@ -788,7 +834,7 @@ export function renderOperatorPage(container, appState) {
       openModal(dialog);
     });
     dialog.querySelector('.btn-ghost').addEventListener('click', () => dialog.close());
-    dialog.querySelector('#sisfo-confirm').addEventListener('click', () => {
+    dialog.querySelector(`#${kind}-confirm`).addEventListener('click', () => {
       if (dialog.open) request(true);
     });
     return panel;
@@ -805,9 +851,9 @@ export function renderOperatorPage(container, appState) {
     else if (tabName === 'auth') loadAuthTab(false);
     else if (tabName === 'mapel') renderMapelTab();
     else if (tabName === 'mutasi') loadMutasiTab();
-    else if (tabName === 'sisfo') {
-      sisfoPanel ??= createSisfoPanel();
-      panelSlot.replaceChildren(sisfoPanel);
+    else if (tabName === 'sisfo' || tabName === 'migration') {
+      if (!transferPanels.has(tabName)) transferPanels.set(tabName, createTransferPanel(tabName));
+      panelSlot.replaceChildren(transferPanels.get(tabName));
     }
   }
 

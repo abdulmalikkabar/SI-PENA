@@ -6,7 +6,7 @@ function sisfoBridge_(body) {
     .map(b => ('0' + ((b + 256) % 256).toString(16)).slice(-2)).join('');
   if (!timingSafeEqual_(sign(body.request), body.signature)) return deny();
   const req = JSON.parse(body.request);
-  if (!['previewSisfo', 'syncSisfo'].includes(req.action) || !Number.isSafeInteger(req.time) ||
+  if (!['previewSisfo', 'syncSisfo', 'readLegacy'].includes(req.action) || !Number.isSafeInteger(req.time) ||
       Math.abs(Date.now() - req.time) > 60000 || !/^[a-f0-9-]{36}$/.test(req.nonce)) return deny();
   const user = requireAuth_(req.token, ['ADMIN']);
   const lock = LockService.getScriptLock();
@@ -20,6 +20,9 @@ function sisfoBridge_(body) {
     lock.releaseLock();
   }
   try {
+    if (req.action === 'readLegacy') {
+      return withLock_(() => exportLegacyTables_(req.nonce, sign), 3000);
+    }
     const rows = readSisfoMaster_();
     const counts = {};
     Object.keys(rows).forEach(key => { counts[key] = rows[key].length; });
