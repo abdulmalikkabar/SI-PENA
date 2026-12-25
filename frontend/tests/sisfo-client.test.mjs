@@ -27,7 +27,11 @@ test('Klien SISFO membatasi sesi, tujuan, dan konfirmasi', async t => {
   const requests = [];
   let reply = { ok: true, data: { counts, canSave: true, confirmation } };
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
-    if (url === server) return Response.json({ ok: true, data: { token, user, gasUrl: other } });
+    if (url === server) {
+      const body = JSON.parse(opts.body);
+      assert.equal(body.token, body.action === 'login' ? undefined : token);
+      return Response.json({ ok: true, data: { token, user, gasUrl: other } });
+    }
     requests.push({url, opts});
     return Response.json(reply);
   });
@@ -35,14 +39,23 @@ test('Klien SISFO membatasi sesi, tujuan, dan konfirmasi', async t => {
   await assert.rejects(preview, /Sesi/);
   client.setSession(token, {role:'KEPSEK'}, server);
   await assert.rejects(preview, /ditolak/);
-  client.setSession(token, user, other);
-  await assert.rejects(preview, /bawaan/);
-  const login = await client.callApi('login', {}, {token:''});
+  const legacyKey = 'sd15bp_gas_url_override';
+  store.set(legacyKey, other);
+  for (const source of [other, undefined]) {
+    client.setSession(token, user, source);
+    assert.match(client.prepareSession(), /masuk kembali/);
+    assert.equal(client.getSession(), null);
+    await assert.rejects(preview, /Sesi/);
+  }
+  assert.equal(store.has(legacyKey), false);
+  store.set(legacyKey, other);
+  const login = await client.callApi('login');
   assert.equal(login.gasUrl, server);
   client.setSession(login.token, login.user, login.gasUrl);
-  client.setOverrideGasUrl(other);
-  await assert.rejects(preview, /bawaan/);
-  client.setOverrideGasUrl('');
+  assert.equal(client.prepareSession(), '');
+  assert.equal(store.has(legacyKey), false);
+  assert.equal(client.getSession().token, token);
+  await client.callApi('getBootstrap');
   await assert.rejects(client.callSisfo('syncSisfo'), /pratinjau/);
   assert.equal(requests.length, 0);
   assert.deepEqual(await preview(), reply.data);

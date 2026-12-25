@@ -1,16 +1,8 @@
-import {
-  callApi,
-  setSession,
-  getGasUrl,
-  getOverrideGasUrl,
-  setOverrideGasUrl,
-  testGasConnection
-} from '../lib/api.js';
+import { callApi, setSession } from '../lib/api.js';
 import {
   escapeHtml,
   toggleColorScheme,
   getRenderedScheme,
-  openModal,
   iconSvg,
   announcePolite
 } from '../lib/ui.js';
@@ -50,10 +42,6 @@ export function renderLoginPage(rootEl, { onLoginSuccess, flashError = '' }) {
 
       <main id="main-content" class="login-form-stage">
         <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-bottom:20px;">
-          <button type="button" id="login-server-btn" class="btn btn-ghost btn-sm">
-            ${iconSvg('settings')}
-            <span>Pengaturan Server</span>
-          </button>
           <button type="button" id="login-theme-btn" class="btn btn-ghost btn-sm">
             ${iconSvg('theme')}
             <span id="login-theme-label">${currentScheme === 'dark' ? 'Mode Terang' : 'Mode Gelap'}</span>
@@ -68,7 +56,7 @@ export function renderLoginPage(rootEl, { onLoginSuccess, flashError = '' }) {
         <div id="login-alert-slot" aria-live="polite">
           ${flashError ? `
             <div class="notice-banner is-error" role="alert">
-              <div><strong>Sesi berakhir:</strong> ${escapeHtml(flashError)}</div>
+              <div>${escapeHtml(flashError)}</div>
             </div>
           ` : ''}
         </div>
@@ -136,36 +124,6 @@ export function renderLoginPage(rootEl, { onLoginSuccess, flashError = '' }) {
         </div>
       </main>
     </div>
-
-    <dialog id="server-url-dialog" class="carbon-dialog" closedby="any" aria-labelledby="srv-dialog-title">
-      <div class="carbon-dialog-head">
-        <h1 id="srv-dialog-title">Pengaturan URL Web App Google Apps Script</h1>
-        <button type="button" id="srv-close-x" class="btn btn-ghost btn-sm" aria-label="Tutup dialog">${iconSvg('close')}</button>
-      </div>
-      <form id="server-url-form" novalidate>
-        <div class="carbon-dialog-body">
-          <div id="srv-test-status" aria-live="polite"></div>
-          <div class="field">
-            <label for="srv-url-input">URL Web App (/exec)</label>
-            <span class="field-hint">
-              Salin dari Editor Google Apps Script melalui menu Deploy &gt; New deployment &gt; Web app (Execute as: Me, Who has access: Anyone).
-            </span>
-            <input
-              type="text"
-              id="srv-url-input"
-              spellcheck="false"
-              value="${escapeHtml(getGasUrl())}"
-              placeholder="https://script.google.com/macros/s/.../exec"
-            >
-          </div>
-        </div>
-        <div class="carbon-dialog-foot">
-          <button type="button" id="srv-reset-btn" class="btn btn-ghost" style="margin-right:auto;">Gunakan Bawaan .env</button>
-          <button type="button" id="srv-test-btn" class="btn btn-tertiary">Tes Koneksi</button>
-          <button type="submit" class="btn btn-primary">Simpan URL</button>
-        </div>
-      </form>
-    </dialog>
   `;
 
   const themeBtn = rootEl.querySelector('#login-theme-btn');
@@ -173,54 +131,6 @@ export function renderLoginPage(rootEl, { onLoginSuccess, flashError = '' }) {
   themeBtn.addEventListener('click', () => {
     const next = toggleColorScheme();
     themeLabel.textContent = next === 'dark' ? 'Mode Terang' : 'Mode Gelap';
-  });
-
-  const srvDialog = rootEl.querySelector('#server-url-dialog');
-  const srvInput = rootEl.querySelector('#srv-url-input');
-  const srvStatus = rootEl.querySelector('#srv-test-status');
-
-  rootEl.querySelector('#login-server-btn').addEventListener('click', () => {
-    srvInput.value = getGasUrl();
-    const hasOverride = Boolean(getOverrideGasUrl());
-    srvStatus.innerHTML = hasOverride
-      ? `<div class="notice-banner">Menggunakan URL kustom yang disimpan pada peramban ini.</div>`
-      : '';
-    openModal(srvDialog);
-  });
-
-  rootEl.querySelector('#srv-close-x').addEventListener('click', () => srvDialog.close());
-
-  rootEl.querySelector('#srv-reset-btn').addEventListener('click', () => {
-    const envUrl = setOverrideGasUrl('');
-    srvInput.value = envUrl;
-    srvStatus.innerHTML = `<div class="notice-banner is-success">Kembali memakai URL dari berkas .env.</div>`;
-  });
-
-  rootEl.querySelector('#srv-test-btn').addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    btn.textContent = 'Menguji...';
-    srvStatus.innerHTML = '';
-    try {
-      const info = await testGasConnection(srvInput.value.trim());
-      srvStatus.innerHTML = `
-        <div class="notice-banner is-success">
-          <div><strong>Terhubung:</strong> ${escapeHtml(info.service)} (Waktu server: ${escapeHtml(info.serverTimeWib || '-')})</div>
-        </div>
-      `;
-    } catch (err) {
-      srvStatus.innerHTML = `<div class="notice-banner is-error">${escapeHtml(err.message)}</div>`;
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'Tes Koneksi';
-    }
-  });
-
-  rootEl.querySelector('#server-url-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    setOverrideGasUrl(srvInput.value.trim());
-    srvDialog.close();
-    announcePolite('URL Web App berhasil disimpan.');
   });
 
   const passInput = rootEl.querySelector('#login-password');
@@ -261,7 +171,7 @@ export function renderLoginPage(rootEl, { onLoginSuccess, flashError = '' }) {
       const data = await callApi('login', {
         username: userInput.value.trim(),
         password: passInput.value
-      }, { token: '' });
+      });
 
       setSession(data.token, data.user, data.gasUrl);
       announcePolite('Login berhasil sebagai ' + (data.user?.nama || 'pengguna'));

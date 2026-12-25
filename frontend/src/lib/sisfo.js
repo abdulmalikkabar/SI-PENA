@@ -1,4 +1,4 @@
-import { getEnvGasUrl, getGasUrl, getSession } from './api.js';
+import { getSession } from './api.js';
 
 const messages = {
   DISABLED: 'Sinkronisasi belum diaktifkan di server SI-PENA.',
@@ -12,18 +12,14 @@ const messages = {
 
 export async function callSisfo(action, confirmation) {
   const session = getSession();
-  const server = getEnvGasUrl();
   if (!session) throw new Error(messages.UNAUTHORIZED);
   if (session.user.role !== 'ADMIN') throw new Error(messages.FORBIDDEN);
-  if (!server || getGasUrl() !== server || session.gasUrl !== server) {
-    throw new Error('Gunakan server bawaan di Pengaturan Server, lalu masuk kembali sebagai operator.');
-  }
   const save = action === 'syncSisfo';
   if (!save && action !== 'previewSisfo') throw new Error('Permintaan SISFO tidak dikenal.');
   if (save && !confirmation) throw new Error(messages.PREVIEW_REQUIRED);
   const failure = save
     ? 'Status penyimpanan belum diketahui. Periksa koneksi dan buat pratinjau baru.'
-    : 'Pratinjau gagal dimuat. Periksa koneksi dan pengaturan server SISFO.';
+    : 'Pratinjau gagal dimuat. Periksa koneksi internet atau hubungi operator sekolah.';
   let response, result;
   try {
     response = await fetch('/api/sisfo', {
@@ -40,7 +36,7 @@ export async function callSisfo(action, confirmation) {
     const code = result?.code;
     throw new Error(Object.hasOwn(messages, code) ? messages[code] : failure);
   }
-  if (getSession()?.token !== session.token || getGasUrl() !== server) throw new Error('Sesi berubah. Muat ulang halaman.');
+  if (getSession()?.token !== session.token) throw new Error('Sesi berubah. Muat ulang halaman.');
   const { counts, canSave, confirmation: ticket } = result.data || {};
   if (!['siswa', 'gtk', 'masuk', 'keluar'].every(k => Number.isSafeInteger(counts?.[k]) && counts[k] >= 0)) throw new Error(failure);
   if (save) return { counts };

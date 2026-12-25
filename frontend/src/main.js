@@ -1,4 +1,4 @@
-import { callApi, getSession, clearSession, setOnUnauthorized } from './lib/api.js';
+import { callApi, getSession, prepareSession, clearSession, setOnUnauthorized } from './lib/api.js';
 import {
   escapeHtml,
   initFormValidationSync,
@@ -446,4 +446,6 @@ setOnUnauthorized((msg) => {
 
 window.addEventListener('hashchange', routeCurrentPage);
 
-bootAuthenticatedApp();
+const sessionNotice = prepareSession();
+if (sessionNotice) mountLogin(sessionNotice);
+else bootAuthenticatedApp();
