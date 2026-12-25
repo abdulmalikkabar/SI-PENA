@@ -44,6 +44,8 @@ function doPost(e) {
     /* ----------------------------------------------------------------------
      * 1. AUTENTIKASI & BOOTSTRAP
      * ---------------------------------------------------------------------- */
+    if (action === 'sisfoBridge') return sisfoBridge_(body);
+
     if (action === 'login') {
       return handleLogin_(body);
     }

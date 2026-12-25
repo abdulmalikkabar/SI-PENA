@@ -67,8 +67,8 @@ export function getSession() {
   }
 }
 
-export function setSession(token, user) {
-  const payload = { token, user, savedAt: Date.now() };
+export function setSession(token, user, gasUrl) {
+  const payload = { token, user, gasUrl, savedAt: Date.now() };
   localStorage.setItem(SESSION_KEY, JSON.stringify(payload));
   return payload;
 }
@@ -141,5 +141,6 @@ export async function callApi(action, params = {}, options = {}) {
     throw err;
   }
 
+  if (action === 'login') return { ...json.data, gasUrl: url };
   return json.data;
 }

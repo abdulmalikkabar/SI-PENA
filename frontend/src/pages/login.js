@@ -263,7 +263,7 @@ export function renderLoginPage(rootEl, { onLoginSuccess, flashError = '' }) {
         password: passInput.value
       }, { token: '' });
 
-      setSession(data.token, data.user);
+      setSession(data.token, data.user, data.gasUrl);
       announcePolite('Login berhasil sebagai ' + (data.user?.nama || 'pengguna'));
       onLoginSuccess(data);
     } catch (err) {

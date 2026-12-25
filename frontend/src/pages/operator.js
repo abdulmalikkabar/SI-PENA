@@ -1,4 +1,5 @@
 import { callApi } from '../lib/api.js';
+import { callSisfo } from '../lib/sisfo.js';
 import { escapeHtml, openModal, iconSvg, announcePolite, formatRoleLabel } from '../lib/ui.js';
 
 const CONFIG_FIELDS = [
@@ -31,6 +32,7 @@ export function renderOperatorPage(container, appState) {
   }
 
   let activeTab = 'config';
+  let sisfoPanel;
   let akunList = null;
   let akunSearch = '';
   let mutasiData = null;
@@ -69,6 +71,9 @@ export function renderOperatorPage(container, appState) {
       </button>
       <button type="button" role="tab" class="carbon-tab" id="tab-btn-mutasi" data-tab="mutasi" aria-selected="false" aria-controls="op-tabpanel">
         4. Override Siswa Non-Dapodik
+      </button>
+      <button type="button" role="tab" class="carbon-tab" id="tab-btn-sisfo" data-tab="sisfo" aria-selected="false" aria-controls="op-tabpanel">
+        5. Sinkronisasi SISFO
       </button>
     </div>
 
@@ -273,7 +278,7 @@ export function renderOperatorPage(container, appState) {
   }
 
   function renderAuthTable() {
-    if (!akunList) return;
+    if (activeTab !== 'auth' || !akunList) return;
     const q = akunSearch.trim().toLowerCase();
     const filtered = akunList.filter((a) => {
       if (!q) return true;
@@ -405,6 +410,7 @@ export function renderOperatorPage(container, appState) {
       try {
         akunList = await callApi('getDaftarAkunAuth');
       } catch (err) {
+        if (activeTab !== 'auth') return;
         panelSlot.querySelector('#op-auth-table-box').innerHTML = `
           <div class="state-box">
             <div class="state-box-title" style="color:var(--status-err-fg);">Gagal memuat akun guru</div>
@@ -587,6 +593,7 @@ export function renderOperatorPage(container, appState) {
     `;
     try {
       mutasiData = await callApi('getRekonsiliasiMutasi');
+      if (activeTab !== 'mutasi') return;
       const belum = mutasiData.belumDapodik || [];
       const arsip = mutasiData.diarsipkan || [];
       const perluUpdate = mutasiData.perluUpdateDapodik || [];
@@ -673,6 +680,7 @@ export function renderOperatorPage(container, appState) {
         btn.addEventListener('click', () => openOverrideModal(arsip[Number(btn.dataset.idx)]));
       });
     } catch (err) {
+      if (activeTab !== 'mutasi') return;
       panelSlot.innerHTML = `
         <div class="state-box">
           <div class="state-box-title" style="color:var(--status-err-fg);">Gagal memuat data rekonsiliasi</div>
@@ -680,6 +688,110 @@ export function renderOperatorPage(container, appState) {
         </div>
       `;
     }
+  }
+
+  function createSisfoPanel() {
+    const panel = document.createElement('section');
+    panel.className = 'panel';
+    panel.innerHTML = `
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">Sinkronisasi SISFO ke Supabase</h2>
+          <p class="section-desc">Periksa jumlah baris sebelum menyimpan salinan data. Aplikasi tetap membaca data dari Google Sheets.</p>
+        </div>
+        <button type="button" id="sisfo-preview" class="btn btn-tertiary">Pratinjau data</button>
+      </div>
+      <div id="sisfo-counts"></div>
+      <div role="status" aria-atomic="true" tabindex="-1"></div>
+      <div id="sisfo-actions" hidden>
+        <button type="button" class="btn btn-primary">Simpan ke Supabase</button>
+      </div>
+      <dialog class="carbon-dialog" aria-labelledby="sisfo-title" aria-describedby="sisfo-detail">
+        <div class="carbon-dialog-head"><h2 id="sisfo-title">Simpan salinan data SISFO?</h2></div>
+        <div class="carbon-dialog-body" id="sisfo-detail">Supabase akan menerima data siswa, GTK, dan mutasi sesuai pratinjau, bukan hanya jumlah baris. Data di Google Sheets tidak berubah.</div>
+        <div class="carbon-dialog-foot" style="flex-wrap:wrap;">
+          <button type="button" class="btn btn-ghost" autofocus>Batal</button>
+          <button type="button" id="sisfo-confirm" class="btn btn-primary">Ya, simpan</button>
+        </div>
+      </dialog>
+    `;
+    const preview = panel.querySelector('#sisfo-preview');
+    const summary = panel.querySelector('#sisfo-counts');
+    const status = panel.querySelector('[role="status"]');
+    const actions = panel.querySelector('#sisfo-actions');
+    const dialog = panel.querySelector('dialog');
+    let confirmation;
+    let expiresAt;
+    let expiryTimer;
+
+    function notify(message, type = '') {
+      status.className = `notice-banner ${type}`;
+      status.textContent = message;
+    }
+
+    function clearPreview() {
+      clearTimeout(expiryTimer);
+      confirmation = null;
+      if (dialog.open) dialog.close();
+      if (actions.contains(document.activeElement)) preview.focus();
+      actions.hidden = true;
+    }
+
+    function expire() {
+      clearPreview();
+      summary.replaceChildren();
+      notify('Pratinjau kedaluwarsa. Buat pratinjau baru untuk melanjutkan.', 'is-warning');
+    }
+
+    async function request(save) {
+      if (preview.disabled) return;
+      if (save && (!confirmation || Date.now() >= expiresAt)) return expire();
+      const proof = confirmation;
+      clearPreview();
+      preview.disabled = true;
+      summary.replaceChildren();
+      notify(save ? 'Menyimpan salinan ke Supabase…' : 'Memeriksa data SISFO…');
+      status.focus();
+      try {
+        const data = save ? await callSisfo('syncSisfo', proof) : await callSisfo('previewSisfo');
+        const groups = { siswa: 'Siswa', gtk: 'GTK', masuk: 'Mutasi masuk', keluar: 'Mutasi keluar' };
+        summary.innerHTML = `
+          <div class="table-wrapper" style="margin-bottom:16px;">
+            <table class="data-table" aria-label="Jumlah baris SISFO">
+              <thead><tr><th scope="col">Data</th><th scope="col">Jumlah baris</th></tr></thead>
+              <tbody>${Object.entries(groups).map(([key, label]) => `
+                <tr><th scope="row">${label}</th><td>${escapeHtml(data.counts[key].toLocaleString('id-ID'))}</td></tr>
+              `).join('')}</tbody>
+            </table>
+          </div>`;
+        preview.textContent = 'Ulangi pratinjau';
+        if (save) return notify('Salinan data SISFO tersedia di Supabase.', 'is-success');
+        if (data.canSave !== true) return notify('Hanya pratinjau. Server belum mengizinkan penyimpanan.');
+        expiresAt = Number(data.confirmation?.split('.')[0]);
+        if (!Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) return expire();
+        confirmation = data.confirmation;
+        expiryTimer = setTimeout(expire, expiresAt - Date.now());
+        const time = new Date(expiresAt).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta' });
+        notify(`Pratinjau berlaku hingga pukul ${time} WIB. Belum ada data yang disimpan.`);
+        actions.hidden = false;
+      } catch (err) {
+        preview.textContent = 'Coba pratinjau lagi';
+        notify(err.message, 'is-error');
+      } finally {
+        preview.disabled = false;
+      }
+    }
+
+    preview.addEventListener('click', () => request(false));
+    actions.querySelector('button').addEventListener('click', () => {
+      if (!confirmation || Date.now() >= expiresAt) return expire();
+      openModal(dialog);
+    });
+    dialog.querySelector('.btn-ghost').addEventListener('click', () => dialog.close());
+    dialog.querySelector('#sisfo-confirm').addEventListener('click', () => {
+      if (dialog.open) request(true);
+    });
+    return panel;
   }
 
   function switchTab(tabName) {
@@ -693,6 +805,10 @@ export function renderOperatorPage(container, appState) {
     else if (tabName === 'auth') loadAuthTab(false);
     else if (tabName === 'mapel') renderMapelTab();
     else if (tabName === 'mutasi') loadMutasiTab();
+    else if (tabName === 'sisfo') {
+      sisfoPanel ??= createSisfoPanel();
+      panelSlot.replaceChildren(sisfoPanel);
+    }
   }
 
   tabBtns.forEach((btn, idx) => {

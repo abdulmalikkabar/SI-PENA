@@ -24,8 +24,8 @@ const SISWA_HEADER_NOISE_ = Object.freeze([
  *
  * DILARANG membaca/mengirim kolom sensitif seperti NIK, Nomor Rekening, atau NOP/PPB2.
  */
-function getReferensiGtk_() {
-  const cached = cacheGetJson_(CACHE_KEYS.GTK);
+function getReferensiGtk_(fresh) {
+  const cached = fresh === true ? null : cacheGetJson_(CACHE_KEYS.GTK);
   if (cached) return cached;
 
   const ss = getSpreadsheet_();
