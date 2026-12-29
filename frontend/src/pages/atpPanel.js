@@ -1,0 +1,592 @@
+import { callApi, getSession } from '../lib/api.js';
+import { escapeHtml, iconSvg, openModal } from '../lib/ui.js';
+import { printAtpOrKktp } from '../print/atpPrint.js';
+import {
+  ATP_TEMPLATE_HEADERS,
+  isKktpEmpty,
+  parseAtpExcelRows
+} from '../../lib/atpEngine.js';
+
+async function callAiApi(action, payload = {}) {
+  const sess = getSession();
+  const res = await fetch('/api/ai', {
+    method: 'POST',
+    mode: 'same-origin',
+    redirect: 'error',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, token: sess?.token || '', ...payload }),
+    signal: AbortSignal.timeout(55000)
+  });
+  const json = await res.json();
+  if (!json || json.ok !== true) {
+    throw new Error(json?.error || 'Permintaan AI gagal diproses.');
+  }
+  return json;
+}
+
+async function downloadAtpTemplateExcel(kelas, mapel, tp, sem) {
+  const { default: ExcelJS } = await import('exceljs');
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Data_ATP');
+  ws.addRow([...ATP_TEMPLATE_HEADERS]);
+  ws.addRow([
+    tp, kelas, '', mapel, sem === 'II' ? '2' : '1', '1.1',
+    'Contoh: Peserta didik mampu memahami konsep bilangan cacah sampai 10.000.',
+    '1. Menyebutkan nilai tempat bilangan cacah.\n2. Membandingkan dua bilangan cacah dengan tepat.',
+    'Bilangan Cacah', 'Nilai Tempat & Perbandingan', 6,
+    'Bernalar Kritis, Mandiri',
+    'Mengamati kartu bilangan dan mendiskusikan nilai tempat.',
+    'Menyelesaikan soal perbandingan bilangan secara berkelompok.',
+    'Menyimpulkan aturan membandingkan bilangan.',
+    'Tanya jawab cepat nilai tempat', 'Observasi dan LKPD', 'Tes tulis akhir lingkup materi',
+    'Buku Siswa Matematika Kemendikdasmen'
+  ]);
+  ws.getRow(1).font = { bold: true };
+  ws.getColumn(6).numFmt = '@';
+  ws.columns.forEach((col, i) => { col.width = i === 6 || i === 7 ? 38 : (i < 6 ? 16 : 24); });
+  const buf = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Template_ATP_${mapel.replace(/\s+/g, '_')}_${kelas.replace(/\s+/g, '_')}.xlsx`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function readExcelRowsForAtp(file) {
+  const name = String(file.name || '').toLowerCase();
+  if (name.endsWith('.csv')) {
+    const text = await file.text();
+    return text.split(/\r?\n/).filter(l => l.trim()).map(line => line.split(/[,;]/).map(c => c.replace(/^"|"$/g, '').trim()));
+  }
+  const { default: ExcelJS } = await import('exceljs');
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await file.arrayBuffer());
+  const ws = wb.worksheets[0];
+  if (!ws) throw new Error('Sheet pertama tidak ditemukan.');
+  const rows = [];
+  ws.eachRow({ includeEmpty: false }, row => {
+    const vals = [];
+    for (let c = 1; c <= Math.max(row.cellCount, 19); c++) {
+      const v = row.getCell(c).value;
+      if (v instanceof Date) vals.push(v);
+      else if (v && typeof v === 'object' && v.text) vals.push(String(v.text));
+      else if (v && typeof v === 'object' && Array.isArray(v.richText)) vals.push(v.richText.map(r => r.text).join(''));
+      else vals.push(String(v ?? ''));
+    }
+    rows.push(vals);
+  });
+  return rows;
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Gagal membaca berkas.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export function renderAtpPanel({
+  host,
+  kelas,
+  tahunPelajaran,
+  defaultSemester,
+  mapelMeta,
+  config,
+  kepsek,
+  user,
+  rosterMeta,
+  showBanner
+}) {
+  const mapelOptions = (mapelMeta || []).map(m => m.mapel_db_gtk || m.nama_cetak_pts).filter(Boolean);
+  let selectedMapel = mapelOptions[0] || 'Matematika';
+  let selectedSem = String(defaultSemester || 'I').toUpperCase() === 'II' ? 'II' : 'I';
+  let atpData = null;
+  let stagingRows = [];
+  const canEdit = user?.role !== 'KEPSEK';
+
+  const loadAtp = async () => {
+    host.innerHTML = `<div class="state-box" aria-busy="true"><div class="state-box-title">Memuat Data ATP &amp; Acuan JJM Jadwal...</div></div>`;
+    try {
+      atpData = await callApi('getAtpList', {
+        tahunPelajaran,
+        semester: selectedSem,
+        kelas,
+        mapel: selectedMapel
+      });
+      draw();
+    } catch (err) {
+      host.innerHTML = `<div class="state-box"><div class="state-box-title" style="color:var(--status-err-fg);">Gagal memuat Data ATP</div><p class="state-box-desc">${escapeHtml(err.message)}</p></div>`;
+    }
+  };
+
+  const draw = () => {
+    const items = atpData?.items || [];
+    const audit = atpData?.audit || null;
+    const totalJp = items.reduce((s, r) => s + (parseInt(r.alokasiJp || 0, 10) || 0), 0);
+
+    host.innerHTML = `
+      <div class="toolbar-row" style="margin-bottom:16px;">
+        <div class="field">
+          <label for="atp-mapel-select">Mata Pelajaran</label>
+          <select id="atp-mapel-select">
+            ${mapelOptions.map(m => `<option value="${escapeHtml(m)}" ${m === selectedMapel ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label for="atp-sem-select">Semester</label>
+          <select id="atp-sem-select">
+            <option value="I" ${selectedSem === 'I' ? 'selected' : ''}>Semester I (Ganjil)</option>
+            <option value="II" ${selectedSem === 'II' ? 'selected' : ''}>Semester II (Genap)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="summary-strip" style="margin-bottom:16px;">
+        <div class="summary-cell">
+          <div class="summary-label">Jumlah ATP (${escapeHtml(selectedSem)})</div>
+          <div class="summary-value">${items.length} <span style="font-size:0.875rem;">TP</span></div>
+          <div class="summary-note">Total Alokasi ATP: <strong>${totalJp} JP</strong></div>
+        </div>
+        <div class="summary-cell">
+          <div class="summary-label">Acuan JJM Jadwal Pelajaran</div>
+          <div class="summary-value">${audit?.hasSchedule ? `${audit.jpPerMinggu} JP/mg` : 'Belum ada'}</div>
+          <div class="summary-note">${audit?.hasSchedule ? `Pola: ${(audit.polaPertemuan || []).join('+') || '-'}` : 'Isi tab Jadwal Pelajaran dulu'}</div>
+        </div>
+        <div class="summary-cell">
+          <div class="summary-label">Target JP Efektif (Jadwal x Kalender)</div>
+          <div class="summary-value">${audit?.hasSchedule ? `${audit.targetJp} JP` : '-'}</div>
+          <div class="summary-note">${audit?.hasSchedule ? `Selisih ATP vs Jadwal: ${audit.selisih > 0 ? '+' : ''}${audit.selisih} JP` : 'Menunggu Jadwal Pelajaran'}</div>
+        </div>
+      </div>
+
+      ${audit?.hasSchedule && audit.selisih !== 0 && items.length > 0 && canEdit ? `
+        <div class="notice-banner is-warning" style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div>
+            <strong>Alokasi JP ATP (${totalJp} JP) belum sama dengan Target JP Jadwal (${audit.targetJp} JP).</strong>
+            Klik tombol di samping untuk menyesuaikan alokasi JP secara proporsional.
+          </div>
+          <button type="button" id="btn-atp-rebalance" class="btn btn-primary btn-sm">Sesuaikan JP ATP ke Jadwal</button>
+        </div>
+      ` : ''}
+
+      <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          ${canEdit ? `
+            <button type="button" id="btn-atp-add" class="btn btn-primary btn-sm">${iconSvg('plus')}<span>Tambah ATP Manual</span></button>
+            <button type="button" id="btn-atp-tpl" class="btn btn-ghost btn-sm">Unduh Template Excel</button>
+            <label class="btn btn-tertiary btn-sm" style="margin:0;cursor:pointer;">
+              <span>Impor Excel Langsung</span>
+              <input type="file" id="atp-excel-input" accept=".xlsx,.csv" style="display:none;">
+            </label>
+            <label class="btn btn-ghost btn-sm" style="margin:0;cursor:pointer;">
+              <span>Upload dengan AI (PDF/TXT/Excel)</span>
+              <input type="file" id="atp-ai-input" accept=".pdf,.txt,.csv,.xlsx,.png,.jpg,.jpeg" style="display:none;">
+            </label>
+            <button type="button" id="btn-atp-sync-tp" class="btn btn-secondary btn-sm" ${items.length === 0 ? 'disabled' : ''}>Sinkron ke Master TP Penilaian</button>
+          ` : ''}
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button type="button" id="btn-atp-print" class="btn btn-secondary btn-sm" ${items.length === 0 ? 'disabled' : ''}>${iconSvg('print')}<span>Cetak ATP (A4)</span></button>
+          <button type="button" id="btn-kktp-print" class="btn btn-ghost btn-sm" ${items.length === 0 ? 'disabled' : ''}>${iconSvg('print')}<span>Cetak KKTP (A4)</span></button>
+        </div>
+      </div>
+
+      ${stagingRows.length > 0 ? `
+        <section class="panel" style="margin-bottom:20px;border:1px solid var(--accent-primary);">
+          <div class="section-head" style="margin-bottom:10px;">
+            <div>
+              <h3 class="section-title">Pratinjau Staging Impor (${stagingRows.length} baris)</h3>
+              <p class="section-desc">Periksa hasil pembacaan sebelum menyetujui dan menyimpan ke Master ATP Supabase.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" id="btn-stg-kktp-ai" class="btn btn-ghost btn-sm">Buat Draf KKTP Kosong (AI)</button>
+              <button type="button" id="btn-stg-cancel" class="btn btn-ghost btn-sm">Batalkan Staging</button>
+              <button type="button" id="btn-stg-approve" class="btn btn-primary btn-sm">Setujui &amp; Simpan ke Master ATP</button>
+            </div>
+          </div>
+          <div tabindex="0" role="region" aria-label="Tabel Staging Impor ATP" class="table-wrapper">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">No. ATP</th>
+                  <th scope="col">Tujuan Pembelajaran</th>
+                  <th scope="col">Materi</th>
+                  <th scope="col">KKTP</th>
+                  <th scope="col">JP</th>
+                  <th scope="col">Validasi</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${stagingRows.map((r, i) => `
+                  <tr>
+                    <td class="mono">${escapeHtml(r.noAtp)}</td>
+                    <td>${escapeHtml(r.tp)}</td>
+                    <td>${escapeHtml(r.materi || '-')}</td>
+                    <td style="font-size:0.8125rem;white-space:pre-line;">${escapeHtml(r.kktp || '(Kosong)')}</td>
+                    <td class="mono">${r.alokasiJp} JP</td>
+                    <td>${(r.errors || []).length === 0 ? '<span class="tag tag-ok">Valid</span>' : `<span class="tag tag-err">${escapeHtml(r.errors.join('; '))}</span>`}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ` : ''}
+
+      ${items.length === 0 ? `
+        <div class="state-box">
+          <div class="state-box-title">Belum ada Data ATP untuk ${escapeHtml(selectedMapel)} ${escapeHtml(kelas)} Semester ${escapeHtml(selectedSem)}</div>
+          <p class="state-box-desc">Gunakan <strong>Impor Excel Langsung</strong> (kompatibel Template ATS), <strong>Upload dengan AI</strong>, atau <strong>Tambah ATP Manual</strong>.</p>
+        </div>
+      ` : `
+        <div tabindex="0" role="region" aria-label="Tabel Master ATP" class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col" style="width:82px;">No. ATP</th>
+                <th scope="col">Tujuan Pembelajaran</th>
+                <th scope="col">Materi / Submateri</th>
+                <th scope="col">KKTP</th>
+                <th scope="col" style="width:74px;">Alokasi</th>
+                ${canEdit ? '<th scope="col" style="width:130px;">Aksi</th>' : ''}
+              </tr>
+            </thead>
+            <tbody>
+              ${items.map(it => `
+                <tr>
+                  <th scope="row" class="mono">${escapeHtml(it.noAtp)}</th>
+                  <td>${escapeHtml(it.tp)}</td>
+                  <td>
+                    <strong>${escapeHtml(it.materi || '-')}</strong>
+                    ${it.subMateri ? `<div style="font-size:0.75rem;color:var(--ink-muted);">${escapeHtml(it.subMateri)}</div>` : ''}
+                  </td>
+                  <td style="font-size:0.8125rem;white-space:pre-line;">${escapeHtml(it.kktp || '-')}</td>
+                  <td class="mono"><strong>${it.alokasiJp} JP</strong></td>
+                  ${canEdit ? `
+                    <td>
+                      <div style="display:flex;gap:6px;">
+                        <button type="button" class="btn btn-ghost btn-sm btn-atp-edit" data-id="${escapeHtml(it.id)}">Ubah</button>
+                        <button type="button" class="btn btn-danger btn-sm btn-atp-del" data-id="${escapeHtml(it.id)}">Hapus</button>
+                      </div>
+                    </td>
+                  ` : ''}
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `}
+
+      <dialog id="atp-edit-dialog" class="carbon-dialog" closedby="any" aria-labelledby="atp-dlg-title">
+        <div class="carbon-dialog-head">
+          <h1 id="atp-dlg-title">Tambah / Ubah Data ATP</h1>
+          <button type="button" id="atp-dlg-close" class="btn btn-ghost btn-sm" aria-label="Tutup">${iconSvg('close')}</button>
+        </div>
+        <form id="atp-edit-form" novalidate>
+          <div class="carbon-dialog-body">
+            <input type="hidden" id="atp-f-id">
+            <div class="split-2col">
+              <div class="field">
+                <label for="atp-f-no">Nomor ATP / Kode TP</label>
+                <input type="text" id="atp-f-no" required placeholder="Contoh: 1.1 atau TP-1">
+              </div>
+              <div class="field">
+                <label for="atp-f-jp">Alokasi Waktu (JP)</label>
+                <input type="number" id="atp-f-jp" min="1" max="100" value="4" required>
+              </div>
+            </div>
+            <div class="split-2col">
+              <div class="field">
+                <label for="atp-f-materi">Materi Pokok</label>
+                <input type="text" id="atp-f-materi" placeholder="Contoh: Bilangan Cacah">
+              </div>
+              <div class="field">
+                <label for="atp-f-sub">Submateri</label>
+                <input type="text" id="atp-f-sub" placeholder="Opsional">
+              </div>
+            </div>
+            <div class="field">
+              <label for="atp-f-tp">Tujuan Pembelajaran (TP)</label>
+              <textarea id="atp-f-tp" rows="3" required placeholder="Rumusan tujuan pembelajaran..."></textarea>
+            </div>
+            <div class="field">
+              <label for="atp-f-kktp">KKTP (Indikator Ketercapaian, 1 baris per indikator)</label>
+              <textarea id="atp-f-kktp" rows="3" placeholder="1. Indikator pertama&#10;2. Indikator kedua"></textarea>
+            </div>
+            <div class="field">
+              <label for="atp-f-dimensi">Dimensi Profil Lulusan (Opsional)</label>
+              <input type="text" id="atp-f-dimensi" placeholder="Contoh: Bernalar Kritis, Mandiri">
+            </div>
+            <div class="field">
+              <label for="atp-f-cp">Capaian Pembelajaran (CP) (Opsional)</label>
+              <textarea id="atp-f-cp" rows="2" placeholder="Opsional: salinan CP resmi terkait TP ini"></textarea>
+            </div>
+          </div>
+          <div class="carbon-dialog-foot">
+            <button type="button" id="atp-dlg-cancel" class="btn btn-ghost">Batal</button>
+            <button type="submit" id="atp-dlg-save" class="btn btn-primary">Simpan ATP</button>
+          </div>
+        </form>
+      </dialog>
+    `;
+
+    host.querySelector('#atp-mapel-select').addEventListener('change', (e) => {
+      selectedMapel = e.target.value;
+      stagingRows = [];
+      loadAtp();
+    });
+    host.querySelector('#atp-sem-select').addEventListener('change', (e) => {
+      selectedSem = e.target.value;
+      stagingRows = [];
+      loadAtp();
+    });
+
+    const dlg = host.querySelector('#atp-edit-dialog');
+    const openAtpModal = (item = null) => {
+      host.querySelector('#atp-f-id').value = item?.id || '';
+      host.querySelector('#atp-f-no').value = item?.noAtp || `${items.length + 1}`;
+      host.querySelector('#atp-f-jp').value = item?.alokasiJp || 4;
+      host.querySelector('#atp-f-materi').value = item?.materi || '';
+      host.querySelector('#atp-f-sub').value = item?.subMateri || '';
+      host.querySelector('#atp-f-tp').value = item?.tp || '';
+      host.querySelector('#atp-f-kktp').value = item?.kktp || '';
+      host.querySelector('#atp-f-dimensi').value = item?.dimensiProfil || '';
+      host.querySelector('#atp-f-cp').value = item?.capaianPembelajaran || '';
+      openModal(dlg);
+    };
+
+    host.querySelector('#btn-atp-add')?.addEventListener('click', () => openAtpModal(null));
+    host.querySelector('#atp-dlg-close')?.addEventListener('click', () => dlg.close());
+    host.querySelector('#atp-dlg-cancel')?.addEventListener('click', () => dlg.close());
+
+    host.querySelectorAll('.btn-atp-edit').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const found = items.find(x => x.id === btn.dataset.id);
+        if (found) openAtpModal(found);
+      });
+    });
+
+    host.querySelectorAll('.btn-atp-del').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!window.confirm('Hapus baris ATP ini?')) return;
+        try {
+          await callApi('deleteAtpItem', { id: btn.dataset.id });
+          showBanner('Baris ATP dihapus.', 'is-success');
+          await loadAtp();
+        } catch (err) {
+          showBanner(err.message, 'is-error');
+        }
+      });
+    });
+
+    host.querySelector('#atp-edit-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const saveBtn = host.querySelector('#atp-dlg-save');
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Menyimpan...';
+      try {
+        await callApi('saveAtpBatch', {
+          tahunPelajaran,
+          semester: selectedSem,
+          kelas,
+          mapel: selectedMapel,
+          items: [{
+            id: host.querySelector('#atp-f-id').value,
+            noAtp: host.querySelector('#atp-f-no').value.trim(),
+            alokasiJp: Number(host.querySelector('#atp-f-jp').value || 2),
+            materi: host.querySelector('#atp-f-materi').value.trim(),
+            subMateri: host.querySelector('#atp-f-sub').value.trim(),
+            tp: host.querySelector('#atp-f-tp').value.trim(),
+            kktp: host.querySelector('#atp-f-kktp').value.trim(),
+            dimensiProfil: host.querySelector('#atp-f-dimensi').value.trim(),
+            capaianPembelajaran: host.querySelector('#atp-f-cp').value.trim()
+          }]
+        });
+        dlg.close();
+        showBanner('Data ATP berhasil disimpan ke Supabase.', 'is-success');
+        await loadAtp();
+      } catch (err) {
+        showBanner(err.message, 'is-error');
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Simpan ATP';
+      }
+    });
+
+    host.querySelector('#btn-atp-tpl')?.addEventListener('click', () => {
+      downloadAtpTemplateExcel(kelas, selectedMapel, tahunPelajaran, selectedSem)
+        .catch(err => showBanner(err.message, 'is-error'));
+    });
+
+    host.querySelector('#atp-excel-input')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const rows = await readExcelRowsForAtp(file);
+        const parsed = parseAtpExcelRows(rows, { tahunPelajaran, kelas, semester: selectedSem, mapel: selectedMapel });
+        stagingRows = parsed.filter(r => !r.semester || r.semester === selectedSem);
+        if (stagingRows.length === 0) stagingRows = parsed;
+        showBanner(`Excel terbaca: ${stagingRows.length} baris masuk Pratinjau Staging. Tinjau lalu klik Setujui & Simpan.`, 'is-success');
+        draw();
+      } catch (err) {
+        showBanner(err.message, 'is-error');
+      }
+    });
+
+    host.querySelector('#atp-ai-input')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      showBanner('Mengirim dokumen ke Gemini AI untuk ekstraksi ATP...', 'is-info');
+      try {
+        const name = String(file.name || '').toLowerCase();
+        let res;
+        if (name.endsWith('.xlsx') || name.endsWith('.csv')) {
+          const rows = await readExcelRowsForAtp(file);
+          const textContent = rows.map(r => r.join('\t')).join('\n');
+          res = await callAiApi('extractAtp', { textContent, hints: { tahunPelajaran, kelas, semester: selectedSem, mapel: selectedMapel } });
+        } else if (name.endsWith('.txt')) {
+          const textContent = await file.text();
+          res = await callAiApi('extractAtp', { textContent, hints: { tahunPelajaran, kelas, semester: selectedSem, mapel: selectedMapel } });
+        } else {
+          const base64Data = await fileToBase64(file);
+          res = await callAiApi('extractAtp', { base64Data, mimeType: file.type || 'application/pdf', hints: { tahunPelajaran, kelas, semester: selectedSem, mapel: selectedMapel } });
+        }
+        stagingRows = res.data?.records || [];
+        showBanner(res.message || `AI mendeteksi ${stagingRows.length} baris ATP.`, 'is-success');
+        draw();
+      } catch (err) {
+        showBanner(err.message, 'is-error');
+      }
+    });
+
+    host.querySelector('#btn-stg-kktp-ai')?.addEventListener('click', async (e) => {
+      const emptyOnes = stagingRows.map((r, idx) => ({ r, idx })).filter(x => isKktpEmpty(x.r.kktp));
+      if (emptyOnes.length === 0) {
+        showBanner('Semua baris staging sudah memiliki KKTP.', 'is-success');
+        return;
+      }
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = 'Menyusun draf KKTP AI...';
+      try {
+        const res = await callAiApi('draftKktp', {
+          items: emptyOnes.slice(0, 15).map(x => ({
+            kelas, fase: atpData?.fase || '', mapel: selectedMapel,
+            tp: x.r.tp, materi: x.r.materi, subMateri: x.r.subMateri
+          }))
+        });
+        const map = res.data?.kktpById || {};
+        emptyOnes.slice(0, 15).forEach((x, i) => {
+          if (map[i + 1]) stagingRows[x.idx].kktp = map[i + 1];
+        });
+        showBanner(res.message || 'Draf KKTP AI diterapkan ke staging.', 'is-success');
+        draw();
+      } catch (err) {
+        showBanner(err.message, 'is-error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Buat Draf KKTP Kosong (AI)';
+      }
+    });
+
+    host.querySelector('#btn-stg-cancel')?.addEventListener('click', () => {
+      stagingRows = [];
+      draw();
+    });
+
+    host.querySelector('#btn-stg-approve')?.addEventListener('click', async (e) => {
+      const valid = stagingRows.filter(r => !(r.errors && r.errors.length));
+      if (valid.length === 0) {
+        showBanner('Tidak ada baris valid untuk disimpan.', 'is-error');
+        return;
+      }
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan...';
+      try {
+        await callApi('saveAtpBatch', {
+          tahunPelajaran,
+          semester: selectedSem,
+          kelas,
+          mapel: selectedMapel,
+          items: valid
+        });
+        stagingRows = [];
+        showBanner(`${valid.length} baris ATP berhasil disimpan ke Supabase.`, 'is-success');
+        await loadAtp();
+      } catch (err) {
+        showBanner(err.message, 'is-error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Setujui & Simpan ke Master ATP';
+      }
+    });
+
+    host.querySelector('#btn-atp-rebalance')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = 'Menyesuaikan...';
+      try {
+        const res = await callApi('rebalanceAtpJpFromJadwal', {
+          tahunPelajaran,
+          semester: selectedSem,
+          kelas,
+          mapel: selectedMapel
+        });
+        showBanner(`Alokasi JP ${res.adjusted} ATP disesuaikan menjadi tepat ${res.targetJp} JP mengikuti Jadwal Pelajaran.`, 'is-success');
+        await loadAtp();
+      } catch (err) {
+        showBanner(err.message, 'is-error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sesuaikan JP ATP ke Jadwal';
+      }
+    });
+
+    host.querySelector('#btn-atp-sync-tp')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = 'Menyinkronkan...';
+      try {
+        const res = await callApi('syncAtpToMasterTp', {
+          tahunPelajaran,
+          semester: selectedSem,
+          kelas,
+          mapel: selectedMapel
+        });
+        showBanner(`${res.synced} TP berhasil disinkronkan ke menu Penilaian & e-Rapor (UUID dan bobot e-Rapor tetap aman).`, 'is-success');
+      } catch (err) {
+        showBanner(err.message, 'is-error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sinkron ke Master TP Penilaian';
+      }
+    });
+
+    const handlePrint = (mode) => {
+      printAtpOrKktp({
+        mode,
+        tahunPelajaran,
+        semester: selectedSem,
+        kelas,
+        fase: atpData?.fase || '',
+        mapel: selectedMapel,
+        items,
+        audit,
+        config,
+        kepsek,
+        guru: rosterMeta?.waliKelas || { nama: user?.nama || '.........................', nip: user?.nip || '-' }
+      });
+    };
+
+    host.querySelector('#btn-atp-print')?.addEventListener('click', () => handlePrint('atp'));
+    host.querySelector('#btn-kktp-print')?.addEventListener('click', () => handlePrint('kktp'));
+  };
+
+  loadAtp();
+}

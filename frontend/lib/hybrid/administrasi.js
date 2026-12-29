@@ -426,6 +426,7 @@ export async function getDokumenPembelajaran(params, user) {
   for (const r of rows) {
     const klsRow = normalizeKelas(r.kelas);
     if (!(await canViewKelas(user, klsRow))) continue;
+    if (r.jenis_dok === 'MASTER_ATP') continue;
     if (mapel && !isSameMapel(r.mapel, mapel, mapelMeta)) continue;
 
     out.push({

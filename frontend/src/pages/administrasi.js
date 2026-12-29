@@ -2,6 +2,7 @@ import { callApi } from '../lib/api.js';
 import { escapeHtml, openModal, iconSvg, announcePolite } from '../lib/ui.js';
 import { printDokumenPembelajaran, printJadwalKelas, printInventarisKelas } from '../print/admPrint.js';
 import { renderJadwalPelajaranPanel } from './jadwalPelajaranPanel.js';
+import { renderAtpPanel } from './atpPanel.js';
 
 const HARI_6 = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
@@ -106,11 +107,14 @@ export function renderAdministrasiPage(container, appState) {
       <button type="button" role="tab" class="carbon-tab" id="adm-tab-perangkat" data-tab="perangkat" aria-selected="true" aria-controls="adm-stage">
         1. Perangkat Pembelajaran (Prota, Promes, Modul Ajar, Remedial, Refleksi)
       </button>
+      <button type="button" role="tab" class="carbon-tab" id="adm-tab-atp" data-tab="atp" aria-selected="false" aria-controls="adm-stage">
+        2. Data &amp; Impor ATP (Excel / AI)
+      </button>
       <button type="button" role="tab" class="carbon-tab" id="adm-tab-jadwal" data-tab="jadwal" aria-selected="false" aria-controls="adm-stage">
-        2. Jadwal Pelajaran &amp; Piket (6 Hari)
+        3. Jadwal Pelajaran &amp; Piket (6 Hari)
       </button>
       <button type="button" role="tab" class="carbon-tab" id="adm-tab-inv" data-tab="inventaris" aria-selected="false" aria-controls="adm-stage">
-        3. Inventaris Ruang Kelas
+        4. Inventaris Ruang Kelas
       </button>
     </div>
 
@@ -790,7 +794,20 @@ export function renderAdministrasiPage(container, appState) {
   }
 
   function renderCurrent() {
-    if (activeTab === 'jadwal') renderJadwalTab();
+    if (activeTab === 'atp') {
+      renderAtpPanel({
+        host: stageSlot,
+        kelas: selectedKelas,
+        tahunPelajaran: tp,
+        defaultSemester: sem,
+        mapelMeta,
+        config: cfg,
+        kepsek: bootstrap.kepsek,
+        user,
+        rosterMeta,
+        showBanner
+      });
+    } else if (activeTab === 'jadwal') renderJadwalTab();
     else if (activeTab === 'inventaris') renderInventarisTab();
     else renderPerangkatTab();
   }

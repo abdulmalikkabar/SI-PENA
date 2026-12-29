@@ -305,6 +305,48 @@ test('Hybrid API: login Supabase, RBAC, getBootstrap, penilaian bobot SAS & tie-
   assert.equal(mtkAcuan.jpPerMinggu, 5);
   assert.ok(mtkAcuan.totalJpEfektifS1 > 100);
 
+  // 6d. Master ATP: simpan, rebalance JP ke Jadwal, dan sinkron ke Master TP tanpa hapus bobot/UUID
+  tables.pn_master_tp[0].uuid_tp_row4 = 'UUID-KEEP-1';
+  const saveAtp = await call({
+    action: 'saveAtpBatch',
+    token: waliToken,
+    kelas: 'Kelas 4',
+    mapel: 'Matematika',
+    semester: 'I',
+    items: [
+      { noAtp: 'TP-1', tp: 'Bilangan diperbarui', materi: 'Bilangan', alokasiJp: 10 },
+      { noAtp: 'TP-3', tp: 'Pecahan baru', materi: 'Pecahan', alokasiJp: 10 }
+    ]
+  });
+  assert.equal(saveAtp.ok, true);
+  assert.equal(saveAtp.data.saved, 2);
+  const reb = await call({
+    action: 'rebalanceAtpJpFromJadwal',
+    token: waliToken,
+    kelas: 'Kelas 4',
+    mapel: 'Matematika',
+    semester: 'I'
+  });
+  assert.equal(reb.ok, true);
+  const atpAfter = await call({
+    action: 'getAtpList',
+    token: waliToken,
+    kelas: 'Kelas 4',
+    mapel: 'Matematika',
+    semester: 'I'
+  });
+  assert.equal(atpAfter.data.audit.selisih, 0);
+  const syncTp = await call({
+    action: 'syncAtpToMasterTp',
+    token: waliToken,
+    kelas: 'Kelas 4',
+    mapel: 'Matematika',
+    semester: 'I'
+  });
+  assert.equal(syncTp.ok, true);
+  assert.equal(tables.pn_master_tp.find(r => r.kode_tp === 'TP-1').uuid_tp_row4, 'UUID-KEEP-1');
+  assert.equal(tables.pn_master_tp.find(r => r.kode_tp === 'TP-1').bobot_persen, 50);
+
   // 7. Logout revokes session
   await call({ action: 'logout', token: waliToken });
   const afterLogout = await call({ action: 'getBootstrap', token: waliToken });

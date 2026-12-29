@@ -1,0 +1,173 @@
+import { requireAuth } from '../lib/hybrid/authKalender.js';
+import { ApiError } from '../lib/hybrid/db.js';
+import { applySafeTypoFix, normalizeNoAtp, normalizeSemesterRoman, validateAtpRecord } from '../lib/atpEngine.js';
+
+const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+
+async function callGeminiJson(parts, apiKey, maxOutputTokens = 8192) {
+  let lastErr = 'Gagal menghubungi layanan Gemini AI.';
+  for (const model of GEMINI_MODELS) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts }],
+          generationConfig: {
+            temperature: 0.1,
+            maxOutputTokens,
+            responseMimeType: 'application/json'
+          }
+        }),
+        signal: AbortSignal.timeout(45000)
+      });
+      if (!res.ok) {
+        lastErr = `Gemini HTTP ${res.status}`;
+        continue;
+      }
+      const json = await res.json();
+      const text = json?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+      const clean = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+      if (clean) return { model, data: JSON.parse(clean) };
+    } catch (err) {
+      lastErr = String(err?.message || lastErr);
+    }
+  }
+  throw new ApiError(`Layanan AI belum berhasil memproses dokumen (${lastErr}).`, 'AI_ERROR', 502);
+}
+
+export default async function aiHandler(req, res) {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const ok = (data, message = 'OK') => res.status(200).json({ ok: true, message, data });
+  const fail = (status, code, error) => res.status(status).json({ ok: false, code, error });
+
+  if (req.method !== 'POST') return fail(405, 'METHOD', 'Gunakan POST.');
+  const body = (req.body && typeof req.body === 'object') ? req.body : {};
+  const action = String(body.action || '').trim();
+  const token = String(body.token || '').trim();
+
+  try {
+    const user = await requireAuth(token);
+    if (user.role === 'KEPSEK') {
+      throw new ApiError('FORBIDDEN: Akun Kepala Sekolah bersifat baca saja.', 'FORBIDDEN', 403);
+    }
+
+    const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
+    if (!apiKey) {
+      return fail(
+        503,
+        'AI_DISABLED',
+        'Fitur AI belum diaktifkan. Tambahkan Environment Variable GEMINI_API_KEY di Vercel untuk mengaktifkan ekstraksi dokumen & draf KKTP AI. Impor Excel Langsung tetap dapat digunakan tanpa AI.'
+      );
+    }
+
+    if (action === 'extractAtp') {
+      const textContent = String(body.textContent || '').trim().slice(0, 60000);
+      const base64Data = String(body.base64Data || '').replace(/^data:[^;]+;base64,/, '').trim();
+      const mimeType = String(body.mimeType || '').trim();
+      const hints = body.hints || {};
+
+      if (!textContent && !base64Data) {
+        return fail(400, 'INVALID_INPUT', 'Teks atau berkas dokumen ATP wajib dikirim.');
+      }
+      if (base64Data && base64Data.length > 5_500_000) {
+        return fail(413, 'TOO_LARGE', 'Ukuran berkas melebihi batas 4 MB untuk ekstraksi AI.');
+      }
+
+      const prompt = [
+        'Anda adalah asisten ekstraksi Alur Tujuan Pembelajaran (ATP) Kurikulum Merdeka SD Indonesia.',
+        'Ekstrak seluruh baris ATP dari dokumen berikut menjadi array JSON murni.',
+        'Abaikan judul dokumen, baris jumlah JP, baris PTS/STS/SAS, tanda tangan, dan catatan kaki.',
+        'Jangan mengarang tujuan pembelajaran yang tidak ada pada dokumen.',
+        'Petunjuk konteks: ' + JSON.stringify({
+          tahunPelajaran: hints.tahunPelajaran || '2026/2027',
+          kelas: hints.kelas || '',
+          semester: hints.semester || 'I',
+          mapel: hints.mapel || ''
+        }),
+        'Kembalikan HANYA array JSON objek dengan field:',
+        '[{"noAtp":"1.1","semester":"I","tp":"...","kktp":"...","materi":"...","subMateri":"...","alokasiJp":4,"dimensiProfil":"...","memahami":"...","mengaplikasi":"...","merefleksi":"...","asesmenAwal":"...","asesmenFormatif":"...","asesmenSumatif":"...","sumberBelajar":"...","capaianPembelajaran":"..."}]'
+      ].join('\n');
+
+      const parts = [{ text: prompt }];
+      if (textContent) {
+        parts.push({ text: `ISI DOKUMEN:\n${textContent}` });
+      } else {
+        parts.push({ inlineData: { mimeType: mimeType || 'application/pdf', data: base64Data } });
+      }
+
+      const { model, data } = await callGeminiJson(parts, apiKey, 8192);
+      const list = Array.isArray(data) ? data : (Array.isArray(data?.records) ? data.records : []);
+      const records = list.map((r, idx) => {
+        const rec = {
+          tahunPelajaran: String(hints.tahunPelajaran || '2026/2027').trim(),
+          kelas: String(hints.kelas || '').trim(),
+          mapel: String(hints.mapel || '').trim(),
+          semester: normalizeSemesterRoman(r?.semester || hints.semester || 'I'),
+          noAtp: normalizeNoAtp(r?.noAtp) || `TP-${idx + 1}`,
+          tp: applySafeTypoFix(r?.tp || r?.tujuanPembelajaran || ''),
+          kktp: applySafeTypoFix(r?.kktp || ''),
+          materi: applySafeTypoFix(r?.materi || ''),
+          subMateri: applySafeTypoFix(r?.subMateri || ''),
+          alokasiJp: Math.max(1, parseInt(String(r?.alokasiJp || '2').replace(/[^\d]/g, '') || '2', 10) || 2),
+          dimensiProfil: applySafeTypoFix(r?.dimensiProfil || ''),
+          memahami: applySafeTypoFix(r?.memahami || ''),
+          mengaplikasi: applySafeTypoFix(r?.mengaplikasi || ''),
+          merefleksi: applySafeTypoFix(r?.merefleksi || ''),
+          asesmenAwal: applySafeTypoFix(r?.asesmenAwal || ''),
+          asesmenFormatif: applySafeTypoFix(r?.asesmenFormatif || ''),
+          asesmenSumatif: applySafeTypoFix(r?.asesmenSumatif || ''),
+          sumberBelajar: applySafeTypoFix(r?.sumberBelajar || ''),
+          capaianPembelajaran: applySafeTypoFix(r?.capaianPembelajaran || ''),
+          statusValidasi: 'SIAP'
+        };
+        rec.errors = validateAtpRecord(rec);
+        return rec;
+      }).filter(r => r.tp || r.materi);
+
+      return ok({ model, records }, `AI mendeteksi ${records.length} baris ATP. Silakan tinjau sebelum disimpan.`);
+    }
+
+    if (action === 'draftKktp') {
+      const items = Array.isArray(body.items) ? body.items.slice(0, 15) : [];
+      if (items.length === 0) return fail(400, 'INVALID_INPUT', 'Daftar TP kosong.');
+
+      const input = items.map((r, i) => ({
+        id: i + 1,
+        kelas: String(r.kelas || '').slice(0, 30),
+        fase: String(r.fase || '').slice(0, 10),
+        mapel: String(r.mapel || '').slice(0, 100),
+        tp: String(r.tp || '').slice(0, 1000),
+        materi: String(r.materi || '').slice(0, 300),
+        subMateri: String(r.subMateri || '').slice(0, 300)
+      }));
+
+      const prompt = [
+        'Susun draf KKTP (Kriteria Ketercapaian Tujuan Pembelajaran) untuk setiap TP berikut.',
+        'Buat 2 sampai 4 indikator ketercapaian singkat, konkret, dapat diamati dan dinilai sesuai kelas dan fase.',
+        'Jangan mengubah TP dan jangan menulis batas nilai angka KKM.',
+        'Kembalikan HANYA array JSON: [{"id":1,"indikator":["indikator 1","indikator 2"]}]',
+        JSON.stringify(input)
+      ].join('\n');
+
+      const { model, data } = await callGeminiJson([{ text: prompt }], apiKey, 4096);
+      const out = Array.isArray(data) ? data : [];
+      const mapped = {};
+      for (const entry of out) {
+        if (!entry || !Number.isInteger(entry.id) || !Array.isArray(entry.indikator)) continue;
+        const clean = entry.indikator
+          .filter(s => typeof s === 'string' && s.trim().length >= 10)
+          .slice(0, 4)
+          .map((s, idx) => `${idx + 1}. ${s.replace(/^\d+[.)]\s*/, '').trim()}`);
+        if (clean.length >= 2) mapped[entry.id] = clean.join('\n');
+      }
+      return ok({ model, kktpById: mapped }, `Draf KKTP AI berhasil dibuat untuk ${Object.keys(mapped).length} TP.`);
+    }
+
+    return fail(400, 'UNKNOWN_ACTION', `Action AI tidak dikenal: "${action}".`);
+  } catch (err) {
+    if (err instanceof ApiError) return fail(err.status, err.code, err.message);
+    return fail(500, 'SERVER_ERROR', String(err?.message || 'Gagal memproses permintaan AI.'));
+  }
+}

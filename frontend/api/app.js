@@ -74,6 +74,13 @@ import {
   getInventarisKelas,
   saveInventarisBatch
 } from '../lib/hybrid/administrasi.js';
+import {
+  getAtpList,
+  saveAtpBatch,
+  deleteAtpItem,
+  rebalanceAtpJpFromJadwal,
+  syncAtpToMasterTp
+} from '../lib/hybrid/atp.js';
 
 export default async function appHandler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
@@ -455,6 +462,32 @@ export default async function appHandler(req, res) {
       const user = await requireAuth(token);
       const kelas = assertViewKelas(user, body.kelas);
       return ok(await getJadwalAcuanMapel(kelas, body.tahunPelajaran));
+    }
+
+    /* 8. MASTER ATP (ADAPTASI ATS TERHUBUNG JADWAL & MASTER TP PENILAIAN) */
+    if (action === 'getAtpList') {
+      const user = await requireAuth(token);
+      return ok(await getAtpList(body, user));
+    }
+
+    if (action === 'saveAtpBatch') {
+      const user = await requireAuth(token);
+      return ok(await saveAtpBatch(body, user), 'Data ATP berhasil disimpan');
+    }
+
+    if (action === 'deleteAtpItem') {
+      const user = await requireAuth(token);
+      return ok(await deleteAtpItem(body.id, user), 'Data ATP berhasil dihapus');
+    }
+
+    if (action === 'rebalanceAtpJpFromJadwal') {
+      const user = await requireAuth(token);
+      return ok(await rebalanceAtpJpFromJadwal(body, user), 'Alokasi JP ATP berhasil disesuaikan dengan Jadwal Pelajaran');
+    }
+
+    if (action === 'syncAtpToMasterTp') {
+      const user = await requireAuth(token);
+      return ok(await syncAtpToMasterTp(body, user), 'Master ATP berhasil disinkronkan ke Master TP Penilaian');
     }
 
     if (action === 'getInventarisKelas') {
