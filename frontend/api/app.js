@@ -70,6 +70,7 @@ import {
   deleteDokumenPembelajaran,
   getJadwalPiket,
   saveJadwalPiket,
+  getJadwalAcuanMapel,
   getInventarisKelas,
   saveInventarisBatch
 } from '../lib/hybrid/administrasi.js';
@@ -448,6 +449,12 @@ export default async function appHandler(req, res) {
     if (action === 'saveJadwalPiket') {
       const user = await requireAuth(token);
       return ok(await saveJadwalPiket(body, user), 'Jadwal kelas berhasil disimpan');
+    }
+
+    if (action === 'getJadwalAcuanMapel') {
+      const user = await requireAuth(token);
+      const kelas = assertViewKelas(user, body.kelas);
+      return ok(await getJadwalAcuanMapel(kelas, body.tahunPelajaran));
     }
 
     if (action === 'getInventarisKelas') {

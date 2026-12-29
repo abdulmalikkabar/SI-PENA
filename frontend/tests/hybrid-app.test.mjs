@@ -281,6 +281,30 @@ test('Hybrid API: login Supabase, RBAC, getBootstrap, penilaian bobot SAS & tie-
   assert.ok(Array.isArray(kalSem.data.rincianMingguan) && kalSem.data.rincianMingguan.length >= 25);
   assert.ok(kalSem.data.rincianMingguan.some(w => w.hariAsesmen === 1 && w.kegiatanPenting.includes('Pekan PTS')));
 
+  // 6c. Jadwal Pelajaran Acuan JJM x Kalender Harian
+  const saveJw = await call({
+    action: 'saveJadwalPiket',
+    token: waliToken,
+    kelas: 'Kelas 4',
+    jenis: 'JADWAL_PELAJARAN',
+    payload: {
+      grid: {
+        Senin: { '1': 'Upacara', '2': 'MTK', '3': 'MTK' },
+        Selasa: { '1': 'MTK', '2': 'MTK', '3': 'MTK' },
+        Rabu: {}, Kamis: {}, Jumat: {}, Sabtu: { '1': 'Kokurikuler', '2': 'Kokurikuler' }
+      }
+    }
+  });
+  assert.equal(saveJw.ok, true);
+  assert.equal(saveJw.data.rekap.totalJpIN, 5);
+  assert.equal(saveJw.data.rekap.totalJpKO, 2);
+  const acuan = await call({ action: 'getJadwalAcuanMapel', token: waliToken, kelas: 'Kelas 4' });
+  assert.equal(acuan.ok, true);
+  assert.equal(acuan.data.found, true);
+  const mtkAcuan = acuan.data.mapelAcuan.find(m => m.mapel === 'Matematika');
+  assert.equal(mtkAcuan.jpPerMinggu, 5);
+  assert.ok(mtkAcuan.totalJpEfektifS1 > 100);
+
   // 7. Logout revokes session
   await call({ action: 'logout', token: waliToken });
   const afterLogout = await call({ action: 'getBootstrap', token: waliToken });

@@ -1,6 +1,7 @@
 import { ApiError, dbDelete, dbSelect, dbSelectOne, dbUpsert, eq } from './db.js';
 import {
   getStudentStorageKey,
+  getTahunAwal,
   isSameMapel,
   makeId,
   normalizeKelas,
@@ -11,7 +12,15 @@ import {
 } from './utils.js';
 import { callGasBridge } from './bridge.js';
 import { getConfig, getMapelMeta } from './roster.js';
-import { assertEditMapel, assertWaliOrAdmin, canViewKelas } from './authKalender.js';
+import { assertEditMapel, assertWaliOrAdmin, canViewKelas, getKalender, hitungEfektifBulan } from './authKalender.js';
+import {
+  DEFAULT_SHIFT1_SLOTS,
+  buildJadwalSummary,
+  convertLegacyRowsToGrid,
+  gridToLegacyRows,
+  hitungJpEfektifMapelDariKalender,
+  normalizeJadwalGrid
+} from '../jadwalEngine.js';
 
 const DIMENSI_PROFIL_LULUSAN = Object.freeze([
   'Keimanan dan Ketakwaan terhadap Tuhan YME',
@@ -525,19 +534,95 @@ export async function saveJadwalPiket(payload, user) {
     select: 'jenis'
   });
 
+  let parsedPayload = parseJsonPayload(body.payload, {});
+  if (jenis === 'JADWAL_PELAJARAN' && parsedPayload && parsedPayload.grid) {
+    const slots = Array.isArray(parsedPayload.shift1Slots) && parsedPayload.shift1Slots.length
+      ? parsedPayload.shift1Slots
+      : DEFAULT_SHIFT1_SLOTS;
+    const grid = normalizeJadwalGrid(parsedPayload.grid, slots);
+    const rekap = buildJadwalSummary(grid, kelas, slots);
+    parsedPayload = {
+      ...parsedPayload,
+      version: 2,
+      shift1Slots: slots,
+      grid,
+      rows: gridToLegacyRows(grid, slots),
+      rekap
+    };
+  }
+
   await dbUpsert(
     'pn_jadwal_piket',
     {
       tahun_pelajaran: tp,
       kelas,
       jenis,
-      payload: parseJsonPayload(body.payload, {}),
+      payload: parsedPayload,
       updated_at: new Date().toISOString()
     },
     { onConflict: 'tahun_pelajaran,kelas,jenis' }
   );
 
-  return { kelas, jenis, status: existing ? 'updated' : 'created' };
+  return { kelas, jenis, status: existing ? 'updated' : 'created', rekap: parsedPayload.rekap || null };
+}
+
+export async function getJadwalAcuanMapel(kelasRaw, tahunPelajaranRaw) {
+  const cfg = await getConfig();
+  const tp = normalizeTahunPelajaran(tahunPelajaranRaw || cfg.tahun_pelajaran || '2026/2027');
+  const kelas = normalizeKelas(kelasRaw);
+  const tahunAwal = getTahunAwal(tp);
+
+  const [jadwalRow, kalenderItems] = await Promise.all([
+    dbSelectOne('pn_jadwal_piket', {
+      tahun_pelajaran: eq(tp),
+      kelas: eq(kelas),
+      jenis: eq('JADWAL_PELAJARAN')
+    }),
+    getKalender(tp)
+  ]);
+
+  const detailHariSem1 = [];
+  for (const m of [7, 8, 9, 10, 11, 12]) {
+    const b = hitungEfektifBulan(tahunAwal, m, kalenderItems, kelas);
+    detailHariSem1.push(...b.detailHari);
+  }
+  const detailHariSem2 = [];
+  for (const m of [1, 2, 3, 4, 5, 6]) {
+    const b = hitungEfektifBulan(tahunAwal + 1, m, kalenderItems, kelas);
+    detailHariSem2.push(...b.detailHari);
+  }
+
+  if (!jadwalRow) {
+    return { found: false, tahunPelajaran: tp, kelas, rekap: null, mapelAcuan: [], kokurikulerAcuan: null };
+  }
+
+  const payload = parseJsonPayload(jadwalRow.payload, {});
+  const slots = Array.isArray(payload.shift1Slots) && payload.shift1Slots.length
+    ? payload.shift1Slots
+    : DEFAULT_SHIFT1_SLOTS;
+  const grid = payload.grid
+    ? normalizeJadwalGrid(payload.grid, slots)
+    : convertLegacyRowsToGrid(payload.rows || [], slots);
+  const rekap = buildJadwalSummary(grid, kelas, slots);
+
+  const mapelAcuan = rekap.mapelList.map(mc => ({
+    ...mc,
+    ...hitungJpEfektifMapelDariKalender(mc, detailHariSem1, detailHariSem2)
+  }));
+  const kokurikulerAcuan = {
+    ...rekap.kokurikuler,
+    ...hitungJpEfektifMapelDariKalender(rekap.kokurikuler, detailHariSem1, detailHariSem2)
+  };
+
+  return {
+    found: true,
+    tahunPelajaran: tp,
+    kelas,
+    rekap,
+    mapelAcuan,
+    kokurikulerAcuan,
+    updatedAt: jadwalRow.updated_at || ''
+  };
 }
 
 /* ==========================================================================

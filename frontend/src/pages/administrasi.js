@@ -1,6 +1,7 @@
 import { callApi } from '../lib/api.js';
 import { escapeHtml, openModal, iconSvg, announcePolite } from '../lib/ui.js';
 import { printDokumenPembelajaran, printJadwalKelas, printInventarisKelas } from '../print/admPrint.js';
+import { renderJadwalPelajaranPanel } from './jadwalPelajaranPanel.js';
 
 const HARI_6 = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
@@ -515,6 +516,27 @@ export function renderAdministrasiPage(container, appState) {
     let rowsDraft = getRowsForJenis(subJenis);
 
     const drawJadwal = () => {
+      if (subJenis === 'JADWAL_PELAJARAN') {
+        renderJadwalPelajaranPanel({
+          host: stageSlot,
+          kelas: selectedKelas,
+          tahunPelajaran: tp,
+          config: cfg,
+          rosterMeta,
+          kepsek: bootstrap.kepsek,
+          editable,
+          savedEntry: jadwalBundle.JADWAL_PELAJARAN,
+          onSaved: (entry) => { jadwalBundle.JADWAL_PELAJARAN = entry; },
+          showBanner,
+          onSwitchToPiket: () => {
+            subJenis = 'JADWAL_PIKET';
+            rowsDraft = getRowsForJenis(subJenis);
+            drawJadwal();
+          }
+        });
+        return;
+      }
+
       stageSlot.innerHTML = `
         <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
           <div style="display:flex;gap:8px;flex-wrap:wrap;">

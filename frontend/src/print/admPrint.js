@@ -163,6 +163,8 @@ export function printJadwalKelas({
   kelas = '',
   tahunPelajaran = '2026/2027',
   rows = [],
+  rowsShift2 = null,
+  rekap = null,
   config = {},
   waliKelas = null,
   kepsek = null
@@ -171,6 +173,39 @@ export function printJadwalKelas({
   const isPelajaran = jenis === 'JADWAL_PELAJARAN';
   const title = isPelajaran ? 'JADWAL PELAJARAN KELAS (6 HARI SEKOLAH)' : 'JADWAL PIKET KEBERSIHAN KELAS (SENIN S.D. SABTU)';
   const wali = waliKelas || { nama: '.........................', nip: '-' };
+
+  const renderTableRows = (list) => list.map((r, i) => {
+    if (r.jenis === 'ISTIRAHAT') {
+      return `<tr style="background:#f1f5f9;"><td style="text-align:center;font-weight:700;">${escapeHtml(r.waktu || String(i + 1))}</td><td colspan="6" style="text-align:center;font-weight:700;letter-spacing:1px;">ISTIRAHAT</td></tr>`;
+    }
+    return `
+      <tr>
+        <td style="text-align:center;font-weight:700;">${escapeHtml(r.waktu || String(i + 1))}</td>
+        ${days.map(d => `<td style="text-align:${isPelajaran ? 'center' : 'left'};">${escapeHtml(r[d] || '-')}</td>`).join('')}
+      </tr>
+    `;
+  }).join('');
+
+  const rekapHtml = isPelajaran && rekap && Array.isArray(rekap.mapelList) && rekap.mapelList.length > 0 ? `
+    <div style="margin-top:4mm;font-size:8.2pt;">
+      <strong>Rekap JJM (1 JP = 35 Menit):</strong>
+      Intrakurikuler <strong>${rekap.totalJpIN} JP</strong> | Kokurikuler <strong>${rekap.totalJpKO} JP</strong> | Total <strong>${rekap.totalJp} JP/minggu</strong>
+      (${rekap.mapelList.map(m => `${escapeHtml(m.shortLabel || m.mapel)}: ${m.jpPerMinggu} JP`).join(', ')})
+    </div>
+  ` : '';
+
+  const shift2Html = isPelajaran && Array.isArray(rowsShift2) && rowsShift2.length > 0 ? `
+    <div style="margin-top:5mm;font-weight:700;font-size:9pt;margin-bottom:1.5mm;">Shift II (Siang)</div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:28mm;">Jam / Waktu</th>
+          ${days.map(d => `<th>${d}</th>`).join('')}
+        </tr>
+      </thead>
+      <tbody>${renderTableRows(rowsShift2)}</tbody>
+    </table>
+  ` : '';
 
   const html = `<!doctype html>
 <html lang="id">
@@ -182,12 +217,13 @@ export function printJadwalKelas({
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body { margin: 0; font-family: Arial, sans-serif; font-size: 9pt; color: #111; }
     table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-    th, td { border: 0.6pt solid #222; padding: 2mm; vertical-align: top; word-wrap: break-word; }
+    th, td { border: 0.6pt solid #222; padding: 1.8mm; vertical-align: middle; word-wrap: break-word; }
     thead th { background: #e8eef7; font-weight: 700; text-align: center; }
   </style>
 </head>
 <body>
   ${kopSekolahHtml(config, `${title} - ${kelas} (TP ${tahunPelajaran})`)}
+  ${isPelajaran && shift2Html ? '<div style="font-weight:700;font-size:9pt;margin-bottom:1.5mm;">Shift I (Pagi)</div>' : ''}
   <table>
     <thead>
       <tr>
@@ -196,14 +232,11 @@ export function printJadwalKelas({
       </tr>
     </thead>
     <tbody>
-      ${rows.map((r, i) => `
-        <tr>
-          <td style="text-align:center;font-weight:700;">${escapeHtml(r.waktu || String(i + 1))}</td>
-          ${days.map(d => `<td>${escapeHtml(r[d] || '-')}</td>`).join('')}
-        </tr>
-      `).join('')}
+      ${renderTableRows(rows)}
     </tbody>
   </table>
+  ${shift2Html}
+  ${rekapHtml}
   ${ttdPasanganHtml(kepsek, `Wali ${kelas}`, wali.nama, wali.nip)}
 </body>
 </html>`;
