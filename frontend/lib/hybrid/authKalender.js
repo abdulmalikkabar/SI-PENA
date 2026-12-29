@@ -468,6 +468,21 @@ export async function deleteKalender(tanggal, berlakuKelas) {
   return { deleted: 1 };
 }
 
+const ASESMEN_KATEGORI = new Set(['ASESMEN', 'PTS', 'SAS', 'PAS', 'PAT', 'UJIAN', 'SUMATIF']);
+const NONREGULER_KATEGORI = new Set(['MPLS', 'PENGOLAHAN_NILAI', 'RAPOR', 'KEGIATAN_SEKOLAH']);
+
+function classifyDampakHari(dow, ev) {
+  if (dow === 0) return 'MINGGU';
+  if (!ev) return 'EFEKTIF';
+  const kat = String(ev.kategori || '').trim().toUpperCase();
+  if (!ev.masukEfektif) {
+    return ASESMEN_KATEGORI.has(kat) ? 'ASESMEN' : 'LIBUR';
+  }
+  if (ASESMEN_KATEGORI.has(kat)) return 'ASESMEN';
+  if (NONREGULER_KATEGORI.has(kat)) return 'NONREGULER';
+  return 'EFEKTIF';
+}
+
 export function hitungEfektifBulan(tahun, bulan, kalenderItems, kelasBaku) {
   const y = Number(tahun);
   const m = Number(bulan);
@@ -501,6 +516,9 @@ export function hitungEfektifBulan(tahun, bulan, kalenderItems, kelasBaku) {
   let hariMinggu = 0;
   let hariLiburKhusus = 0;
   let hariEfektif = 0;
+  let hariEfektifReguler = 0;
+  let hariAsesmen = 0;
+  let hariNonReguler = 0;
   const efektifPerDow = { Senin: 0, Selasa: 0, Rabu: 0, Kamis: 0, Jumat: 0, Sabtu: 0 };
   const detailHari = [];
 
@@ -508,6 +526,7 @@ export function hitungEfektifBulan(tahun, bulan, kalenderItems, kelasBaku) {
     const tglStr = `${ym}-${String(d).padStart(2, '0')}`;
     const dow = getDayOfWeek(tglStr);
     const ev = evByTgl[tglStr] || null;
+    const dampak = classifyDampakHari(dow, ev);
     let status = 'EFEKTIF';
     let isLibur = false;
 
@@ -518,10 +537,14 @@ export function hitungEfektifBulan(tahun, bulan, kalenderItems, kelasBaku) {
     } else if (ev && !ev.masukEfektif) {
       status = ev.kategori || 'LIBUR';
       isLibur = true;
-      hariLiburKhusus++;
+      if (dampak === 'ASESMEN') hariAsesmen++;
+      else hariLiburKhusus++;
     } else {
       hariEfektif++;
       efektifPerDow[namaHariList[dow]] += 1;
+      if (dampak === 'ASESMEN') hariAsesmen++;
+      else if (dampak === 'NONREGULER') hariNonReguler++;
+      else hariEfektifReguler++;
       if (ev && ev.masukEfektif) {
         status = ev.kategori || 'KEGIATAN_EFEKTIF';
       }
@@ -536,6 +559,7 @@ export function hitungEfektifBulan(tahun, bulan, kalenderItems, kelasBaku) {
       isSabtu: dow === 6,
       isLibur,
       isEfektif: !isLibur,
+      dampak,
       status,
       keterangan: ev ? ev.keterangan : ''
     });
@@ -550,10 +574,70 @@ export function hitungEfektifBulan(tahun, bulan, kalenderItems, kelasBaku) {
     hariMinggu,
     hariLiburKhusus,
     hariEfektif,
+    hariEfektifReguler,
+    hariAsesmen,
+    hariNonReguler,
     pekanEfektifEstimasi: Math.round((hariEfektif / 6) * 100) / 100,
     efektifPerHari: efektifPerDow,
     detailHari
   };
+}
+
+function buildRincianMingguan(allDays) {
+  const weeks = [];
+  let current = null;
+
+  for (const d of allDays) {
+    if (d.dow === 0) continue; // Minggu libur rutin
+    const isStartNew = !current || d.dow === 1 || d.dow <= current._lastDow;
+    if (isStartNew) {
+      current = {
+        mingguKe: weeks.length + 1,
+        mulai: d.tanggal,
+        selesai: d.tanggal,
+        bulan: d.bulan,
+        namaBulan: d.namaBulan,
+        hariEfektifReguler: 0,
+        hariAsesmen: 0,
+        hariNonReguler: 0,
+        hariLibur: 0,
+        _notes: new Set(),
+        _lastDow: d.dow
+      };
+      weeks.push(current);
+    } else {
+      current.selesai = d.tanggal;
+      current._lastDow = d.dow;
+    }
+
+    if (d.dampak === 'ASESMEN') current.hariAsesmen++;
+    else if (d.dampak === 'NONREGULER') current.hariNonReguler++;
+    else if (d.dampak === 'LIBUR') current.hariLibur++;
+    else if (d.dampak === 'EFEKTIF') current.hariEfektifReguler++;
+
+    if (d.keterangan) current._notes.add(d.keterangan);
+  }
+
+  return weeks.map(w => {
+    let statusMinggu = 'EFEKTIF';
+    if (w.hariEfektifReguler === 0 && w.hariAsesmen > 0) statusMinggu = 'ASESMEN';
+    else if (w.hariEfektifReguler === 0 && w.hariNonReguler > 0) statusMinggu = 'NONREGULER';
+    else if (w.hariEfektifReguler === 0) statusMinggu = 'LIBUR';
+    else if (w.hariAsesmen > 0) statusMinggu = 'CAMPURAN_ASESMEN';
+    return {
+      mingguKe: w.mingguKe,
+      mulai: w.mulai,
+      selesai: w.selesai,
+      bulan: w.bulan,
+      namaBulan: w.namaBulan,
+      hariEfektifReguler: w.hariEfektifReguler,
+      hariAsesmen: w.hariAsesmen,
+      hariNonReguler: w.hariNonReguler,
+      hariLibur: w.hariLibur,
+      statusMinggu,
+      kegiatanPenting: Array.from(w._notes).join('; ')
+    };
+  });
 }
 
 export async function hitungEfektifSemester(tahunPelajaranRaw, semesterRaw, kelasBaku, jpPerPekanRaw) {
@@ -569,10 +653,14 @@ export async function hitungEfektifSemester(tahunPelajaranRaw, semesterRaw, kela
 
   const kal = await getKalender(tp);
   const rincianBulan = [];
+  const allDays = [];
   let totalHariKalender = 0;
   let totalMinggu = 0;
   let totalLiburKhusus = 0;
   let totalHariEfektif = 0;
+  let totalHariEfektifReguler = 0;
+  let totalHariAsesmen = 0;
+  let totalHariNonReguler = 0;
   const totalEfektifPerHari = { Senin: 0, Selasa: 0, Rabu: 0, Kamis: 0, Jumat: 0, Sabtu: 0 };
 
   for (const item of months) {
@@ -581,9 +669,13 @@ export async function hitungEfektifSemester(tahunPelajaranRaw, semesterRaw, kela
     totalMinggu += res.hariMinggu;
     totalLiburKhusus += res.hariLiburKhusus;
     totalHariEfektif += res.hariEfektif;
+    totalHariEfektifReguler += res.hariEfektifReguler;
+    totalHariAsesmen += res.hariAsesmen;
+    totalHariNonReguler += res.hariNonReguler;
     for (const h of Object.keys(totalEfektifPerHari)) {
       totalEfektifPerHari[h] += (res.efektifPerHari[h] || 0);
     }
+    res.detailHari.forEach(d => allDays.push({ ...d, bulan: res.bulan, namaBulan: res.namaBulan }));
     rincianBulan.push({
       tahun: res.tahun,
       bulan: res.bulan,
@@ -592,15 +684,20 @@ export async function hitungEfektifSemester(tahunPelajaranRaw, semesterRaw, kela
       hariMinggu: res.hariMinggu,
       hariLiburKhusus: res.hariLiburKhusus,
       hariEfektif: res.hariEfektif,
+      hariEfektifReguler: res.hariEfektifReguler,
+      hariAsesmen: res.hariAsesmen,
+      hariNonReguler: res.hariNonReguler,
       pekanEfektif: Math.floor(res.hariEfektif / 6),
       pekanEfektifDesimal: res.pekanEfektifEstimasi,
       efektifPerHari: res.efektifPerHari
     });
   }
 
+  const rincianMingguan = buildRincianMingguan(allDays);
   const totalPekanKalender = Math.round(((totalHariKalender - totalMinggu) / 6) * 100) / 100;
   const pekanEfektifDesimal = Math.round((totalHariEfektif / 6) * 100) / 100;
   const pekanEfektifBulat = Math.floor(totalHariEfektif / 6);
+  const pekanEfektifReguler = Math.floor(totalHariEfektifReguler / 6);
   const pekanTidakEfektif = Math.max(0, Math.round((totalPekanKalender - pekanEfektifDesimal) * 100) / 100);
 
   return {
@@ -612,13 +709,18 @@ export async function hitungEfektifSemester(tahunPelajaranRaw, semesterRaw, kela
     totalMinggu,
     totalLiburKhusus,
     totalHariEfektif,
+    totalHariEfektifReguler,
+    totalHariAsesmen,
+    totalHariNonReguler,
     pekanKalender: totalPekanKalender,
     pekanEfektifBulat,
+    pekanEfektifReguler,
     pekanEfektifDesimal,
     pekanTidakEfektif,
     jpPerPekan,
     estimasiJpEfektif: jpPerPekan > 0 ? Math.round(pekanEfektifBulat * jpPerPekan) : 0,
     efektifPerHari: totalEfektifPerHari,
-    rincianBulan
+    rincianBulan,
+    rincianMingguan
   };
 }

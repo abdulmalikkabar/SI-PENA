@@ -263,6 +263,24 @@ test('Hybrid API: login Supabase, RBAC, getBootstrap, penilaian bobot SAS & tie-
   });
   assert.equal(tables.pn_absen_log.length, 0);
 
+  // 6b. Kalender Pendidikan: dampak hari reguler vs asesmen + rekap mingguan
+  tables.pn_kalender.push(
+    { tanggal: '2026-08-17', berlaku_key: 'SEMUA', tahun_pelajaran: '2026/2027', semester: 'I', kategori: 'LIBUR_NASIONAL', keterangan: 'HUT RI', berlaku_kelas: 'SEMUA', masuk_efektif: false },
+    { tanggal: '2026-09-21', berlaku_key: 'SEMUA', tahun_pelajaran: '2026/2027', semester: 'I', kategori: 'PTS', keterangan: 'Pekan PTS', berlaku_kelas: 'SEMUA', masuk_efektif: true }
+  );
+  const kalSem = await call({
+    action: 'hitungEfektifSemester',
+    token: waliToken,
+    tahunPelajaran: '2026/2027',
+    semester: 'I',
+    jpPerPekan: 4
+  });
+  assert.equal(kalSem.ok, true);
+  assert.equal(kalSem.data.totalHariAsesmen, 1);
+  assert.equal(kalSem.data.totalLiburKhusus, 1);
+  assert.ok(Array.isArray(kalSem.data.rincianMingguan) && kalSem.data.rincianMingguan.length >= 25);
+  assert.ok(kalSem.data.rincianMingguan.some(w => w.hariAsesmen === 1 && w.kegiatanPenting.includes('Pekan PTS')));
+
   // 7. Logout revokes session
   await call({ action: 'logout', token: waliToken });
   const afterLogout = await call({ action: 'getBootstrap', token: waliToken });

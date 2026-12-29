@@ -1,5 +1,6 @@
 import { callApi } from '../lib/api.js';
 import { escapeHtml, openModal, iconSvg, announcePolite } from '../lib/ui.js';
+import { printHtmlDocument } from '../print/absenPrint.js';
 
 const NAMA_BULAN = [
   '', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -8,11 +9,26 @@ const NAMA_BULAN = [
 
 const KATEGORI_KALENDER = [
   { value: 'LIBUR_NASIONAL', label: 'Libur Nasional / Cuti Bersama', defaultEfektif: false },
+  { value: 'LIBUR_KEAGAMAAN', label: 'Libur Keagamaan / Hari Besar', defaultEfektif: false },
   { value: 'LIBUR_SEMESTER', label: 'Libur Akhir Semester / Libur Khusus', defaultEfektif: false },
+  { value: 'MPLS', label: 'Masa Pengenalan Lingkungan Sekolah (MPLS)', defaultEfektif: true },
   { value: 'PTS', label: 'Pekan Penilaian Tengah Semester (PTS)', defaultEfektif: true },
   { value: 'SAS', label: 'Pekan Sumatif Akhir Semester (SAS)', defaultEfektif: true },
-  { value: 'KEGIATAN_SEKOLAH', label: 'Kegiatan Sekolah (Masuk Hari Efektif)', defaultEfektif: true }
+  { value: 'ASESMEN', label: 'Asesmen / ANBK / Ujian Sekolah', defaultEfektif: true },
+  { value: 'PENGOLAHAN_NILAI', label: 'Pengolahan Nilai & Class Meeting', defaultEfektif: true },
+  { value: 'RAPOR', label: 'Pembagian Rapor Semester', defaultEfektif: true },
+  { value: 'RAMADAN', label: 'Kegiatan Khusus Ramadan', defaultEfektif: true },
+  { value: 'KEGIATAN_SEKOLAH', label: 'Kegiatan Sekolah / Peringatan Hari Besar', defaultEfektif: true },
+  { value: 'INFORMASI', label: 'Catatan / Informasi Kalender', defaultEfektif: true }
 ];
+
+const STATUS_MINGGU_BADGE = {
+  EFEKTIF: { label: 'Efektif', cls: 'tag-ok' },
+  ASESMEN: { label: 'Asesmen', cls: 'tag-info' },
+  CAMPURAN_ASESMEN: { label: 'Efektif + Asesmen', cls: 'tag-info' },
+  NONREGULER: { label: 'Non-Reguler', cls: 'tag-warn' },
+  LIBUR: { label: 'Libur', cls: 'tag-err' }
+};
 
 function getDefaultYearMonth(tp, sem) {
   const m = String(tp || '2026/2027').match(/(\d{4})/);
@@ -24,7 +40,7 @@ function getDefaultYearMonth(tp, sem) {
   };
 }
 
-function enumerateDatesInclusive(startIso, endIso) {
+function enumerateDatesInclusive(startIso, endIso, skipSunday = false) {
   const start = new Date(startIso + 'T00:00:00');
   const end = endIso ? new Date(endIso + 'T00:00:00') : start;
   if (isNaN(start.getTime()) || isNaN(end.getTime()) || end < start) return [startIso];
@@ -32,15 +48,17 @@ function enumerateDatesInclusive(startIso, endIso) {
   const dates = [];
   const cursor = new Date(start);
   let guard = 0;
-  while (cursor <= end && guard < 90) {
-    const y = cursor.getFullYear();
-    const m = String(cursor.getMonth() + 1).padStart(2, '0');
-    const d = String(cursor.getDate()).padStart(2, '0');
-    dates.push(`${y}-${m}-${d}`);
+  while (cursor <= end && guard < 180) {
+    if (!skipSunday || cursor.getDay() !== 0) {
+      const y = cursor.getFullYear();
+      const m = String(cursor.getMonth() + 1).padStart(2, '0');
+      const d = String(cursor.getDate()).padStart(2, '0');
+      dates.push(`${y}-${m}-${d}`);
+    }
     cursor.setDate(cursor.getDate() + 1);
     guard++;
   }
-  return dates;
+  return dates.length > 0 ? dates : [startIso];
 }
 
 export function renderKalenderPage(container, appState) {
@@ -72,6 +90,10 @@ export function renderKalenderPage(container, appState) {
         </p>
       </div>
       <div class="page-actions">
+        <button type="button" id="cal-print-btn" class="btn btn-tertiary">
+          ${iconSvg('print')}
+          <span>Cetak Pekan Efektif (A4)</span>
+        </button>
         ${isAdmin ? `
           <button type="button" id="cal-add-btn" class="btn btn-primary">
             ${iconSvg('plus')}
@@ -133,6 +155,14 @@ export function renderKalenderPage(container, appState) {
       </section>
     </div>
 
+    <section class="section-block" style="margin-top:24px;" aria-labelledby="cal-weekly-heading">
+      <div class="section-head">
+        <h2 id="cal-weekly-heading" class="section-title">Rekap Mingguan Semester (Acuan Prota &amp; Promes)</h2>
+        <span class="section-desc">Memisahkan Hari Efektif Reguler, Hari Asesmen, dan Hari Libur per pekan</span>
+      </div>
+      <div id="cal-weekly-table-slot"></div>
+    </section>
+
     <dialog id="cal-entry-dialog" class="carbon-dialog" closedby="any" aria-labelledby="cal-dialog-title">
       <div class="carbon-dialog-head">
         <h1 id="cal-dialog-title">Atur Hari Libur atau Agenda Sekolah</h1>
@@ -183,6 +213,11 @@ export function renderKalenderPage(container, appState) {
             <input type="checkbox" id="cal-f-efektif">
             <span>Tetap dihitung sebagai Hari Efektif Belajar (tidak mengarsir kolom absen)</span>
           </label>
+
+          <label class="checkbox-row" for="cal-f-skip-sun">
+            <input type="checkbox" id="cal-f-skip-sun" checked>
+            <span>Lewati hari Minggu otomatis saat menyimpan rentang tanggal</span>
+          </label>
         </div>
         <div class="carbon-dialog-foot">
           <button type="button" id="cal-delete-btn" class="btn btn-danger" style="margin-right:auto;display:none;">Hapus Tanggal Ini</button>
@@ -201,6 +236,7 @@ export function renderKalenderPage(container, appState) {
   const summarySlot = container.querySelector('#cal-semester-summary-slot');
   const gridSlot = container.querySelector('#cal-month-grid-slot');
   const tableSlot = container.querySelector('#cal-semester-table-slot');
+  const weeklySlot = container.querySelector('#cal-weekly-table-slot');
 
   const dialog = container.querySelector('#cal-entry-dialog');
   const form = container.querySelector('#cal-entry-form');
@@ -210,6 +246,7 @@ export function renderKalenderPage(container, appState) {
   const fBerlaku = container.querySelector('#cal-f-berlaku');
   const fKet = container.querySelector('#cal-f-ket');
   const fEfektif = container.querySelector('#cal-f-efektif');
+  const fSkipSun = container.querySelector('#cal-f-skip-sun');
   const deleteBtn = container.querySelector('#cal-delete-btn');
   const saveBtn = container.querySelector('#cal-save-btn');
   const dialogErr = container.querySelector('#cal-dialog-err');
@@ -252,7 +289,7 @@ export function renderKalenderPage(container, appState) {
         <div class="summary-cell">
           <div class="summary-label">Hari Efektif Semester ${escapeHtml(semesterData.semester)}</div>
           <div class="summary-value">${semesterData.totalHariEfektif}</div>
-          <div class="summary-note">Dari ${semesterData.totalHariKalender} hari kalender (${semesterData.totalMinggu} Minggu, ${semesterData.totalLiburKhusus} libur)</div>
+          <div class="summary-note">Reguler: ${semesterData.totalHariEfektifReguler ?? semesterData.totalHariEfektif} hr | Asesmen: ${semesterData.totalHariAsesmen || 0} hr | Libur: ${semesterData.totalLiburKhusus} hr</div>
         </div>
         <div class="summary-cell">
           <div class="summary-label">Pekan Efektif Belajar</div>
@@ -317,6 +354,94 @@ export function renderKalenderPage(container, appState) {
         </table>
       </div>
     `;
+
+    const mingguan = semesterData.rincianMingguan || [];
+    weeklySlot.innerHTML = mingguan.length === 0 ? `
+      <div class="state-box"><div class="state-box-title">Belum ada data pekan semester</div></div>
+    ` : `
+      <div tabindex="0" role="region" aria-label="Tabel rekap mingguan semester" class="table-wrapper">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Pekan</th>
+              <th scope="col">Rentang Tanggal</th>
+              <th scope="col">Bulan</th>
+              <th scope="col">Reguler</th>
+              <th scope="col">Asesmen</th>
+              <th scope="col">Libur</th>
+              <th scope="col">Status</th>
+              <th scope="col">Kegiatan Penting</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${mingguan.map(w => {
+              const badge = STATUS_MINGGU_BADGE[w.statusMinggu] || { label: w.statusMinggu, cls: 'tag-info' };
+              return `
+                <tr>
+                  <th scope="row" class="mono">M-${w.mingguKe}</th>
+                  <td class="mono" style="white-space:nowrap;">${escapeHtml(w.mulai)} s.d. ${escapeHtml(w.selesai)}</td>
+                  <td>${escapeHtml(w.namaBulan)}</td>
+                  <td class="mono">${w.hariEfektifReguler} hr</td>
+                  <td class="mono">${w.hariAsesmen} hr</td>
+                  <td class="mono">${w.hariLibur} hr</td>
+                  <td><span class="tag ${badge.cls}">${escapeHtml(badge.label)}</span></td>
+                  <td>${escapeHtml(w.kegiatanPenting || '-')}</td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  function printKalenderSemester() {
+    if (!semesterData) return;
+    const kepsek = bootstrap.kepsek || { nama: '.........................', nip: '-' };
+    const sekolah = cfg.nama_sekolah || 'SDN 15 BUNGA PASANG';
+    const alamat = cfg.alamat_sekolah || '';
+    const rincian = semesterData.rincianBulan || [];
+    const mingguan = semesterData.rincianMingguan || [];
+    const jpEstimasi = Math.max(0, semesterData.pekanEfektifBulat * (Number(jpPerPekan) || 0));
+
+    const html = `
+      <!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Kalender Pendidikan &amp; Pekan Efektif</title>
+      <style>
+        @page { size: A4 portrait; margin: 12mm; }
+        body { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 10pt; margin: 0; }
+        h1 { font-size: 13pt; margin: 0 0 2px; text-align: center; text-transform: uppercase; }
+        h2 { font-size: 10.5pt; margin: 14px 0 6px; }
+        .sub { text-align: center; font-size: 9pt; margin: 0 0 12px; border-bottom: 2px solid #111; padding-bottom: 6px; }
+        .meta { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 9.5pt; }
+        .meta td { padding: 2px 6px; }
+        table.grid { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 8.8pt; }
+        table.grid th, table.grid td { border: 1px solid #333; padding: 4px 6px; }
+        table.grid th { background: #e8eef5; text-align: left; }
+        .num { text-align: center; }
+        .ttd { width: 100%; margin-top: 18px; border-collapse: collapse; page-break-inside: avoid; }
+        .ttd td { width: 50%; text-align: center; vertical-align: top; }
+      </style></head><body>
+      <h1>PERHITUNGAN HARI &amp; PEKAN EFEKTIF BELAJAR</h1>
+      <div class="sub">${escapeHtml(sekolah)}${alamat ? ' | ' + escapeHtml(alamat) : ''} | Tahun Pelajaran ${escapeHtml(tp)} Semester ${escapeHtml(semesterData.semester)}</div>
+      <table class="meta">
+        <tr><td><strong>Kelas / Lingkup</strong></td><td>: ${escapeHtml(semesterData.kelas || 'SEMUA')}</td><td><strong>Hari Efektif Total</strong></td><td>: ${semesterData.totalHariEfektif} hari (${semesterData.pekanEfektifBulat} pekan bulat)</td></tr>
+        <tr><td><strong>Skema Hari Sekolah</strong></td><td>: 6 Hari (Senin s.d. Sabtu)</td><td><strong>Hari Reguler / Asesmen</strong></td><td>: ${semesterData.totalHariEfektifReguler ?? semesterData.totalHariEfektif} hr reguler, ${semesterData.totalHariAsesmen || 0} hr asesmen</td></tr>
+        <tr><td><strong>Estimasi JP (${jpPerPekan} JP/pekan)</strong></td><td>: ${jpEstimasi} JP</td><td><strong>Libur Khusus</strong></td><td>: ${semesterData.totalLiburKhusus} hari</td></tr>
+      </table>
+      <h2>A. Rincian Per Bulan</h2>
+      <table class="grid">
+        <thead><tr><th>Bulan</th><th class="num">Efektif</th><th class="num">Reguler</th><th class="num">Asesmen</th><th class="num">Libur</th><th class="num">Pekan Efektif</th></tr></thead>
+        <tbody>${rincian.map(b => `<tr><td>${escapeHtml(b.namaBulan)} ${b.tahun}</td><td class="num">${b.hariEfektif}</td><td class="num">${b.hariEfektifReguler ?? b.hariEfektif}</td><td class="num">${b.hariAsesmen || 0}</td><td class="num">${b.hariMinggu + b.hariLiburKhusus}</td><td class="num">${b.pekanEfektif} (${b.pekanEfektifDesimal})</td></tr>`).join('')}</tbody>
+      </table>
+      <h2>B. Rincian Mingguan Semester</h2>
+      <table class="grid">
+        <thead><tr><th class="num">Pekan</th><th>Rentang Tanggal</th><th>Bulan</th><th class="num">Reguler</th><th class="num">Asesmen</th><th class="num">Libur</th><th>Status</th><th>Kegiatan</th></tr></thead>
+        <tbody>${mingguan.map(w => `<tr><td class="num">M-${w.mingguKe}</td><td>${escapeHtml(w.mulai)} s.d. ${escapeHtml(w.selesai)}</td><td>${escapeHtml(w.namaBulan)}</td><td class="num">${w.hariEfektifReguler}</td><td class="num">${w.hariAsesmen}</td><td class="num">${w.hariLibur}</td><td>${escapeHtml((STATUS_MINGGU_BADGE[w.statusMinggu] || {}).label || w.statusMinggu)}</td><td>${escapeHtml(w.kegiatanPenting || '-')}</td></tr>`).join('')}</tbody>
+      </table>
+      <table class="ttd"><tr><td>Mengetahui,<br>Kepala Sekolah<br><br><br><br><strong>${escapeHtml(kepsek.nama || '.........................')}</strong><br>NIP. ${escapeHtml(kepsek.nip || '-')}</td><td>Bunga Pasang, .........................<br>Operator / Guru<br><br><br><br><strong>${escapeHtml(user.nama || '.........................')}</strong><br>NIP. ${escapeHtml(user.nip || '-')}</td></tr></table>
+      </body></html>
+    `;
+    printHtmlDocument(html, `Pekan_Efektif_${tp.replace('/', '-')}_Sem_${semesterData.semester}`);
   }
 
   function openEntryModal(prefill = {}) {
@@ -510,6 +635,7 @@ export function renderKalenderPage(container, appState) {
     if (found) fEfektif.checked = found.defaultEfektif;
   });
 
+  container.querySelector('#cal-print-btn')?.addEventListener('click', printKalenderSemester);
   container.querySelector('#cal-add-btn')?.addEventListener('click', () => openEntryModal());
   container.querySelector('#cal-dialog-close-x')?.addEventListener('click', () => dialog.close());
   container.querySelector('#cal-cancel-btn')?.addEventListener('click', () => dialog.close());
@@ -522,7 +648,7 @@ export function renderKalenderPage(container, appState) {
       return;
     }
 
-    const dates = enumerateDatesInclusive(fStart.value, fEnd.value);
+    const dates = enumerateDatesInclusive(fStart.value, fEnd.value, fSkipSun.checked);
     const items = dates.map(tgl => ({
       tanggal: tgl,
       tahunPelajaran: tp,
