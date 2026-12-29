@@ -2,6 +2,7 @@ import { callApi } from '../lib/api.js';
 import { callSisfo } from '../lib/sisfo.js';
 import { callMigration } from '../lib/migration.js';
 import { escapeHtml, openModal, iconSvg, announcePolite, formatRoleLabel } from '../lib/ui.js';
+import { openAiSettingsModal } from '../lib/aiSettingsModal.js';
 
 const CONFIG_FIELDS = [
   { key: 'nama_sekolah', label: 'Nama Resmi Sekolah (Tanpa Awalan UPT)', type: 'text' },
@@ -50,7 +51,11 @@ export function renderOperatorPage(container, appState) {
           Kelola konfigurasi <code>pn_config</code>, PIN guru <code>pn_auth</code>, metadata 10 muatan pelajaran <code>pn_mapel_meta</code>, dan override mutasi non-Dapodik.
         </p>
       </div>
-      <div class="page-actions">
+      <div class="page-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="op-ai-key-btn" class="btn btn-tertiary">
+          ${iconSvg('settings')}
+          <span>Pengaturan API Key Gemini</span>
+        </button>
         <button type="button" id="op-clear-cache-btn" class="btn btn-ghost">
           ${iconSvg('refresh')}
           <span>Bersihkan Cache Server</span>
@@ -924,6 +929,10 @@ export function renderOperatorPage(container, appState) {
       saveBtn.disabled = false;
       saveBtn.textContent = 'Simpan Override';
     }
+  });
+
+  container.querySelector('#op-ai-key-btn')?.addEventListener('click', () => {
+    openAiSettingsModal({ user });
   });
 
   container.querySelector('#op-clear-cache-btn').addEventListener('click', async (e) => {

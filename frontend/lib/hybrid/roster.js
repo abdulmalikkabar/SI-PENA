@@ -43,7 +43,8 @@ export async function getConfig() {
   const cfg = {};
   for (const r of rows) {
     const k = String(r.key || '').trim();
-    if (k) cfg[k] = String(r.value ?? '').trim();
+    if (!k || k.startsWith('ai_key_') || k === 'gas_bridge_url') continue;
+    cfg[k] = String(r.value ?? '').trim();
   }
   return cfg;
 }
@@ -63,7 +64,7 @@ export async function saveConfigBatch(updates) {
   const byKey = new Map();
   for (const it of list) {
     const key = String(it?.key || '').trim();
-    if (!key || key === 'gas_bridge_url') continue;
+    if (!key || key === 'gas_bridge_url' || key.startsWith('ai_key_')) continue;
     const value = String(it.value !== undefined && it.value !== null ? it.value : '').trim();
     const ket = String(it.keterangan || '').trim();
     byKey.set(key, {

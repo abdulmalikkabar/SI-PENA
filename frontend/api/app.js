@@ -81,6 +81,7 @@ import {
   rebalanceAtpJpFromJadwal,
   syncAtpToMasterTp
 } from '../lib/hybrid/atp.js';
+import { getAiKeyStatus, saveAiKey } from '../lib/hybrid/aiKeyStore.js';
 
 export default async function appHandler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
@@ -488,6 +489,17 @@ export default async function appHandler(req, res) {
     if (action === 'syncAtpToMasterTp') {
       const user = await requireAuth(token);
       return ok(await syncAtpToMasterTp(body, user), 'Master ATP berhasil disinkronkan ke Master TP Penilaian');
+    }
+
+    /* 9. PENGATURAN GEMINI API KEY (SISI GURU & SISI ADMIN) */
+    if (action === 'getAiKeyStatus') {
+      const user = await requireAuth(token);
+      return ok(await getAiKeyStatus(user));
+    }
+
+    if (action === 'saveAiKey') {
+      const user = await requireAuth(token);
+      return ok(await saveAiKey(body, user), 'Pengaturan Gemini API Key berhasil diperbarui');
     }
 
     if (action === 'getInventarisKelas') {

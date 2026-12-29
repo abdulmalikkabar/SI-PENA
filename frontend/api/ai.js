@@ -1,5 +1,6 @@
 import { requireAuth } from '../lib/hybrid/authKalender.js';
 import { ApiError } from '../lib/hybrid/db.js';
+import { resolveActiveGeminiKey } from '../lib/hybrid/aiKeyStore.js';
 import { applySafeTypoFix, normalizeNoAtp, normalizeSemesterRoman, validateAtpRecord } from '../lib/atpEngine.js';
 
 const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
@@ -53,13 +54,19 @@ export default async function aiHandler(req, res) {
       throw new ApiError('FORBIDDEN: Akun Kepala Sekolah bersifat baca saja.', 'FORBIDDEN', 403);
     }
 
-    const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
+    const resolved = await resolveActiveGeminiKey(user);
+    const apiKey = resolved.apiKey;
     if (!apiKey) {
       return fail(
         503,
         'AI_DISABLED',
-        'Fitur AI belum diaktifkan. Tambahkan Environment Variable GEMINI_API_KEY di Vercel untuk mengaktifkan ekstraksi dokumen & draf KKTP AI. Impor Excel Langsung tetap dapat digunakan tanpa AI.'
+        'Gemini API Key belum diatur. Guru dapat mengisi API Key pribadi lewat tombol "Pengaturan AI", atau Operator dapat mengisi API Key sekolah di Panel Operator. Impor Excel Langsung tetap dapat digunakan tanpa AI.'
       );
+    }
+
+    if (action === 'testAiKey') {
+      const { model } = await callGeminiJson([{ text: 'Kembalikan JSON {"ok":true}' }], apiKey, 64);
+      return ok({ model, source: resolved.source }, `Koneksi Gemini AI aktif (${model}, sumber kunci: ${resolved.source}).`);
     }
 
     if (action === 'extractAtp') {

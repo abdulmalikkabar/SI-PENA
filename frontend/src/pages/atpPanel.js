@@ -1,5 +1,6 @@
 import { callApi, getSession } from '../lib/api.js';
 import { escapeHtml, iconSvg, openModal } from '../lib/ui.js';
+import { openAiSettingsModal } from '../lib/aiSettingsModal.js';
 import { printAtpOrKktp } from '../print/atpPrint.js';
 import {
   ATP_TEMPLATE_HEADERS,
@@ -187,6 +188,7 @@ export function renderAtpPanel({
               <span>Upload dengan AI (PDF/TXT/Excel)</span>
               <input type="file" id="atp-ai-input" accept=".pdf,.txt,.csv,.xlsx,.png,.jpg,.jpeg" style="display:none;">
             </label>
+            <button type="button" id="btn-atp-ai-key" class="btn btn-ghost btn-sm">${iconSvg('settings')}<span>Pengaturan AI</span></button>
             <button type="button" id="btn-atp-sync-tp" class="btn btn-secondary btn-sm" ${items.length === 0 ? 'disabled' : ''}>Sinkron ke Master TP Penilaian</button>
           ` : ''}
         </div>
@@ -361,6 +363,7 @@ export function renderAtpPanel({
     };
 
     host.querySelector('#btn-atp-add')?.addEventListener('click', () => openAtpModal(null));
+    host.querySelector('#btn-atp-ai-key')?.addEventListener('click', () => openAiSettingsModal({ user }));
     host.querySelector('#atp-dlg-close')?.addEventListener('click', () => dlg.close());
     host.querySelector('#atp-dlg-cancel')?.addEventListener('click', () => dlg.close());
 

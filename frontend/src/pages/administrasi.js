@@ -105,16 +105,16 @@ export function renderAdministrasiPage(container, appState) {
 
     <div class="carbon-tabs" role="tablist" aria-label="Menu Rak Administrasi" style="margin-top:16px;">
       <button type="button" role="tab" class="carbon-tab" id="adm-tab-perangkat" data-tab="perangkat" aria-selected="true" aria-controls="adm-stage">
-        1. Perangkat Pembelajaran (Prota, Promes, Modul Ajar, Remedial, Refleksi)
+        1. Perangkat Ajar
       </button>
       <button type="button" role="tab" class="carbon-tab" id="adm-tab-atp" data-tab="atp" aria-selected="false" aria-controls="adm-stage">
-        2. Data &amp; Impor ATP (Excel / AI)
+        2. Data ATP
       </button>
       <button type="button" role="tab" class="carbon-tab" id="adm-tab-jadwal" data-tab="jadwal" aria-selected="false" aria-controls="adm-stage">
-        3. Jadwal Pelajaran &amp; Piket (6 Hari)
+        3. Jadwal 6 Hari
       </button>
       <button type="button" role="tab" class="carbon-tab" id="adm-tab-inv" data-tab="inventaris" aria-selected="false" aria-controls="adm-stage">
-        4. Inventaris Ruang Kelas
+        4. Inventaris Kelas
       </button>
     </div>
 
