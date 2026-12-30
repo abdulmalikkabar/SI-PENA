@@ -464,9 +464,15 @@ export function renderOperatorPage(container, appState) {
         <div class="section-head">
           <div>
             <h2 class="section-title">Pemetaan Mata Pelajaran Rapor PTS &amp; e-Rapor (pn_mapel_meta)</h2>
-            <p class="section-desc">8 Muatan Pelajaran Wajib + 2 Muatan Lokal (Budaya Alam Minangkabau dan Pendidikan Al-Qur'an).</p>
+            <p class="section-desc">Kelompok Mapel Wajib, Mapel Pilihan (mis. Koding dan Kecerdasan Artifisial / KKA), dan Muatan Lokal.</p>
           </div>
-          <div style="display:flex;gap:8px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${!mapelDraft.some(m => String(m.kode_nilai_akademik || '').toUpperCase() === 'KKA' || String(m.mapel_db_gtk || '').toUpperCase().includes('KODING')) ? `
+              <button type="button" id="btn-add-kka-row" class="btn btn-tertiary btn-sm">
+                ${iconSvg('plus')}
+                <span>Tambah Mapel KKA (Pilihan)</span>
+              </button>
+            ` : ''}
             <button type="button" id="btn-add-mapel-row" class="btn btn-ghost btn-sm">
               ${iconSvg('plus')}
               <span>Tambah Baris</span>
@@ -497,8 +503,9 @@ export function renderOperatorPage(container, appState) {
                   <td><input type="text" data-col="nama_cetak_pts" value="${escapeHtml(m.nama_cetak_pts)}" style="min-width:210px;"></td>
                   <td><input type="text" data-col="kode_nilai_akademik" value="${escapeHtml(m.kode_nilai_akademik)}" style="min-width:86px;"></td>
                   <td>
-                    <select data-col="kategori_pts" style="min-width:96px;">
+                    <select data-col="kategori_pts" style="min-width:128px;">
                       <option value="WAJIB" ${String(m.kategori_pts).toUpperCase() === 'WAJIB' ? 'selected' : ''}>WAJIB</option>
+                      <option value="PILIHAN" ${String(m.kategori_pts).toUpperCase() === 'PILIHAN' ? 'selected' : ''}>Mapel Pilihan</option>
                       <option value="MULOK" ${String(m.kategori_pts).toUpperCase() === 'MULOK' ? 'selected' : ''}>MULOK</option>
                     </select>
                   </td>
@@ -524,6 +531,24 @@ export function renderOperatorPage(container, appState) {
         return obj;
       });
     };
+
+    panelSlot.querySelector('#btn-add-kka-row')?.addEventListener('click', () => {
+      syncDraftFromDom();
+      const nextNum = String(mapelDraft.length + 1).padStart(2, '0');
+      mapelDraft.push({
+        id_mapel: 'M' + nextNum,
+        mapel_db_gtk: 'Koding dan Kecerdasan Artifisial',
+        nama_cetak_pts: 'Koding dan Kecerdasan Artifisial (KKA)',
+        kode_nilai_akademik: 'KKA',
+        kategori_pts: 'PILIHAN',
+        urutan_pts: mapelDraft.length + 1,
+        kode_mapel_d2: 'KKA',
+        metode_hitung_default: 'RATA_RATA',
+        kktp_min: 70
+      });
+      renderMapelTab();
+      showBanner('Baris Koding dan Kecerdasan Artifisial (KKA) ditambahkan ke daftar. Klik "Simpan Metadata Mapel" untuk mengaktifkan di Penilaian & ATP.', 'is-info');
+    });
 
     panelSlot.querySelector('#btn-add-mapel-row').addEventListener('click', () => {
       syncDraftFromDom();

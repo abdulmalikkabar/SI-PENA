@@ -1286,9 +1286,15 @@ export async function getRaporPtsKelas(kelasRaw, tahunPelajaranRaw, semesterRaw)
   ]);
   const { tp, sem } = resolveTpSem(tahunPelajaranRaw, semesterRaw, cfg);
 
+  const katRank = (k) => {
+    const u = String(k || 'WAJIB').toUpperCase();
+    if (u === 'WAJIB') return 1;
+    if (u === 'PILIHAN') return 2;
+    return 3;
+  };
   const metaAll = mapelMeta.slice().sort((a, b) => {
-    const katA = String(a.kategori_pts || 'WAJIB').toUpperCase() === 'WAJIB' ? 1 : 2;
-    const katB = String(b.kategori_pts || 'WAJIB').toUpperCase() === 'WAJIB' ? 1 : 2;
+    const katA = katRank(a.kategori_pts);
+    const katB = katRank(b.kategori_pts);
     if (katA !== katB) return katA - katB;
     return Number(a.urutan_pts || 99) - Number(b.urutan_pts || 99);
   });
@@ -1467,6 +1473,7 @@ export async function getRaporPtsKelas(kelasRaw, tahunPelajaranRaw, semesterRaw)
       jabatan: 'Plt. Kepala Sekolah'
     },
     mapelWajib: metaAll.filter(m => String(m.kategori_pts || 'WAJIB').toUpperCase() === 'WAJIB'),
+    mapelPilihan: metaAll.filter(m => String(m.kategori_pts || '').toUpperCase() === 'PILIHAN'),
     mapelMulok: metaAll.filter(m => String(m.kategori_pts || '').toUpperCase() === 'MULOK'),
     siswa: siswaRapor
   };

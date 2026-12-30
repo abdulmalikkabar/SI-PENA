@@ -20,7 +20,11 @@ async function downloadLegerPtsExcel(raporData) {
     pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
   });
 
-  const allMapel = [...(raporData.mapelWajib || []), ...(raporData.mapelMulok || [])];
+  const allMapel = [
+    ...(raporData.mapelWajib || []),
+    ...(raporData.mapelPilihan || []),
+    ...(raporData.mapelMulok || [])
+  ];
   const headers = [
     'No', 'NIS', 'NISN', 'Nama Peserta Didik', 'L/P',
     ...allMapel.map(m => m.kode_nilai_akademik || m.id_mapel),
@@ -188,10 +192,17 @@ export function renderRaporPtsPage(container, appState) {
 
   function renderLegerTab() {
     if (!raporData) return;
-    const allMapel = [...(raporData.mapelWajib || []), ...(raporData.mapelMulok || [])];
+    const allMapel = [
+      ...(raporData.mapelWajib || []),
+      ...(raporData.mapelPilihan || []),
+      ...(raporData.mapelMulok || [])
+    ];
     const siswaList = raporData.siswa || [];
     const wali = raporData.waliKelas || { nama: '-', nip: '-' };
     const ks = raporData.kepsek || { nama: '-', nip: '-', jabatan: 'Plt. Kepala Sekolah' };
+    const nWajib = (raporData.mapelWajib || []).length;
+    const nPilihan = (raporData.mapelPilihan || []).length;
+    const nMulok = (raporData.mapelMulok || []).length;
 
     stageSlot.innerHTML = `
       <div class="summary-strip">
@@ -202,8 +213,8 @@ export function renderRaporPtsPage(container, appState) {
         </div>
         <div class="summary-cell">
           <div class="summary-label">Muatan Pelajaran</div>
-          <div class="summary-value">${(raporData.mapelWajib || []).length} + ${(raporData.mapelMulok || []).length}</div>
-          <div class="summary-note">Wajib + Muatan Lokal</div>
+          <div class="summary-value">${nPilihan > 0 ? `${nWajib} + ${nPilihan} + ${nMulok}` : `${nWajib} + ${nMulok}`}</div>
+          <div class="summary-note">${nPilihan > 0 ? 'Wajib + Pilihan + Mulok' : 'Wajib + Muatan Lokal'}</div>
         </div>
         <div class="summary-cell">
           <div class="summary-label">Wali Kelas (TTD)</div>

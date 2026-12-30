@@ -227,6 +227,7 @@ export function printLembarRaporPts({
   const tempatTanggal = tempatTanggalOverride || raporData.tempatTanggalPts || 'Bunga Pasang, 10 Oktober 2026';
 
   const wajib = raporData.mapelWajib || [];
+  const pilihan = raporData.mapelPilihan || [];
   const mulok = raporData.mapelMulok || [];
   const wali = raporData.waliKelas || { nama: '.........................', nip: '-' };
   const ks = raporData.kepsek || { jabatan: 'Plt. Kepala Sekolah', nama: '.........................', nip: '-' };
@@ -310,6 +311,13 @@ export function printLembarRaporPts({
               <td colspan="${hideNumbers ? 3 : 4}">Muatan Pelajaran Wajib</td>
             </tr>
             ${renderMapelRows(wajib)}
+
+            ${pilihan.length > 0 ? `
+              <tr class="group-row">
+                <td colspan="${hideNumbers ? 3 : 4}">Mata Pelajaran Pilihan</td>
+              </tr>
+              ${renderMapelRows(pilihan)}
+            ` : ''}
 
             ${mulok.length > 0 ? `
               <tr class="group-row">
