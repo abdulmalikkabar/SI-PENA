@@ -1098,7 +1098,13 @@ export function renderAdministrasiPage(container, appState) {
                   semester: filterSemDok,
                   kelas: selectedKelas,
                   mapel: dokMapelSel.value,
-                  judul: judulFinal || `Modul Ajar ${picked.noAtp || ''} (Ptn ${ptnKe}/${totalPtn})`,
+                  judul: judulFinal || createModulAjarFromAtp({
+                    atpItem: picked,
+                    kelas: selectedKelas,
+                    mapel: maMapelSel.value,
+                    semester: sem,
+                    pertemuanKe: ptnKe
+                  }).judul,
                   payload: payloadFinal
                 }
               });

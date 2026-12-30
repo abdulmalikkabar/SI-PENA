@@ -352,7 +352,7 @@ export default async function aiHandler(req, res) {
       const p = baseDraft.payload;
 
       const { model, data } = await callGeminiJson([{ text: prompt }], apiKey, 6144, 26000, resolved.source);
-      const judul = String(data?.judul || baseDraft.judul).replace(/\u2014|\u2013/g, '-').trim();
+      const judul = baseDraft.judul;
       const payload = normalizeModulAjarPayload(
         {
           ...(data && typeof data === 'object' ? data : {}),

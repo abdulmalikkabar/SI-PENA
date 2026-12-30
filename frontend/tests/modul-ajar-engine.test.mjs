@@ -65,7 +65,7 @@ test('buildModulAjarDraftFromAtp menghasilkan seluruh 6 bagian (33 bidang standa
   });
 
   const p = draft.payload;
-  assert.match(draft.judul, /Modul Ajar 1\.1 \(Ptn 1\/3\): Sejarah Kelahiran Pancasila/);
+  assert.equal(draft.judul, 'Modul Ajar Pendidikan Pancasila Kelas 6 A: TP.1.1 Sejarah Kelahiran Pancasila (Pertemuan 1)');
   assert.equal(p.fase, 'Fase C');
   assert.equal(p.pertemuanKe, 1);
   assert.equal(p.jumlahPertemuan, 3);
@@ -156,8 +156,8 @@ test('buildModulAjarPrompt dan parseExternalAiModulResponse mendukung alur Gemin
     'Berikut hasil JSON Modul Ajar untuk Bapak:',
     '```json',
     '{',
-    '  "judul": "Modul Ajar 1.1: Kronologi Kelahiran Pancasila",',
-    '  "tahapMemahami": "(15 menit) Siswa membaca ringkasan sidang BPUPKI.",',
+    '  "judul": "Modul Ajar Pendidikan Pancasila Kelas 6 UPT SDN 15 Bunga Pasang",',
+    '  "tahapMemahami": "(15 menit) Siswa UPT SDN 15 Bunga Pasang membaca ringkasan sidang BPUPKI.",',
     '  "rubrikPenilaian": ["Pemahaman | Sangat tepat | Tepat | Cukup | Perlu bimbingan",]',
     '}',
     '```',
@@ -166,8 +166,9 @@ test('buildModulAjarPrompt dan parseExternalAiModulResponse mendukung alur Gemin
 
   const res = parseExternalAiModulResponse(rawFromChatGpt, baseDraft);
   assert.equal(res.ok, true);
-  assert.equal(res.judul, 'Modul Ajar 1.1: Kronologi Kelahiran Pancasila');
-  assert.match(res.payload.tahapMemahami, /BPUPKI/);
+  assert.equal(res.judul, 'Modul Ajar Pendidikan Pancasila Kelas 6 A: TP.1.1 Sejarah Kelahiran Pancasila (Pertemuan 1)');
+  assert.match(res.payload.tahapMemahami, /Siswa SDN 15 Bunga Pasang membaca ringkasan sidang BPUPKI/);
+  assert.doesNotMatch(res.judul, /\bUPT\b/i);
   assert.equal(parseRubrikRows(res.payload.rubrikPenilaian).length, 1);
 
   const bad = parseExternalAiModulResponse('Bukan JSON sama sekali', baseDraft);

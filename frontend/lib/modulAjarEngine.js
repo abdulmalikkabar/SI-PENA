@@ -27,12 +27,33 @@ export const MODEL_PEMBELAJARAN_OPTIONS = [
 
 export const DEFAULT_DIMENSI_PROFIL = 'Penalaran Kritis, Kolaborasi, Kemandirian';
 
+export function stripUptSchoolName(value) {
+  return String(value === null || value === undefined ? '' : value)
+    .replace(/\bUPT\.?\s+(?=SDN\b|SD\s+Negeri\b)/gi, '');
+}
+
 function cleanStr(value, fallback = '') {
-  const s = String(value === null || value === undefined ? '' : value)
+  const s = stripUptSchoolName(value)
     .replace(/\u2014|\u2013/g, '-')
     .replace(/\r\n/g, '\n')
     .trim();
   return s || fallback;
+}
+
+export function formatModulAjarJudul({ mapel = '', kelas = '', noAtp = '', materi = '', pertemuanKe = 1 } = {}) {
+  const mapelClean = cleanStr(mapel);
+  const kelasRaw = cleanStr(kelas);
+  const kelasClean = kelasRaw
+    ? (/^kelas\s+/i.test(kelasRaw) ? kelasRaw : `Kelas ${kelasRaw}`)
+    : '';
+  const noClean = cleanStr(noAtp).replace(/^TP[\s.-]*/i, '').trim();
+  const tpTag = noClean ? `TP.${noClean}` : '';
+  const materiClean = cleanStr(materi);
+  const ptn = Math.max(1, Number.parseInt(String(pertemuanKe || 1), 10) || 1);
+
+  const prefix = ['Modul Ajar', mapelClean, kelasClean].filter(Boolean).join(' ');
+  const detail = [tpTag, materiClean].filter(Boolean).join(' ');
+  return detail ? `${prefix}: ${detail} (Pertemuan ${ptn})` : `${prefix} (Pertemuan ${ptn})`;
 }
 
 export function extractFaseFromKelas(kelas) {
@@ -397,11 +418,13 @@ export function buildModulAjarDraftFromAtp({
     promesSchedule
   );
 
-  const judulTopik = materi
-    ? (noAtp
-      ? `Modul Ajar ${noAtp} (Ptn ${r.pertemuanKe}/${r.jumlahPertemuan}): ${materi}`
-      : `Modul Ajar (Ptn ${r.pertemuanKe}/${r.jumlahPertemuan}): ${materi}`)
-    : `Modul Ajar ${mapel || kelas} (Pertemuan ${r.pertemuanKe}/${r.jumlahPertemuan})`;
+  const judulTopik = formatModulAjarJudul({
+    mapel,
+    kelas,
+    noAtp,
+    materi,
+    pertemuanKe: r.pertemuanKe
+  });
 
   const peranPertemuan = r.jumlahPertemuan === 1
     ? `Mencapai tujuan pembelajaran secara utuh melalui eksplorasi konsep, penerapan kontekstual, dan refleksi pada topik ${subMateri || 'utama'}.`
@@ -721,7 +744,7 @@ export function buildModulAjarPrompt({
     '7. LKPD SIAP CETAK: lkpdPetunjuk (2-3 petunjuk jelas), lkpdAktivitas (langkah kerja konkret siswa), lkpdPertanyaan (3-4 pertanyaan spesifik yang bisa dijawab langsung dari bahanBacaan), lkpdProduk (1 produk utama selaras KKTP).',
     `8. BAHAN BACAAN / STIMULUS UTUH: bahanBacaan wajib berisi judul tematik + 2-3 paragraf mengalir ramah anak (${targetKataBacaan}) atau data/skenario konkret untuk Matematika/Koding yang cukup untuk menjawab seluruh soal LKPD dan Formatif. Jika memakai cerita/kasus rekaan, beri keterangan singkat "simulasi pembelajaran".`,
     '9. LAMPIRAN LENGKAP: pengayaan (1 tantangan lanjutan), penyederhanaan (1 dukungan bertahap), refleksiGuru (2-3 pertanyaan), refleksiMurid (2-3 pertanyaan ramah anak), glosarium (3-5 istilah + arti), daftarPustaka (sumber belajar realistis tanpa mengarang URL/halaman palsu).',
-    '10. BAHASA & FORMAT: Bahasa Indonesia baku, padat, ramah anak SD, tanpa tanda markdown (** atau #) di dalam isi teks JSON, tanpa em-dash, dan tidak mengosongkan bidang. Jika pertemuan > 1, bedakan fokus/aktivitas/produk secara substantif dari pertemuan sebelumnya.',
+    `10. BAHASA, NAMA SEKOLAH & JUDUL: Bahasa Indonesia baku, padat, ramah anak SD, tanpa tanda markdown (** atau #) di dalam isi teks JSON, tanpa em-dash, dan tidak mengosongkan bidang. Nama sekolah WAJIB ditulis "SDN 15 Bunga Pasang" (DILARANG memakai awalan "UPT"). Bidang "judul" WAJIB persis memakai format baku: "${baseDraft.judul}". Jika pertemuan > 1, bedakan fokus/aktivitas/produk secara substantif dari pertemuan sebelumnya.`,
     '',
     wrapInCodeBlock
       ? 'WAJIB bungkus seluruh hasil JSON di dalam 1 blok kode markdown ```json ... ``` (agar muncul tombol Copy/Salin di chat), tanpa teks pembuka atau penutup di luar blok kode, dengan semua kunci berikut:'
@@ -782,7 +805,7 @@ export function parseExternalAiModulResponse(rawText, baseDraft = null) {
   }
 
   const fallbackPayload = baseDraft?.payload || {};
-  const judul = cleanStr(parsed.judul, cleanStr(baseDraft?.judul, 'Modul Ajar Pembelajaran Mendalam'));
+  const judul = cleanStr(baseDraft?.judul, cleanStr(parsed.judul, 'Modul Ajar Pembelajaran Mendalam'));
   const payload = normalizeModulAjarPayload(
     {
       ...parsed,
