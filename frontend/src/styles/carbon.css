@@ -1436,6 +1436,7 @@ textarea:focus {
   gap: 10px;
 }
 
+.et-group .btn[aria-busy="true"]::before,
 .state-box[aria-busy="true"] .state-box-title::before {
   content: "";
   width: 18px;
@@ -1519,6 +1520,7 @@ textarea:focus {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .et-group .btn[aria-busy="true"]::before,
   .state-box[aria-busy="true"] .state-box-title::before,
   .boot-progress-bar {
     animation: none;
@@ -2220,3 +2222,5 @@ dialog[open].mobile-drawer {
 .et-group .toolbar-row [hidden], .et-reason:empty { display: none; }
 .et-reason { color: var(--ink); overflow-wrap: anywhere; }
 .et-guide { margin-block: 8px 12px; }
+.et-group .btn[aria-busy="true"] { opacity: 1; cursor: wait; }
+.et-group .btn[aria-busy="true"]::before { width: 1em; height: 1em; border-color: currentColor; border-right-color: transparent; }

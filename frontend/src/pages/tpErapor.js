@@ -31,7 +31,7 @@ export function renderTpErapor(host, { kelasList, mapelMeta, selectedKelas, sele
     if (!meta) { body.textContent = 'Tidak ada mata pelajaran untuk kelas ini.'; return; }
     const params = { kelas: kelas.value, mapel: mapel.value, tahunPelajaran: tp };
     const periods = semester.value === 'all' ? ['I','II'] : [semester.value];
-    body.innerHTML = '<div class="state-box" aria-busy="true">Memuat tujuan pembelajaran...</div>';
+    body.innerHTML = '<div class="state-box" aria-busy="true"><div class="state-box-title" role="status">Memuat tujuan pembelajaran...</div></div>';
     try {
       const groups = await Promise.all(periods.map(async period => {
         const query = { ...params, semester: period };
@@ -154,7 +154,10 @@ export function renderTpErapor(host, { kelasList, mapelMeta, selectedKelas, sele
         guide.textContent = 'Pilihan diperbarui. Centang dapat diubah sebelum ekspor.';
         return;
       }
+      const label = run.textContent;
       run.disabled = count.disabled = method.disabled = true;
+      run.setAttribute('aria-busy', 'true');
+      run.textContent = 'Menganalisis TP...';
       checks.forEach(c => { c.disabled = true; });
       guide.textContent = 'Gemini sedang membandingkan tujuan pembelajaran...';
       try {
@@ -178,6 +181,8 @@ export function renderTpErapor(host, { kelasList, mapelMeta, selectedKelas, sele
       } catch (err) {
         guide.textContent = `${err.message} Pilihan tidak berubah. Gunakan metode tanpa AI jika perlu.`;
       } finally {
+        run.removeAttribute('aria-busy');
+        run.textContent = label;
         run.disabled = count.disabled = method.disabled = false;
         checks.forEach(c => { c.disabled = false; });
       }
