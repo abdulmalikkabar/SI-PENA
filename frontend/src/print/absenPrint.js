@@ -39,7 +39,8 @@ function enhancePrintHtml(rawHtml, opts = {}) {
   const hasMultiSheet =
     html.includes('<section class="page-sheet">') ||
     html.includes('<section class="absen-sheet">') ||
-    html.includes('<section class="rapor-page">');
+    html.includes('<section class="rapor-page">') ||
+    html.includes('print-page-shell');
   const bodyPadRule = hasMultiSheet
     ? 'html, body { margin: 0 !important; padding: 0 !important; }'
     : `html, body { margin: 0 !important; padding: ${pagePadding} !important; }`;
@@ -48,14 +49,14 @@ function enhancePrintHtml(rawHtml, opts = {}) {
   const cleanPageStyle = `<style id="sipena-clean-print">
     @page { size: A4 ${orientation} !important; margin: 0 !important; }
     @media screen {
-      html, body { background: #ffffff; margin: 0 !important; padding: ${pagePadding} !important; }
+      html, body { background: #ffffff; margin: 0 !important; padding: ${hasMultiSheet ? '0' : pagePadding} !important; }
     }
     @media print {
       ${bodyPadRule}
       .page-sheet, .absen-sheet, .rapor-page { padding: ${pagePadding} !important; box-sizing: border-box !important; }
       html, body { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     }
-    .sipena-kop-banner { width: 100%; text-align: center; margin: 0 0 8px 0; padding-bottom: 4px; border-bottom: 2px solid #16294d; }
+    .sipena-kop-banner { width: 100%; text-align: center; margin: 0 0 6px 0; padding: 0; }
     .sipena-kop-banner img { width: 100%; max-height: ${isLandscape ? '28mm' : '34mm'}; object-fit: contain; display: block; margin: 0 auto; }
   </style>`;
 
@@ -125,6 +126,51 @@ function printViaHiddenIframe(preparedHtml) {
   });
 }
 
+function downloadHtmlAsWord(preparedHtml, titleText = 'Dokumen_SI_PENA') {
+  const isLandscape = /size\s*:\s*A4\s+landscape/i.test(preparedHtml);
+  const safeName = String(titleText || 'Dokumen_SI_PENA')
+    .replace(/[^a-zA-Z0-9\s_-]+/g, '')
+    .replace(/\s+/g, '_')
+    .slice(0, 72) || 'Dokumen_SI_PENA';
+
+  const bodyMatch = String(preparedHtml || '').match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+  const styleMatches = Array.from(String(preparedHtml || '').matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi))
+    .map((m) => m[1])
+    .join('\n');
+
+  const innerBody = bodyMatch ? bodyMatch[1] : preparedHtml;
+  const wordHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8">
+<title>${escapeHtml(titleText)}</title>
+<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom><w:DoNotOptimizeForBrowser/></w:WordDocument></xml><![endif]-->
+<style>
+  @page WordSection1 {
+    size: ${isLandscape ? '29.7cm 21.0cm' : '21.0cm 29.7cm'};
+    mso-page-orientation: ${isLandscape ? 'landscape' : 'portrait'};
+    margin: 1.4cm 1.5cm 1.4cm 1.5cm;
+  }
+  div.WordSection1 { page: WordSection1; }
+  body { font-family: Arial, sans-serif; font-size: 9.5pt; color: #111; }
+  ${styleMatches}
+  .print-margin-top, .print-margin-bottom { display: none !important; height: 0 !important; }
+  .print-page-body { padding: 0 !important; }
+</style>
+</head>
+<body><div class="WordSection1">${innerBody}</div></body>
+</html>`;
+
+  const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${safeName}.doc`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
 function openPrintPreviewModal(preparedHtml, opts = {}) {
   const existing = document.getElementById('sipena-print-preview-dialog');
   if (existing && existing.parentNode) {
@@ -153,12 +199,14 @@ function openPrintPreviewModal(preparedHtml, opts = {}) {
     </div>
     <div class="carbon-dialog-foot">
       <button type="button" id="sipena-pp-close" class="btn btn-ghost">Tutup</button>
+      <button type="button" id="sipena-pp-word" class="btn btn-secondary">Unduh Word (.doc)</button>
       <button type="button" id="sipena-pp-print" class="btn btn-primary">Cetak / Simpan PDF</button>
     </div>
   `;
 
   document.body.appendChild(dlg);
   const iframe = dlg.querySelector('#sipena-pp-iframe');
+  const wordBtn = dlg.querySelector('#sipena-pp-word');
   const printBtn = dlg.querySelector('#sipena-pp-print');
   const closePreview = () => {
     if (dlg.open) dlg.close();
@@ -169,6 +217,7 @@ function openPrintPreviewModal(preparedHtml, opts = {}) {
   });
   dlg.querySelector('#sipena-pp-x')?.addEventListener('click', closePreview);
   dlg.querySelector('#sipena-pp-close')?.addEventListener('click', closePreview);
+  wordBtn?.addEventListener('click', () => downloadHtmlAsWord(preparedHtml, titleText));
 
   if (typeof dlg.showModal === 'function') {
     dlg.showModal();

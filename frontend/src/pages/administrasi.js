@@ -117,11 +117,18 @@ export function renderAdministrasiPage(container, appState) {
     (user.role === 'WALI' && (user.waliKelasOf === selectedKelas || (user.kelasList || []).includes(selectedKelas)));
 
   container.innerHTML = `
-    <div class="page-header">
-      <div>
-        <h1 class="page-title">Administrasi Kelas</h1>
+    <div class="page-header" style="padding-bottom:10px;margin-bottom:10px;align-items:center;">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <h1 class="page-title" style="font-size:1.35rem;">Administrasi Kelas</h1>
+        <select id="adm-kelas-sel" aria-label="Pilih Rombel atau Kelas" style="width:auto;min-width:136px;min-height:38px;padding:6px 10px;">
+          ${kelasList.map(k => `<option value="${escapeHtml(k)}" ${k === selectedKelas ? 'selected' : ''}>${escapeHtml(k)}</option>`).join('')}
+        </select>
       </div>
       <div class="page-actions">
+        <button type="button" id="adm-reload-btn" class="btn btn-ghost btn-sm">
+          ${iconSvg('refresh')}
+          <span>Segarkan</span>
+        </button>
         <button type="button" id="adm-print-kaldik-btn" class="btn btn-secondary btn-sm">
           ${iconSvg('print')}
           <span>Cetak Kalender 1 Tahun</span>
@@ -131,20 +138,7 @@ export function renderAdministrasiPage(container, appState) {
 
     <div id="adm-banner-slot" aria-live="polite"></div>
 
-    <div class="toolbar-row" aria-label="Pilih Kelas Administrasi">
-      <div class="field" style="max-width:260px;">
-        <label for="adm-kelas-sel">Rombel / Kelas</label>
-        <select id="adm-kelas-sel">
-          ${kelasList.map(k => `<option value="${escapeHtml(k)}" ${k === selectedKelas ? 'selected' : ''}>${escapeHtml(k)}</option>`).join('')}
-        </select>
-      </div>
-      <button type="button" id="adm-reload-btn" class="btn btn-ghost">
-        ${iconSvg('refresh')}
-        <span>Segarkan</span>
-      </button>
-    </div>
-
-    <div class="carbon-tabs" role="tablist" aria-label="Menu Rak Administrasi" style="margin-top:16px;">
+    <div class="carbon-tabs" role="tablist" aria-label="Menu Rak Administrasi" style="margin-bottom:12px;">
       <button type="button" role="tab" class="carbon-tab" id="adm-tab-perangkat" data-tab="perangkat" aria-selected="true" aria-controls="adm-stage">
         1. Perangkat Ajar
       </button>
@@ -1182,42 +1176,42 @@ export function renderAdministrasiPage(container, appState) {
     const uniqueMapelsInDok = Array.from(new Set(dokList.map((d) => d.mapel).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'id'));
 
     stageSlot.innerHTML = `
-      <div class="panel" style="margin-bottom:16px;display:flex;flex-direction:column;gap:12px;">
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;">
+      <div class="panel" style="margin-bottom:12px;padding:12px 14px;display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:8px;flex:1 1 540px;">
           <div class="field">
             <label for="adm-filter-sem">Semester</label>
-            <select id="adm-filter-sem">
+            <select id="adm-filter-sem" style="min-height:38px;padding:6px 10px;">
               <option value="I" ${filterSemDok === 'I' ? 'selected' : ''}>Semester I (Ganjil)</option>
               <option value="II" ${filterSemDok === 'II' ? 'selected' : ''}>Semester II (Genap)</option>
             </select>
           </div>
           <div class="field">
             <label for="adm-filter-jenis">Jenis Dokumen</label>
-            <select id="adm-filter-jenis">
+            <select id="adm-filter-jenis" style="min-height:38px;padding:6px 10px;">
               <option value="">Semua Jenis (${dokList.length})</option>
               ${JENIS_DOK_LIST.map(j => `<option value="${j.value}" ${filterJenisDok === j.value ? 'selected' : ''}>${escapeHtml(j.label)}</option>`).join('')}
             </select>
           </div>
           <div class="field">
             <label for="adm-filter-mapel">Mata Pelajaran</label>
-            <select id="adm-filter-mapel">
+            <select id="adm-filter-mapel" style="min-height:38px;padding:6px 10px;">
               <option value="">Semua Mapel</option>
               ${uniqueMapelsInDok.map(m => `<option value="${escapeHtml(m)}" ${filterMapelDok === m ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
             </select>
           </div>
           <div class="field">
             <label for="adm-filter-tp">TP / No. ATP</label>
-            <select id="adm-filter-tp">
+            <select id="adm-filter-tp" style="min-height:38px;padding:6px 10px;">
               <option value="">Semua TP (${tpOptions.length})</option>
               ${tpOptions.map(([kode, label]) => `<option value="${escapeHtml(kode)}" ${filterTpDok === kode ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}
             </select>
           </div>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
           ${modulAjarList.length > 0 ? `
             <button type="button" id="btn-print-bundel-ma" class="btn btn-secondary btn-sm">
               ${iconSvg('print')}
-              <span>Cetak Bundel Modul (${modulAjarList.length})</span>
+              <span>Cetak Bundel (${modulAjarList.length})</span>
             </button>
           ` : ''}
           ${canEditTeaching ? `

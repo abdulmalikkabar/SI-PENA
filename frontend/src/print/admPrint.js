@@ -4,11 +4,46 @@ import { parseRubrikRows } from '../../lib/modulAjarEngine.js';
 import { resolveOfficialCpForAtp } from '../../lib/cpCatalog046.js';
 import { naturalCompareNoAtp } from '../../lib/atpEngine.js';
 
+function wrapWithPrintShell(innerHtml) {
+  return `
+    <table class="print-page-shell">
+      <thead><tr><td class="print-margin-top"></td></tr></thead>
+      <tbody><tr><td class="print-page-body">${innerHtml}</td></tr></tbody>
+      <tfoot><tr><td class="print-margin-bottom"></td></tr></tfoot>
+    </table>
+  `;
+}
+
+const MODUL_PRINT_CSS = `
+    @page { size: A4 portrait; margin: 0; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    html, body { margin: 0; padding: 0; font-family: Arial, sans-serif; font-size: 9.2pt; color: #111; line-height: 1.42; background: #fff; }
+    .print-page-shell { width: 100%; border-collapse: collapse; border: 0; }
+    .print-page-shell > thead > tr > td,
+    .print-page-shell > tbody > tr > td,
+    .print-page-shell > tfoot > tr > td { border: 0 !important; padding: 0; vertical-align: top; }
+    .print-margin-top { height: 12mm; }
+    .print-margin-bottom { height: 12mm; }
+    .print-page-body { padding: 0 14mm !important; }
+    .meta-bar { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4mm; margin-bottom: 3mm; font-size: 8.8pt; background: #f4f6f9; padding: 2mm 3mm; border: 0.6pt solid #94a3b8; }
+    .sec-h { font-size: 9.3pt; font-weight: 700; color: #16294d; margin: 4mm 0 1.8mm; text-transform: uppercase; letter-spacing: 0.2px; page-break-after: avoid; break-after: avoid; }
+    .tbl { width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 2.5mm; }
+    .tbl th, .tbl td { border: 0.6pt solid #222; padding: 1.8mm 2.5mm; vertical-align: top; text-align: left; overflow-wrap: break-word; word-break: break-word; }
+    .tbl tr { page-break-inside: avoid; break-inside: avoid; }
+    .tbl tr.allow-split { page-break-inside: auto; break-inside: auto; }
+    .tbl thead th, .tbl tr > th { background: #e8eef7; font-weight: 700; }
+    .tbl-rubrik { font-size: 8.2pt; }
+    .tbl-rubrik thead th { text-align: center; }
+    .lampiran-break { page-break-before: always; break-before: page; }
+    .lampiran-title { font-size: 10.5pt; font-weight: 700; text-align: center; color: #16294d; border-bottom: 1.2pt solid #16294d; padding-bottom: 1.5mm; margin-bottom: 3mm; }
+    .lkpd-id-box { border: 0.6pt solid #222; background: #f8fafc; padding: 2mm 3mm; margin-bottom: 3mm; font-size: 8.8pt; line-height: 1.6; }
+    .reading-box { border: 0.6pt solid #222; padding: 3mm 3.5mm; background: #fff; white-space: pre-line; text-align: justify; line-height: 1.48; font-size: 9pt; }
+`;
 function kopSekolahHtml(config = {}, subTitle = '') {
   const kopUrl = resolveKopSuratUrl(config);
   if (kopUrl) {
     return `
-      <div class="sipena-kop-banner" style="margin-bottom:3mm;">
+      <div class="sipena-kop-banner" style="margin:0 0 2.5mm 0;">
         <img src="${kopUrl}" alt="Kop Surat Sekolah">
       </div>
       ${subTitle ? `<div style="text-align:center;font-size:11pt;font-weight:700;margin:0 0 3mm 0;color:#16294d;">${escapeHtml(subTitle)}</div>` : ''}
@@ -154,9 +189,9 @@ function buildModulAjarSectionsHtml(dok, namaGuru = '') {
 
     <div class="sec-h">III. Pengalaman Belajar (Pembelajaran Mendalam)</div>
     <table class="tbl">
-      <tr><th style="width:44mm;">1. Memahami</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMemahami || '-')}</td></tr>
-      <tr><th>2. Mengaplikasi</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMengaplikasi || '-')}</td></tr>
-      <tr><th>3. Merefleksi &amp; Penutup</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMerefleksi || '-')}</td></tr>
+      <tr class="allow-split"><th style="width:44mm;">1. Memahami</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMemahami || '-')}</td></tr>
+      <tr class="allow-split"><th>2. Mengaplikasi</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMengaplikasi || '-')}</td></tr>
+      <tr class="allow-split"><th>3. Merefleksi &amp; Penutup</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMerefleksi || '-')}</td></tr>
     </table>
 
     <div class="sec-h">IV. Asesmen Pembelajaran</div>
@@ -281,34 +316,20 @@ export function printDokumenPembelajaran({
 <head>
   <meta charset="UTF-8">
   <title>${escapeHtml(docHeading)} - ${escapeHtml(dok.kelas)}</title>
-  <style>
-    @page { size: A4 portrait; margin: 12mm 14mm; }
-    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    body { margin: 0; font-family: Arial, sans-serif; font-size: 9.5pt; color: #111; line-height: 1.4; }
-    .meta-bar { display: flex; justify-content: space-between; margin-bottom: 3mm; font-size: 9pt; background: #f4f6f9; padding: 2mm 3mm; border: 0.5pt solid #ccc; }
-    .sec-h { font-size: 9.5pt; font-weight: 700; color: #16294d; margin: 3.5mm 0 1.5mm; text-transform: uppercase; letter-spacing: 0.2px; page-break-after: avoid; }
-    .tbl { width: 100%; border-collapse: collapse; margin-bottom: 2mm; }
-    .tbl th, .tbl td { border: 0.6pt solid #222; padding: 1.8mm 2.3mm; vertical-align: top; text-align: left; }
-    .tbl tr { page-break-inside: avoid; }
-    .tbl thead th, .tbl tr > th { background: #e8eef7; font-weight: 700; }
-    .tbl-rubrik { font-size: 8.3pt; }
-    .tbl-rubrik thead th { text-align: center; }
-    .lampiran-break { page-break-before: always; break-before: page; padding-top: 2mm; }
-    .lampiran-title { font-size: 10.5pt; font-weight: 700; text-align: center; color: #16294d; border-bottom: 1.2pt solid #16294d; padding-bottom: 1.5mm; margin-bottom: 3mm; }
-    .lkpd-id-box { border: 0.6pt solid #222; background: #f8fafc; padding: 2mm 3mm; margin-bottom: 3mm; font-size: 8.8pt; line-height: 1.6; }
-    .reading-box { border: 0.6pt solid #222; padding: 3mm 3.5mm; background: #fff; white-space: pre-line; text-align: justify; line-height: 1.48; font-size: 9.2pt; }
-  </style>
+  <style>${MODUL_PRINT_CSS}</style>
 </head>
 <body>
-  ${kopSekolahHtml(config, docHeading)}
-  <div class="meta-bar">
-    <span><strong>Kelas:</strong> ${escapeHtml(dok.kelas)}</span>
-    <span><strong>Mata Pelajaran:</strong> ${escapeHtml(dok.mapel)}</span>
-    <span><strong>Semester / TP:</strong> ${escapeHtml(dok.semester)} / ${escapeHtml(dok.tahunPelajaran)}</span>
-  </div>
-  ${bodyHtml}
-  ${ttdPasanganHtml(kepsek, 'Guru Pengampu', namaGuru, nipGuru)}
-  ${appendixHtml}
+  ${wrapWithPrintShell(`
+    ${kopSekolahHtml(config, docHeading)}
+    <div class="meta-bar">
+      <span><strong>Kelas:</strong> ${escapeHtml(dok.kelas)}</span>
+      <span><strong>Mata Pelajaran:</strong> ${escapeHtml(dok.mapel)}</span>
+      <span><strong>Semester / TP:</strong> ${escapeHtml(dok.semester)} / ${escapeHtml(dok.tahunPelajaran)}</span>
+    </div>
+    ${bodyHtml}
+    ${ttdPasanganHtml(kepsek, 'Guru Pengampu', namaGuru, nipGuru)}
+    ${appendixHtml}
+  `)}
 </body>
 </html>`;
 
@@ -382,46 +403,32 @@ export function printBundelModulAjar({
 <head>
   <meta charset="UTF-8">
   <title>${escapeHtml(judulBundel)} - ${escapeHtml(kelas)}</title>
-  <style>
-    @page { size: A4 portrait; margin: 12mm 14mm; }
-    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    body { margin: 0; font-family: Arial, sans-serif; font-size: 9.5pt; color: #111; line-height: 1.4; }
-    .meta-bar { display: flex; justify-content: space-between; margin-bottom: 3mm; font-size: 9pt; background: #f4f6f9; padding: 2mm 3mm; border: 0.5pt solid #ccc; }
-    .sec-h { font-size: 9.5pt; font-weight: 700; color: #16294d; margin: 3.5mm 0 1.5mm; text-transform: uppercase; letter-spacing: 0.2px; page-break-after: avoid; }
-    .tbl { width: 100%; border-collapse: collapse; margin-bottom: 2mm; }
-    .tbl th, .tbl td { border: 0.6pt solid #222; padding: 1.8mm 2.3mm; vertical-align: top; text-align: left; }
-    .tbl tr { page-break-inside: avoid; }
-    .tbl thead th, .tbl tr > th { background: #e8eef7; font-weight: 700; }
-    .tbl-rubrik { font-size: 8.3pt; }
-    .tbl-rubrik thead th { text-align: center; }
-    .lampiran-break { page-break-before: always; break-before: page; padding-top: 2mm; }
-    .lampiran-title { font-size: 10.5pt; font-weight: 700; text-align: center; color: #16294d; border-bottom: 1.2pt solid #16294d; padding-bottom: 1.5mm; margin-bottom: 3mm; }
-    .lkpd-id-box { border: 0.6pt solid #222; background: #f8fafc; padding: 2mm 3mm; margin-bottom: 3mm; font-size: 8.8pt; line-height: 1.6; }
-    .reading-box { border: 0.6pt solid #222; padding: 3mm 3.5mm; background: #fff; white-space: pre-line; text-align: justify; line-height: 1.48; font-size: 9.2pt; }
-  </style>
+  <style>${MODUL_PRINT_CSS}</style>
 </head>
 <body>
-  ${kopSekolahHtml(config, judulBundel)}
-  <div class="meta-bar">
-    <span><strong>Kelas:</strong> ${escapeHtml(kelas)}</span>
-    <span><strong>Semester / TP:</strong> ${escapeHtml(semester)} / ${escapeHtml(tahunPelajaran)}</span>
-    <span><strong>Total Modul:</strong> ${modulList.length} Pertemuan</span>
-  </div>
-  <div class="sec-h">Daftar Isi Bundel Modul Ajar</div>
-  <table class="tbl">
-    <thead>
-      <tr>
-        <th style="width:10mm;text-align:center;">No</th>
-        <th style="width:36mm;">Mata Pelajaran</th>
-        <th style="width:18mm;text-align:center;">No. ATP</th>
-        <th>Judul Modul Ajar</th>
-        <th style="width:46mm;">Alokasi &amp; Jadwal Promes</th>
-      </tr>
-    </thead>
-    <tbody>${tocRows}</tbody>
-  </table>
-  ${ttdPasanganHtml(kepsek, 'Guru Pengampu', namaGuru, nipGuru)}
-  ${itemsHtml}
+  ${wrapWithPrintShell(`
+    ${kopSekolahHtml(config, judulBundel)}
+    <div class="meta-bar">
+      <span><strong>Kelas:</strong> ${escapeHtml(kelas)}</span>
+      <span><strong>Semester / TP:</strong> ${escapeHtml(semester)} / ${escapeHtml(tahunPelajaran)}</span>
+      <span><strong>Total Modul:</strong> ${modulList.length} Pertemuan</span>
+    </div>
+    <div class="sec-h">Daftar Isi Bundel Modul Ajar</div>
+    <table class="tbl">
+      <thead>
+        <tr>
+          <th style="width:10mm;text-align:center;">No</th>
+          <th style="width:36mm;">Mata Pelajaran</th>
+          <th style="width:18mm;text-align:center;">No. ATP</th>
+          <th>Judul Modul Ajar</th>
+          <th style="width:46mm;">Alokasi &amp; Jadwal Promes</th>
+        </tr>
+      </thead>
+      <tbody>${tocRows}</tbody>
+    </table>
+    ${ttdPasanganHtml(kepsek, 'Guru Pengampu', namaGuru, nipGuru)}
+    ${itemsHtml}
+  `)}
 </body>
 </html>`;
 
