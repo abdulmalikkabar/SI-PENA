@@ -92,6 +92,16 @@ function ttdPasanganHtml(kepsek, labelKanan, namaKanan, nipKanan, tanggalKota = 
   `;
 }
 
+function cleanAlokasiCetak(raw) {
+  return String(raw || '-')
+    .replace(/\s*\|\s*Promes:\s*Cadangan Semester/gi, '')
+    .replace(/\s*-\s*Cadangan Semester/gi, '')
+    .replace(/\s*\|\s*Promes:\s*/gi, ', ')
+    .replace(/\s*\|\s*Total ATP:\s*\d+\s*JP/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim() || '-';
+}
+
 function buildModulAjarSectionsHtml(dok, namaGuru = '') {
   const p = dok.payload || {};
   const rubrikRows = parseRubrikRows(p.rubrikPenilaian);
@@ -175,7 +185,7 @@ function buildModulAjarSectionsHtml(dok, namaGuru = '') {
       </tr>
       <tr>
         <th>Alokasi Waktu</th>
-        <td>${escapeHtml(p.alokasiWaktu || '-')}</td>
+        <td>${escapeHtml(cleanAlokasiCetak(p.alokasiWaktu))}</td>
         <th>Penyusun</th>
         <td>${escapeHtml(namaGuru || '-')}</td>
       </tr>
@@ -365,8 +375,8 @@ export function printBundelModulAjar({
   if (modulList.length === 0) return;
 
   const judulBundel = mapelFilter
-    ? `BUNDEL MODUL AJAR PEMBELAJARAN MENDALAM - ${mapelFilter.toUpperCase()}`
-    : 'BUNDEL MODUL AJAR PEMBELAJARAN MENDALAM';
+    ? `MODUL AJAR PEMBELAJARAN MENDALAM - ${mapelFilter.toUpperCase()}`
+    : 'MODUL AJAR PEMBELAJARAN MENDALAM';
 
   const tocRows = modulList.map((d, idx) => {
     const p = d.payload || {};
@@ -376,7 +386,7 @@ export function printBundelModulAjar({
         <td>${escapeHtml(d.mapel || '-')}</td>
         <td style="text-align:center;">${escapeHtml(p.noAtp || '-')}</td>
         <td><strong>${escapeHtml(d.judul || '-')}</strong></td>
-        <td>${escapeHtml(p.alokasiWaktu || '-')}</td>
+        <td>${escapeHtml(cleanAlokasiCetak(p.alokasiWaktu))}</td>
       </tr>
     `;
   }).join('');
@@ -413,7 +423,7 @@ export function printBundelModulAjar({
       <span><strong>Semester / TP:</strong> ${escapeHtml(semester)} / ${escapeHtml(tahunPelajaran)}</span>
       <span><strong>Total Modul:</strong> ${modulList.length} Pertemuan</span>
     </div>
-    <div class="sec-h">Daftar Isi Bundel Modul Ajar</div>
+    <div class="sec-h">Daftar Isi Modul Ajar</div>
     <table class="tbl">
       <thead>
         <tr>
@@ -421,7 +431,7 @@ export function printBundelModulAjar({
           <th style="width:36mm;">Mata Pelajaran</th>
           <th style="width:18mm;text-align:center;">No. ATP</th>
           <th>Judul Modul Ajar</th>
-          <th style="width:46mm;">Alokasi &amp; Jadwal Promes</th>
+          <th style="width:46mm;">Alokasi Waktu</th>
         </tr>
       </thead>
       <tbody>${tocRows}</tbody>

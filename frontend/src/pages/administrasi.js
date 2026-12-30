@@ -910,7 +910,7 @@ export function renderAdministrasiPage(container, appState) {
 
           dokDialog.close();
           const noteFallback = fallbackAtp > 0 ? ` (${fallbackAtp} pertemuan memakai draf otomatis ATP karena AI sibuk)` : '';
-          showBanner(`Selesai! ${totalPtn} Modul Ajar (${suksesAi} dari AI${noteFallback}) otomatis tersimpan. Bapak dapat langsung klik "Cetak Bundel Modul".`, 'is-success');
+          showBanner(`Selesai! ${totalPtn} Modul Ajar (${suksesAi} dari AI${noteFallback}) otomatis tersimpan. Bapak dapat langsung klik "Cetak Semua Modul".`, 'is-success');
           await loadAllAdministrasi();
         } catch (err) {
           setAiStatus(`Berhenti di tengah proses: ${err.message}`, 'is-error');
@@ -1211,7 +1211,7 @@ export function renderAdministrasiPage(container, appState) {
           ${modulAjarList.length > 0 ? `
             <button type="button" id="btn-print-bundel-ma" class="btn btn-secondary btn-sm">
               ${iconSvg('print')}
-              <span>Cetak Bundel (${modulAjarList.length})</span>
+              <span>Cetak Semua Modul (${modulAjarList.length})</span>
             </button>
           ` : ''}
           ${canEditTeaching ? `

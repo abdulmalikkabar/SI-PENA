@@ -235,7 +235,7 @@ export function buildPertemuanScheduleFromPromes({
           totalMenit: jpPtn * 35,
           bulan: '',
           minggu: 0,
-          jadwalLabel: 'Cadangan Semester',
+          jadwalLabel: '',
           rentangTanggal: '',
           sumberJadwal: 'PROMES'
         });
@@ -329,7 +329,8 @@ export function hitungRencanaPertemuan(
   const menitMemahami = Math.max(10, Math.round(totalMenit * 0.22));
   const menitMengaplikasi = Math.max(20, Math.round(totalMenit * 0.64));
   const menitMerefleksi = Math.max(5, totalMenit - menitMemahami - menitMengaplikasi);
-  const jadwalSuffix = jadwalPromes ? ` | Promes: ${jadwalPromes}` : '';
+  const cleanJadwal = jadwalPromes && !/cadangan\s+semester/i.test(jadwalPromes) ? jadwalPromes : '';
+  const jadwalSuffix = cleanJadwal ? `, ${cleanJadwal}` : '';
 
   return {
     totalJpAtp,
@@ -340,7 +341,7 @@ export function hitungRencanaPertemuan(
     menitMemahami,
     menitMengaplikasi,
     menitMerefleksi,
-    jadwalPromes,
+    jadwalPromes: cleanJadwal,
     label: `Pertemuan ${ptnKe} dari ${jumlahPertemuan} (${jpPertemuan} JP = ${totalMenit} menit${jadwalSuffix})`
   };
 }
