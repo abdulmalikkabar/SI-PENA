@@ -412,10 +412,10 @@ export function printLembarRaporPts({
     html, body { margin: 0; padding: 0; background: #ffffff; color: #111111; font-family: Arial, Helvetica, sans-serif; font-size: 9pt; }
     .rapor-page { width: 100%; max-width: 184mm; margin: 0 auto; page-break-after: always; break-after: page; }
     .rapor-page:last-child { page-break-after: auto; break-after: auto; }
-    .rapor-title { text-align: center; font-size: 11.5pt; font-weight: 700; letter-spacing: 0.3px; padding-bottom: 2.5mm; border-bottom: 1.4pt solid #111111; margin-bottom: 3mm; }
+    .rapor-title { text-align: center; font-size: 11.5pt; font-weight: 700; letter-spacing: 0.3px; padding: 6mm 0 2.5mm; border-bottom: 1.4pt solid #111111; margin-bottom: 3.5mm; }
     .identitas-table { width: 100%; border-collapse: collapse; margin-bottom: 3.5mm; font-size: 8.8pt; }
     .identitas-table td { padding: 0.9mm 1mm; vertical-align: top; }
-    .id-lbl { width: 32mm; color: #222; }
+    .id-lbl { width: 34mm; color: #222; white-space: nowrap; }
     .id-sep { width: 3mm; }
     .id-val { width: 57mm; }
     .nilai-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8.6pt; }
@@ -629,7 +629,7 @@ export function printLembarRaporPts({
       font-size: 12pt;
       font-weight: 700;
       line-height: 1.35;
-      margin: 2mm 0 5mm;
+      margin: 6mm 0 5mm;
     }
     .identitas-table {
       width: 100%;
