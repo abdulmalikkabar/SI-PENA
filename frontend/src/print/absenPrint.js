@@ -557,6 +557,26 @@ export function printDaftarHadirLandscape({
   const colDay = tampilkanRekap ? '5.20mm' : '5.65mm';
   const colRek = '6.0mm';
 
+  const classifyDayKind = (dh) => {
+    if (!dh) return 'UNUSED';
+    if (dh.dow === 0) return 'SUNDAY';
+    const st = String(dh.status || '').toUpperCase();
+    const ket = String(dh.keterangan || '').toUpperCase();
+    const isTrueHoliday =
+      st === 'LIBUR' ||
+      st.startsWith('LIBUR_') ||
+      st.includes('CUTI') ||
+      /\bLIBUR\b|\bCUTI\b/.test(ket);
+    if (isTrueHoliday) return 'HOLIDAY';
+    const isNonEfektif =
+      dh.isLibur ||
+      dh.dampak === 'ASESMEN' ||
+      dh.dampak === 'NONREGULER' ||
+      (st && st !== 'EFEKTIF');
+    if (isNonEfektif) return 'KEGIATAN';
+    return 'EFEKTIF';
+  };
+
   const pagesHtml = bulanDataList.map((bData) => {
     const kal = bData.kalender || {};
     const detailHari = kal.detailHari || [];
@@ -586,11 +606,12 @@ export function printDaftarHadirLandscape({
 
     const dayHeaders = Array.from({ length: 31 }).map((_, i) => {
       const d = i + 1;
-      const dh = dayByNum[d];
+      const kind = classifyDayKind(dayByNum[d]);
       let cls = 'th-day';
-      if (!dh) cls += ' cell-unused';
-      else if (dh.dow === 0) cls += ' cell-sunday';
-      else if (dh.isLibur) cls += ' cell-holiday';
+      if (kind === 'UNUSED') cls += ' cell-unused';
+      else if (kind === 'SUNDAY') cls += ' cell-sunday';
+      else if (kind === 'HOLIDAY') cls += ' cell-holiday';
+      else if (kind === 'KEGIATAN') cls += ' cell-kegiatan';
       return `<th class="${cls}">${d}</th>`;
     }).join('');
 
@@ -603,7 +624,8 @@ export function printDaftarHadirLandscape({
       const dayCells = Array.from({ length: 31 }).map((_, i) => {
         const d = i + 1;
         const dh = dayByNum[d];
-        if (!dh) return `<td class="td-day cell-unused"></td>`;
+        const kind = classifyDayKind(dh);
+        if (kind === 'UNUSED') return `<td class="td-day cell-unused"></td>`;
 
         const isMutasiOut = (s.arsirSebelumHari && d < s.arsirSebelumHari) ||
                             (s.arsirSetelahHari && d > s.arsirSetelahHari);
@@ -611,21 +633,22 @@ export function printDaftarHadirLandscape({
         if (isMutasiOut) {
           return `<td class="td-day cell-mutasi" title="Di luar masa aktif siswa">-</td>`;
         }
-        if (dh.dow === 0) {
+        if (kind === 'SUNDAY') {
           return `<td class="td-day cell-sunday"></td>`;
         }
-        if (dh.isLibur) {
+        if (kind === 'HOLIDAY') {
           return `<td class="td-day cell-holiday"></td>`;
         }
 
+        const bgCls = kind === 'KEGIATAN' ? ' cell-kegiatan' : '';
         if (modeIsi === 'BLANKO') {
-          return `<td class="td-day"></td>`;
+          return `<td class="td-day${bgCls}"></td>`;
         }
 
         const logEntry = logs[d];
         const stCode = logEntry ? logEntry.status : '.';
         const isAbs = stCode === 'S' || stCode === 'I' || stCode === 'A' || stCode === 'T';
-        return `<td class="td-day ${isAbs ? 'is-code' : 'is-dot'}">${escapeHtml(stCode)}</td>`;
+        return `<td class="td-day${bgCls} ${isAbs ? 'is-code' : 'is-dot'}">${escapeHtml(stCode)}</td>`;
       }).join('');
 
       const rekapCells = tampilkanRekap
@@ -663,7 +686,8 @@ export function printDaftarHadirLandscape({
     const hasMutasi = (bData.siswa || []).some(s => s.arsirSebelumHari || s.arsirSetelahHari);
     const warnaLegendItems = [
       { cls: 'cell-sunday', label: 'Hari Minggu' },
-      { cls: 'cell-holiday', label: 'Libur / Non-Efektif' },
+      { cls: 'cell-holiday', label: 'Libur (Nasional / Semester)' },
+      { cls: 'cell-kegiatan', label: 'Non-Efektif / Kegiatan (Masuk)' },
       ...(hasUnusedDays ? [{ cls: 'cell-unused', label: 'Tgl tidak ada' }] : []),
       ...(hasMutasi ? [{ cls: 'cell-mutasi', label: 'Mutasi / Non-aktif' }] : [])
     ];
@@ -832,7 +856,7 @@ export function printDaftarHadirLandscape({
     }
     .foot-3col {
       display: grid;
-      grid-template-columns: 74mm 1fr 1fr;
+      grid-template-columns: 82mm 1fr 1fr;
       gap: 6mm;
       align-items: start;
       margin-top: 4mm;
@@ -910,6 +934,9 @@ export function printDaftarHadirLandscape({
     }
     .cell-holiday {
       background-color: #fde8b9 !important;
+    }
+    .cell-kegiatan {
+      background-color: #dbeafe !important;
     }
     .cell-mutasi {
       background-color: #cbd5e1 !important;
