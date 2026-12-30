@@ -216,7 +216,8 @@ export function renderAdministrasiPage(container, appState) {
               ${iconSvg('print')}
               <span>Cetak A4</span>
             </button>
-            <button type="button" class="btn btn-ghost btn-sm btn-close-dok">Batal</button>
+            <button type="button" class="btn btn-ghost btn-sm btn-close-dok">Tutup</button>
+            <button type="button" id="dok-save-next-btn" class="btn btn-tertiary btn-sm" hidden>Simpan &amp; Lanjut</button>
             <button type="submit" id="dok-save-btn" class="btn btn-primary btn-sm">Simpan</button>
           </div>
         </div>
@@ -257,6 +258,7 @@ export function renderAdministrasiPage(container, appState) {
   let promesVmCache = null;
   let currentPromesSchedule = null;
   let modulMetaDraft = {};
+  let modulModalHooks = null;
 
   function getExistingModulsByMapel(mapelName) {
     return dokList.filter((d) => d.jenisDok === 'MODUL_AJAR' && d.mapel === mapelName);
@@ -287,6 +289,37 @@ export function renderAdministrasiPage(container, appState) {
     } else if (vals.length > 0) {
       dokMapelSel.value = vals[0];
     }
+  }
+
+  function renderAtpSelectOptions(preselectAtpId = '') {
+    const atpSel = dokDynamicSlot.querySelector('#ma-atp-sel');
+    const infoEl = dokDynamicSlot.querySelector('#ma-atp-info');
+    if (!atpSel) return;
+    if (atpOptionsCache.length === 0) {
+      atpSel.innerHTML = '<option value="">Belum ada Data ATP untuk mapel & semester ini</option>';
+      if (infoEl) infoEl.textContent = 'Isi Data ATP di tab 2. Data ATP terlebih dahulu, atau isi form Modul Ajar secara manual.';
+      return;
+    }
+    atpSel.innerHTML = [
+      '<option value="">-- Pilih Tujuan Pembelajaran (ATP) --</option>',
+      ...atpOptionsCache.map((it) => {
+        const sch = buildPertemuanScheduleFromPromes({ atpItem: it, promesVm: promesVmCache, acuanJadwal: acuanJadwalCache });
+        const existingForTp = getExistingModulsForAtp(dokMapelSel.value, it.noAtp);
+        const doneSet = new Set(existingForTp.map((d) => Number(d.payload?.pertemuanKe || 0)).filter(Boolean));
+        const doneCount = doneSet.size;
+        let statusTag = '[Belum]';
+        if (doneCount >= sch.jumlahPertemuan && sch.jumlahPertemuan > 0) {
+          statusTag = `[✓ Lengkap ${doneCount}/${sch.jumlahPertemuan}]`;
+        } else if (doneCount > 0) {
+          statusTag = `[Sebagian ${doneCount}/${sch.jumlahPertemuan}]`;
+        }
+        const label = `${statusTag} ${it.noAtp || '-'} | ${String(it.materi || it.tp || '').slice(0, 50)} (${it.alokasiJp || 2} JP, ${sch.jumlahPertemuan} Ptn)`;
+        return `<option value="${escapeHtml(it.id)}" ${it.id === preselectAtpId ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+      })
+    ].join('');
+    const mapelTotal = getExistingModulsByMapel(dokMapelSel.value).length;
+    const mapelInfo = mapelTotal > 0 ? `Mapel ini sudah memiliki ${mapelTotal} Modul Ajar.` : 'Mapel ini belum memiliki Modul Ajar.';
+    if (infoEl) infoEl.textContent = `${atpOptionsCache.length} TP tersedia (Sem. ${filterSemDok}). ${mapelInfo}`;
   }
 
   async function loadAtpOptionsForModul(preselectAtpId = '') {
@@ -324,31 +357,7 @@ export function renderAdministrasiPage(container, appState) {
         promesVmCache = null;
       }
 
-      if (atpOptionsCache.length === 0) {
-        atpSel.innerHTML = '<option value="">Belum ada Data ATP untuk mapel & semester ini</option>';
-        if (infoEl) infoEl.textContent = 'Isi Data ATP di tab 2. Data ATP terlebih dahulu, atau isi form Modul Ajar secara manual.';
-      } else {
-        atpSel.innerHTML = [
-          '<option value="">-- Pilih Tujuan Pembelajaran (ATP) --</option>',
-          ...atpOptionsCache.map((it) => {
-            const sch = buildPertemuanScheduleFromPromes({ atpItem: it, promesVm: promesVmCache, acuanJadwal: acuanJadwalCache });
-            const existingForTp = getExistingModulsForAtp(dokMapelSel.value, it.noAtp);
-            const doneSet = new Set(existingForTp.map((d) => Number(d.payload?.pertemuanKe || 0)).filter(Boolean));
-            const doneCount = doneSet.size;
-            let statusTag = '[Belum]';
-            if (doneCount >= sch.jumlahPertemuan && sch.jumlahPertemuan > 0) {
-              statusTag = `[✓ Lengkap ${doneCount}/${sch.jumlahPertemuan}]`;
-            } else if (doneCount > 0) {
-              statusTag = `[Sebagian ${doneCount}/${sch.jumlahPertemuan}]`;
-            }
-            const label = `${statusTag} ${it.noAtp || '-'} | ${String(it.materi || it.tp || '').slice(0, 50)} (${it.alokasiJp || 2} JP, ${sch.jumlahPertemuan} Ptn)`;
-            return `<option value="${escapeHtml(it.id)}" ${it.id === preselectAtpId ? 'selected' : ''}>${escapeHtml(label)}</option>`;
-          })
-        ].join('');
-        const mapelTotal = getExistingModulsByMapel(dokMapelSel.value).length;
-        const mapelInfo = mapelTotal > 0 ? `Mapel ini sudah memiliki ${mapelTotal} Modul Ajar.` : 'Mapel ini belum memiliki Modul Ajar.';
-        if (infoEl) infoEl.textContent = `${atpOptionsCache.length} TP tersedia (Sem. ${filterSemDok}). ${mapelInfo}`;
-      }
+      renderAtpSelectOptions(preselectAtpId);
     } catch (err) {
       atpOptionsCache = [];
       promesVmCache = null;
@@ -362,7 +371,10 @@ export function renderAdministrasiPage(container, appState) {
   /* Form Dinamis Dokumen Pembelajaran */
   function renderDynamicDokFields(jenis, payload = {}) {
     const wizardFootSlot = container.querySelector('#dok-foot-wizard-nav');
+    const saveNextBtn = container.querySelector('#dok-save-next-btn');
     if (wizardFootSlot) wizardFootSlot.innerHTML = '';
+    if (saveNextBtn) saveNextBtn.hidden = jenis !== 'MODUL_AJAR';
+    modulModalHooks = null;
 
     if (jenis === 'MODUL_AJAR') {
       modulMetaDraft = {
@@ -1111,6 +1123,39 @@ export function renderAdministrasiPage(container, appState) {
           btn.textContent = 'Susun Semua Pertemuan (AI)';
         }
       });
+
+      modulModalHooks = {
+        onSavedKeepOpen(savedPtnKe) {
+          const currentMapel = dokMapelSel.value;
+          const selAtpId = dokDynamicSlot.querySelector('#ma-atp-sel')?.value || '';
+          populateDokMapelOptions(currentMapel);
+          renderAtpSelectOptions(selAtpId);
+          container.querySelector('#dok-f-id').value = '';
+          container.querySelector('#dok-f-judul').value = '';
+          const jsonInp = dokDynamicSlot.querySelector('#ma-web-json-input');
+          if (jsonInp) jsonInp.value = '';
+          const picked = atpOptionsCache.find((x) => x.id === selAtpId);
+          if (picked) {
+            syncPertemuanSelector(picked, 0);
+            const nextPtn = Number(dokDynamicSlot.querySelector('#ma-ptn-ke')?.value || 1) || 1;
+            const totalPtn = currentPromesSchedule?.jumlahPertemuan || 1;
+            const existingForTp = getExistingModulsForAtp(currentMapel, picked.noAtp);
+            const doneCount = new Set(existingForTp.map((d) => Number(d.payload?.pertemuanKe || 0)).filter(Boolean)).size;
+            const webBox = dokDynamicSlot.querySelector('#ma-web-prompt-box');
+            if (webBox && !webBox.hidden) refreshWebPromptPreview();
+            goToSlide(0);
+            if (doneCount >= totalPtn) {
+              setAiStatus(`Pertemuan ${savedPtnKe} tersimpan! Semua ${totalPtn} pertemuan pada TP ${picked.noAtp || ''} sudah lengkap. Pilih TP berikutnya atau klik Tutup.`, 'is-success');
+            } else {
+              const promptNote = webBox && !webBox.hidden ? ' Kotak Prompt Web sudah otomatis diperbarui.' : '';
+              setAiStatus(`Pertemuan ${savedPtnKe} tersimpan! Form otomatis siap untuk Pertemuan ${nextPtn} dari ${totalPtn}.${promptNote}`, 'is-success');
+            }
+          } else {
+            goToSlide(0);
+            setAiStatus('Dokumen tersimpan! Silakan lanjut menyusun pertemuan berikutnya.', 'is-success');
+          }
+        }
+      };
 
       loadAtpOptionsForModul(payload.atpId || '').then(() => {
         if (payload.atpId) {
@@ -1931,17 +1976,23 @@ export function renderAdministrasiPage(container, appState) {
     }
   });
 
-  dokForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  async function submitDokumen({ keepOpenForNext = false } = {}) {
+    container.querySelector('#dok-err').innerHTML = '';
     if (!dokForm.checkValidity()) {
       dokForm.querySelector(':invalid')?.focus();
       return;
     }
     const saveBtn = container.querySelector('#dok-save-btn');
-    saveBtn.disabled = true;
-    saveBtn.textContent = 'Menyimpan...';
+    const saveNextBtn = container.querySelector('#dok-save-next-btn');
+    if (saveBtn) saveBtn.disabled = true;
+    if (saveNextBtn) saveNextBtn.disabled = true;
+    if (keepOpenForNext && saveNextBtn) saveNextBtn.textContent = 'Menyimpan...';
+    else if (saveBtn) saveBtn.textContent = 'Menyimpan...';
+
     try {
       const jenis = dokJenisSel.value;
+      const savedPayload = collectDokPayload(jenis);
+      selectedMapel = dokMapelSel.value || selectedMapel;
       await callApi('saveDokumenPembelajaran', {
         item: {
           id: container.querySelector('#dok-f-id').value.trim(),
@@ -1951,18 +2002,45 @@ export function renderAdministrasiPage(container, appState) {
           kelas: selectedKelas,
           mapel: dokMapelSel.value,
           judul: container.querySelector('#dok-f-judul').value.trim(),
-          payload: collectDokPayload(jenis)
+          payload: savedPayload
         }
       });
-      dokDialog.close();
-      showBanner('Dokumen administrasi pembelajaran berhasil disimpan.', 'is-success');
-      await loadAllAdministrasi();
+
+      if (keepOpenForNext && jenis === 'MODUL_AJAR' && modulModalHooks?.onSavedKeepOpen) {
+        const freshList = await callApi('getDokumenPembelajaran', {
+          tahunPelajaran: tp,
+          semester: filterSemDok,
+          kelas: selectedKelas
+        });
+        dokList = freshList || [];
+        renderPerangkatTab();
+        modulModalHooks.onSavedKeepOpen(savedPayload.pertemuanKe || 1);
+      } else {
+        dokDialog.close();
+        showBanner('Dokumen administrasi pembelajaran berhasil disimpan.', 'is-success');
+        await loadAllAdministrasi();
+      }
     } catch (err) {
       container.querySelector('#dok-err').innerHTML = `<div class="notice-banner is-error">${escapeHtml(err.message)}</div>`;
     } finally {
-      saveBtn.disabled = false;
-      saveBtn.textContent = 'Simpan Dokumen';
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Simpan';
+      }
+      if (saveNextBtn) {
+        saveNextBtn.disabled = false;
+        saveNextBtn.textContent = 'Simpan & Lanjut';
+      }
     }
+  }
+
+  dokForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitDokumen({ keepOpenForNext: false });
+  });
+
+  container.querySelector('#dok-save-next-btn')?.addEventListener('click', () => {
+    submitDokumen({ keepOpenForNext: true });
   });
 
   container.querySelector('#dok-del-cancel').addEventListener('click', () => dokDelDialog.close());
