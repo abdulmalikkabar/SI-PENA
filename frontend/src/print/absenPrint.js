@@ -24,11 +24,21 @@ function enhancePrintHtml(rawHtml, opts = {}) {
   const orientation = isLandscape ? 'landscape' : 'portrait';
   const pagePadding = isCover ? '10mm' : (isLandscape ? '8mm 10mm' : '10mm 12mm');
 
-  // Hilangkan header & footer browser (URL, tanggal, judul) dengan @page margin: 0 + padding pada body
+  const hasMultiSheet =
+    html.includes('<section class="page-sheet">') ||
+    html.includes('<section class="absen-sheet">') ||
+    html.includes('<section class="rapor-page">');
+  const bodyPadRule = hasMultiSheet
+    ? 'html, body { margin: 0 !important; padding: 0 !important; }'
+    : `html, body { margin: 0 !important; padding: ${pagePadding} !important; }`;
+
+  // Hilangkan header & footer browser (URL, tanggal, judul) dengan @page margin: 0 + padding per halaman
   const cleanPageStyle = `<style id="sipena-clean-print">
     @page { size: A4 ${orientation} !important; margin: 0 !important; }
     @media print {
-      html, body { margin: 0 !important; padding: ${pagePadding} !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+      ${bodyPadRule}
+      .page-sheet, .absen-sheet, .rapor-page { padding: ${pagePadding} !important; box-sizing: border-box !important; }
+      html, body { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     }
     .sipena-kop-banner { width: 100%; text-align: center; margin: 0 0 8px 0; padding-bottom: 4px; border-bottom: 2px solid #111; }
     .sipena-kop-banner img { width: 100%; max-height: ${isLandscape ? '28mm' : '34mm'}; object-fit: contain; display: block; margin: 0 auto; }
@@ -401,12 +411,12 @@ export function printDaftarHadirLandscape({
   const namaSekolah = config.nama_sekolah || 'SDN 15 BUNGA PASANG';
   const npsn = config.npsn || '10302160';
 
-  const colNo = tampilkanRekap ? '6.5mm' : '7.0mm';
-  const colNisn = tampilkanRekap ? '16.5mm' : '18.0mm';
-  const colNis = tampilkanRekap ? '11.0mm' : '12.0mm';
-  const colNama = tampilkanRekap ? '50.0mm' : '55.0mm';
-  const colJk = tampilkanRekap ? '6.5mm' : '7.0mm';
-  const colDay = tampilkanRekap ? '5.22mm' : '5.80mm';
+  const colNo = tampilkanRekap ? '6.0mm' : '6.5mm';
+  const colNisn = tampilkanRekap ? '16.0mm' : '17.5mm';
+  const colNis = tampilkanRekap ? '10.5mm' : '11.5mm';
+  const colNama = tampilkanRekap ? '48.0mm' : '54.0mm';
+  const colJk = tampilkanRekap ? '6.0mm' : '6.5mm';
+  const colDay = tampilkanRekap ? '5.20mm' : '5.65mm';
   const colRek = '6.0mm';
 
   const pagesHtml = bulanDataList.map((bData) => {
