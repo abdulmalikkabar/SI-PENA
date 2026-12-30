@@ -149,9 +149,12 @@ export function renderRaporPtsPage(container, appState) {
         </select>
       </div>
 
-      <div class="field" style="flex:2 1 230px;">
-        <label for="pts-tgl-inp">Tempat &amp; Tanggal Tanda Tangan</label>
-        <input type="text" id="pts-tgl-inp" value="${escapeHtml(tempatTanggal)}">
+      <div class="field">
+        <label for="pts-format-sel">Format Cetak Rapor PTS</label>
+        <select id="pts-format-sel">
+          <option value="RINGKAS" selected>Ringkas (1 Halaman, Nilai &amp; Total)</option>
+          <option value="LENGKAP">Lengkap (Capaian, Absensi &amp; Catatan)</option>
+        </select>
       </div>
 
       <button type="button" id="pts-reload-btn" class="btn btn-ghost">
@@ -162,7 +165,7 @@ export function renderRaporPtsPage(container, appState) {
 
     <div class="carbon-tabs" role="tablist" aria-label="Tampilan Leger dan Catatan Wali" style="margin-top:16px;">
       <button type="button" role="tab" class="carbon-tab" id="pts-tab-leger" data-tab="leger" aria-selected="true" aria-controls="pts-stage">
-        1. Leger Nilai &amp; Cetak Per Siswa
+        1. Leger Nilai &amp; Cetak per Siswa
       </button>
       <button type="button" role="tab" class="carbon-tab" id="pts-tab-catatan" data-tab="catatan" aria-selected="false" aria-controls="pts-stage">
         2. Catatan Wali Kelas &amp; Ketidakhadiran
@@ -176,7 +179,7 @@ export function renderRaporPtsPage(container, appState) {
   const stageSlot = container.querySelector('#pts-stage');
   const kelasSel = container.querySelector('#pts-kelas-sel');
   const faseASel = container.querySelector('#pts-fasea-sel');
-  const tglInp = container.querySelector('#pts-tgl-inp');
+  const formatSel = container.querySelector('#pts-format-sel');
   const tabBtns = Array.from(container.querySelectorAll('.carbon-tab'));
 
   function showBanner(msg, kind = 'is-success') {
@@ -293,7 +296,8 @@ export function renderRaporPtsPage(container, appState) {
           raporData,
           siswaSubset: [s],
           opsiFaseAOverride: faseASel.value,
-          tempatTanggalOverride: tglInp.value.trim()
+          tempatTanggalOverride: tempatTanggal,
+          format: formatSel.value
         });
       });
     });
@@ -377,7 +381,7 @@ export function renderRaporPtsPage(container, appState) {
       printCatatanWaliPts({
         raporData,
         waliExtraMap: liveWaliMap,
-        tempatTanggalOverride: tglInp.value.trim(),
+        tempatTanggalOverride: tempatTanggal,
         config: cfg
       });
     });
@@ -493,7 +497,7 @@ export function renderRaporPtsPage(container, appState) {
     printTabelLegerPts({
       raporData: {
         ...raporData,
-        tempatTanggalPts: tglInp.value.trim() || raporData.tempatTanggalPts
+        tempatTanggalPts: tempatTanggal || raporData.tempatTanggalPts
       },
       config: cfg
     });
@@ -509,7 +513,8 @@ export function renderRaporPtsPage(container, appState) {
     printLembarRaporPts({
       raporData,
       opsiFaseAOverride: faseASel.value,
-      tempatTanggalOverride: tglInp.value.trim()
+      tempatTanggalOverride: tempatTanggal,
+      format: formatSel.value
     });
   });
 

@@ -204,19 +204,18 @@ export function printCoverRaporPts({
 }
 
 /**
- * Cetak Lembar Rapor PTS A4 Portrait Ringkas (Tunggal atau Massal 1 Kelas):
- * - Identitas Peserta Didik 2 kolom (Nama, NISN, Sekolah, Alamat | Kelas, Fase, Semester, TP)
- * - Tabel 1: Muatan Pelajaran Wajib (No | Muatan Pelajaran | Nilai)
- * - Tabel 2: MATA PELAJARAN PILIHAN (Pilihan + Muatan Lokal)
- * - Tabel 3: KETERANGAN (Total Nilai)
- * - Opsi Fase A (DENGAN_ANGKA / TANPA_ANGKA)
- * - TTD Orang Tua/Wali Murid, Wali Kelas, dan Kepala Sekolah.
+ * Cetak Lembar Rapor PTS A4 Portrait (Tunggal atau Massal 1 Kelas):
+ * - format 'RINGKAS' (default): 1 halaman A4 ringkas (Identitas, Muatan Pelajaran Wajib,
+ *   Mata Pelajaran Pilihan, Keterangan Total Nilai, dan TTD 3 pihak sesuai EYD V).
+ * - format 'LENGKAP': versi lengkap dengan Keterangan Capaian, Rata-rata, Ketidakhadiran,
+ *   dan Catatan Wali Kelas.
  */
 export function printLembarRaporPts({
   raporData,
   siswaSubset = null,
   opsiFaseAOverride = '',
-  tempatTanggalOverride = ''
+  tempatTanggalOverride = '',
+  format = 'RINGKAS'
 }) {
   if (!raporData) return;
   const sekolah = raporData.sekolah || {};
@@ -227,16 +226,226 @@ export function printLembarRaporPts({
   const opsiFaseA = String(opsiFaseAOverride || raporData.opsiRaporFaseA || 'DENGAN_ANGKA').toUpperCase();
   const hideNumbers = isFaseA && opsiFaseA === 'TANPA_ANGKA';
   const tempatTanggal = tempatTanggalOverride || raporData.tempatTanggalPts || 'Bunga Pasang, 10 Oktober 2026';
+  const isLengkap = String(format || 'RINGKAS').toUpperCase() === 'LENGKAP';
 
   const wajib = raporData.mapelWajib || [];
-  const pilihanDanMulok = [...(raporData.mapelPilihan || []), ...(raporData.mapelMulok || [])];
+  const pilihan = raporData.mapelPilihan || [];
+  const mulok = raporData.mapelMulok || [];
+  const pilihanDanMulok = [...pilihan, ...mulok];
   const wali = raporData.waliKelas || { nama: '.........................', nip: '-' };
   const ks = raporData.kepsek || { jabatan: 'Plt. Kepala Sekolah', nama: '.........................', nip: '-' };
-  const semText = String(raporData.semester || 'I').toUpperCase();
+  const semKode = String(raporData.semester || 'I').toUpperCase();
+  const semTextLengkap = semKode === 'II' ? 'II (Dua)' : 'I (Satu)';
   const kelasSingkat = String(raporData.kelas || '').replace(/^kelas\s+/i, '').trim() || raporData.kelas || '-';
+  const suffixFormat = isLengkap ? ' Lengkap' : '';
   const docTitle = list.length === 1
-    ? `Rapor PTS - ${list[0].nama} - ${raporData.kelas}`
-    : `Rapor PTS - ${raporData.kelas}`;
+    ? `Rapor PTS${suffixFormat} - ${list[0].nama} - ${raporData.kelas}`
+    : `Rapor PTS${suffixFormat} - ${raporData.kelas}`;
+
+  if (isLengkap) {
+    const renderLengkapRows = (arr, s) => arr.map((m, idx) => {
+      const val = s.nilaiMapel ? s.nilaiMapel[m.id_mapel] : null;
+      const kktp = Number(m.kktp_min || 70);
+      if (hideNumbers) {
+        return `
+          <tr>
+            <td class="c-no">${idx + 1}</td>
+            <td class="c-mapel">${escapeHtml(m.nama_cetak_pts)}</td>
+            <td class="c-ket">${escapeHtml(deskripsiKualitatifPts(val, kktp))}</td>
+          </tr>
+        `;
+      }
+      return `
+        <tr>
+          <td class="c-no">${idx + 1}</td>
+          <td class="c-mapel">${escapeHtml(m.nama_cetak_pts)}</td>
+          <td class="c-nilai">${val !== null && val !== undefined ? val : '-'}</td>
+          <td class="c-ket">${escapeHtml(deskripsiKualitatifPts(val, kktp))}</td>
+        </tr>
+      `;
+    }).join('');
+
+    const pagesLengkap = list.map((s) => {
+      const abs = s.ketidakhadiran || { sakit: 0, izin: 0, alpa: 0 };
+      return `
+        <section class="rapor-page">
+          <div class="rapor-title">LAPORAN HASIL PENILAIAN TENGAH SEMESTER (PTS)</div>
+
+          <table class="identitas-table">
+            <tr>
+              <td class="id-lbl">Nama Peserta Didik</td>
+              <td class="id-sep">:</td>
+              <td class="id-val"><strong>${escapeHtml(s.nama)}</strong></td>
+              <td class="id-lbl">Kelas</td>
+              <td class="id-sep">:</td>
+              <td class="id-val">${escapeHtml(raporData.kelas)}</td>
+            </tr>
+            <tr>
+              <td class="id-lbl">NIS/NISN</td>
+              <td class="id-sep">:</td>
+              <td class="id-val">${escapeHtml((s.nis || '-') + ' / ' + (s.nisn || '-'))}</td>
+              <td class="id-lbl">Fase</td>
+              <td class="id-sep">:</td>
+              <td class="id-val">${escapeHtml(raporData.fase || '-')}</td>
+            </tr>
+            <tr>
+              <td class="id-lbl">Nama Sekolah</td>
+              <td class="id-sep">:</td>
+              <td class="id-val">${escapeHtml(sekolah.nama || 'SDN 15 Bunga Pasang')}</td>
+              <td class="id-lbl">Semester</td>
+              <td class="id-sep">:</td>
+              <td class="id-val">${escapeHtml(semTextLengkap)}</td>
+            </tr>
+            <tr>
+              <td class="id-lbl">Alamat</td>
+              <td class="id-sep">:</td>
+              <td class="id-val">${escapeHtml(sekolah.alamat || 'Jl. Bunga Pasang I')}</td>
+              <td class="id-lbl">Tahun Pelajaran</td>
+              <td class="id-sep">:</td>
+              <td class="id-val">${escapeHtml(raporData.tahunPelajaran || '-')}</td>
+            </tr>
+          </table>
+
+          <table class="nilai-table">
+            <thead>
+              <tr>
+                <th style="width:10mm;">No.</th>
+                <th style="width:${hideNumbers ? '76mm' : '68mm'};">Muatan Pelajaran</th>
+                ${hideNumbers ? '' : '<th style="width:20mm;">Nilai Akhir</th>'}
+                <th>Keterangan Capaian</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="group-row">
+                <td colspan="${hideNumbers ? 3 : 4}">Muatan Pelajaran Wajib</td>
+              </tr>
+              ${renderLengkapRows(wajib, s)}
+
+              ${pilihan.length > 0 ? `
+                <tr class="group-row">
+                  <td colspan="${hideNumbers ? 3 : 4}">Mata Pelajaran Pilihan</td>
+                </tr>
+                ${renderLengkapRows(pilihan, s)}
+              ` : ''}
+
+              ${mulok.length > 0 ? `
+                <tr class="group-row">
+                  <td colspan="${hideNumbers ? 3 : 4}">Muatan Lokal</td>
+                </tr>
+                ${renderLengkapRows(mulok, s)}
+              ` : ''}
+
+              ${!hideNumbers ? `
+                <tr class="total-row">
+                  <td colspan="2" style="text-align:right;padding-right:3mm;">Total Nilai</td>
+                  <td class="c-nilai">${s.totalNilai !== null && s.totalNilai !== undefined ? s.totalNilai : '-'}</td>
+                  <td style="font-size:8.5pt;">Rata-rata: <strong>${s.rataRata !== null && s.rataRata !== undefined ? s.rataRata : '-'}</strong> (${s.mapelTerisi} muatan pelajaran)</td>
+                </tr>
+              ` : ''}
+            </tbody>
+          </table>
+
+          <div class="bottom-split">
+            <div>
+              <div class="sub-box-title">Ketidakhadiran</div>
+              <table class="absen-mini">
+                <tr>
+                  <td>Sakit</td>
+                  <td style="width:6mm;text-align:center;">:</td>
+                  <td style="width:24mm;">${abs.sakit || 0} hari</td>
+                </tr>
+                <tr>
+                  <td>Izin</td>
+                  <td style="text-align:center;">:</td>
+                  <td>${abs.izin || 0} hari</td>
+                </tr>
+                <tr>
+                  <td>Tanpa Keterangan</td>
+                  <td style="text-align:center;">:</td>
+                  <td>${abs.alpa || 0} hari</td>
+                </tr>
+              </table>
+            </div>
+
+            <div>
+              <div class="sub-box-title">Catatan Wali Kelas</div>
+              <div class="catatan-box">
+                ${escapeHtml(s.catatanWali || 'Terus tingkatkan semangat belajar, kedisiplinan, dan keaktifan di kelas.')}
+              </div>
+            </div>
+          </div>
+
+          <div class="ttd-top-row">
+            <div class="ttd-cell">
+              <div>Mengetahui,<br>Orang Tua/Wali Murid</div>
+              <div class="ttd-space"></div>
+              <div class="ttd-line">(............................................)</div>
+            </div>
+            <div class="ttd-cell">
+              <div>${escapeHtml(tempatTanggal)}<br>Wali ${escapeHtml(raporData.kelas)}</div>
+              <div class="ttd-space"></div>
+              <div class="ttd-name">${escapeHtml(wali.nama)}</div>
+              <div>NIP ${escapeHtml(wali.nip)}</div>
+            </div>
+          </div>
+
+          <div class="ttd-kepsek-row">
+            <div class="ttd-cell">
+              <div>Mengetahui,<br>${escapeHtml(ks.jabatan || 'Plt. Kepala Sekolah')}</div>
+              <div class="ttd-space"></div>
+              <div class="ttd-name">${escapeHtml(ks.nama)}</div>
+              <div>NIP ${escapeHtml(ks.nip)}</div>
+            </div>
+          </div>
+        </section>
+      `;
+    }).join('');
+
+    const htmlLengkap = `<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>${escapeHtml(docTitle)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 11mm 13mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    html, body { margin: 0; padding: 0; background: #ffffff; color: #111111; font-family: Arial, Helvetica, sans-serif; font-size: 9pt; }
+    .rapor-page { width: 100%; max-width: 184mm; margin: 0 auto; page-break-after: always; break-after: page; }
+    .rapor-page:last-child { page-break-after: auto; break-after: auto; }
+    .rapor-title { text-align: center; font-size: 11.5pt; font-weight: 700; letter-spacing: 0.3px; padding-bottom: 2.5mm; border-bottom: 1.4pt solid #111111; margin-bottom: 3mm; }
+    .identitas-table { width: 100%; border-collapse: collapse; margin-bottom: 3.5mm; font-size: 8.8pt; }
+    .identitas-table td { padding: 0.9mm 1mm; vertical-align: top; }
+    .id-lbl { width: 32mm; color: #222; }
+    .id-sep { width: 3mm; }
+    .id-val { width: 57mm; }
+    .nilai-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8.6pt; }
+    .nilai-table th, .nilai-table td { border: 0.6pt solid #111111; padding: 1.4mm 2mm; vertical-align: middle; line-height: 1.25; }
+    .nilai-table thead th { background: #e8eef7; font-weight: 700; text-align: center; }
+    .group-row td { background: #f4f6f9; font-weight: 700; padding: 1.2mm 2mm; }
+    .total-row td { background: #f4f6f9; font-weight: 700; }
+    .c-no { text-align: center; }
+    .c-mapel { text-align: left; }
+    .c-nilai { text-align: center; font-weight: 700; font-size: 9.2pt; }
+    .c-ket { text-align: left; font-size: 8.1pt; }
+    .bottom-split { display: grid; grid-template-columns: 68mm 1fr; gap: 5mm; margin-top: 3.5mm; align-items: start; }
+    .sub-box-title { font-weight: 700; font-size: 8.8pt; margin-bottom: 1.2mm; }
+    .absen-mini { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
+    .absen-mini td { border: 0.6pt solid #111111; padding: 1.3mm 2mm; }
+    .catatan-box { border: 0.6pt solid #111111; min-height: 19mm; padding: 2mm 2.5mm; font-size: 8.5pt; line-height: 1.35; }
+    .ttd-top-row { display: grid; grid-template-columns: 1fr 1fr; margin-top: 5mm; text-align: center; font-size: 8.8pt; page-break-inside: avoid; }
+    .ttd-kepsek-row { display: flex; justify-content: center; margin-top: 3mm; text-align: center; font-size: 8.8pt; page-break-inside: avoid; }
+    .ttd-space { height: 14mm; }
+    .ttd-name { font-weight: 700; text-decoration: underline; }
+  </style>
+</head>
+<body>
+  ${pagesLengkap}
+</body>
+</html>`;
+
+    printHtmlDocument(htmlLengkap, { skipKop: true });
+    return;
+  }
 
   const renderMapelRows = (arr, s) => arr.map((m, idx) => {
     const val = s.nilaiMapel ? s.nilaiMapel[m.id_mapel] : null;
@@ -263,7 +472,7 @@ export function printLembarRaporPts({
       <section class="rapor-page">
         <div class="rapor-title">
           <div>LAPORAN PENILAIAN TENGAH SEMESTER</div>
-          <div>( RAPOR PTS )</div>
+          <div>(RAPOR PTS)</div>
         </div>
 
         <table class="identitas-table">
@@ -286,15 +495,15 @@ export function printLembarRaporPts({
           <tr>
             <td class="id-lbl">Sekolah</td>
             <td class="id-sep">:</td>
-            <td class="id-val">${escapeHtml(String(sekolah.nama || 'SDN 15 BUNGA PASANG').toUpperCase())}</td>
+            <td class="id-val">${escapeHtml(sekolah.nama || 'SDN 15 Bunga Pasang')}</td>
             <td class="id-lbl-r">Semester</td>
             <td class="id-sep">:</td>
-            <td class="id-val-r">${escapeHtml(semText)}</td>
+            <td class="id-val-r">${escapeHtml(semKode)}</td>
           </tr>
           <tr>
             <td class="id-lbl">Alamat</td>
             <td class="id-sep">:</td>
-            <td class="id-val">${escapeHtml(String(sekolah.alamat || 'JL. BUNGA PASANG I').toUpperCase())}</td>
+            <td class="id-val">${escapeHtml(sekolah.alamat || 'Jl. Bunga Pasang I')}</td>
             <td class="id-lbl-r">Tahun Pelajaran</td>
             <td class="id-sep">:</td>
             <td class="id-val-r">${escapeHtml(raporData.tahunPelajaran || '-')}</td>
@@ -310,7 +519,7 @@ export function printLembarRaporPts({
             </colgroup>
             <thead>
               <tr>
-                <th class="col-no">No</th>
+                <th class="col-no">No.</th>
                 <th class="col-mapel">Muatan Pelajaran</th>
                 ${hideNumbers ? '<th class="col-ket">Keterangan Capaian</th>' : '<th class="col-nilai">Nilai</th>'}
               </tr>
@@ -365,16 +574,16 @@ export function printLembarRaporPts({
             <div>${escapeHtml(tempatTanggal)}<br>Wali Kelas</div>
             <div class="ttd-space"></div>
             <div class="ttd-name">${escapeHtml(wali.nama)}</div>
-            <div>NIP. ${escapeHtml(wali.nip)}</div>
+            <div>NIP ${escapeHtml(wali.nip)}</div>
           </div>
         </div>
 
         <div class="ttd-kepsek-row">
           <div class="ttd-cell">
-            <div>Mengetahui<br>${escapeHtml(ks.jabatan || 'Plt. Kepala Sekolah')}</div>
+            <div>Mengetahui,<br>${escapeHtml(ks.jabatan || 'Plt. Kepala Sekolah')}</div>
             <div class="ttd-space"></div>
             <div class="ttd-name">${escapeHtml(ks.nama)}</div>
-            <div>NIP. ${escapeHtml(ks.nip)}</div>
+            <div>NIP ${escapeHtml(ks.nip)}</div>
           </div>
         </div>
       </section>
