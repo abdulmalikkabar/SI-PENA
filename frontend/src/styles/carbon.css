@@ -1,93 +1,110 @@
 /*
  * carbon.css
- * Implementasi DESIGN.md (IBM Carbon Design System) untuk SDN 15 Bunga Pasang.
- * Dial: ENERGY 1 / RHYTHM 2 / MOTION 1
- * Sudut 0px, batas 1px tegas, tanpa bayangan mengambang, kontras WCAG AA terverifikasi.
+ * Implementasi DESIGN.md (SISFO Corporate / FMS Design System v2.1.0 + Antislop) untuk SDN 15 Bunga Pasang.
+ * 100% font lokal tanpa CDN, geometri rapi (6px-10px), biru navy korporat (#1b4b91), kontras WCAG AA Light & Dark.
  */
 
 :root {
   color-scheme: light dark;
 
   /* Fallback nilai terang untuk browser lawas sebelum evaluasi light-dark() */
-  --canvas: #ffffff;
-  --surface-1: #f4f4f4;
-  --surface-2: #e8e8e8;
-  --surface-hover: #e5e5e5;
-  --surface-selected: #e5eeff;
-  --ink: #161616;
-  --ink-muted: #525252;
-  --ink-subtle: #6a6a6a;
-  --primary: #0f62fe;
-  --primary-hover: #0050e6;
-  --primary-active: #002d9c;
+  --canvas: #f5f6f8;
+  --surface-card: #ffffff;
+  --surface-1: #f5f6f8;
+  --surface-2: #e9ecf1;
+  --surface-hover: #e9ecf1;
+  --surface-selected: #e5efff;
+  --ink: #191c21;
+  --ink-muted: #5d6165;
+  --ink-label: #343840;
+  --ink-subtle: #646970;
+  --primary: #1b4b91;
+  --primary-hover: #143a73;
+  --primary-active: #0e2c59;
   --on-primary: #ffffff;
-  --link: #0043ce;
-  --hairline: #e0e0e0;
-  --hairline-strong: #8d8d8d;
-  --focus-ring: #0f62fe;
-  --header-bg: #161616;
-  --header-fg: #f4f4f4;
-  --header-border: #393939;
+  --link: #1d5fb8;
+  --hairline: #dcdee1;
+  --hairline-strong: #c2c6cc;
+  --focus-ring: #1b4b91;
+  --focus-halo: rgba(27, 75, 145, 0.16);
+  --header-bg: #ffffff;
+  --header-fg: #191c21;
+  --header-border: #dcdee1;
+  --card-shadow: 0 1px 2px rgba(25, 28, 33, 0.05);
+  --shadow-modal: 0 18px 40px -12px rgba(25, 28, 33, 0.26);
 
-  --status-ok-fg: #0e6027;
-  --status-ok-bg: #defbe6;
-  --status-ok-border: #198038;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
 
-  --status-warn-fg: #684e00;
-  --status-warn-bg: #fcf4d6;
-  --status-warn-border: #b28600;
+  --status-ok-fg: #16794a;
+  --status-ok-bg: #eaf5ef;
+  --status-ok-border: #b2dcc6;
 
-  --status-err-fg: #a2191f;
-  --status-err-bg: #fff1f1;
-  --status-err-border: #da1e28;
+  --status-warn-fg: #9a5700;
+  --status-warn-bg: #fbf4e6;
+  --status-warn-border: #e8cfa0;
 
-  --status-info-fg: #002d9c;
-  --status-info-bg: #edf5ff;
-  --status-info-border: #0f62fe;
+  --status-err-fg: #c8232c;
+  --status-err-bg: #fdeeee;
+  --status-err-border: #f4bec1;
 
-  --sunday-bg: #f9eded;
-  --sunday-fg: #8a181d;
+  --status-info-fg: #1b4b91;
+  --status-info-bg: #e5efff;
+  --status-info-border: #b6cef5;
 
-  /* Pasangan otomatis Light (Carbon White) & Dark (Carbon Gray-100) */
-  --canvas: light-dark(#ffffff, #161616);
-  --surface-1: light-dark(#f4f4f4, #262626);
-  --surface-2: light-dark(#e8e8e8, #333333);
-  --surface-hover: light-dark(#e5e5e5, #383838);
-  --surface-selected: light-dark(#e5eeff, #192a51);
-  --ink: light-dark(#161616, #f4f4f4);
-  --ink-muted: light-dark(#525252, #c6c6c6);
-  --ink-subtle: light-dark(#6a6a6a, #a8a8a8);
-  --primary-hover: light-dark(#0050e6, #0353e9);
-  --link: light-dark(#0043ce, #78a9ff);
-  --hairline: light-dark(#e0e0e0, #393939);
-  --hairline-strong: light-dark(#8d8d8d, #6f6f6f);
-  --focus-ring: light-dark(#0f62fe, #78a9ff);
+  --sunday-bg: #fdeeee;
+  --sunday-fg: #c8232c;
 
-  --status-ok-fg: light-dark(#0e6027, #6fdc8c);
-  --status-ok-bg: light-dark(#defbe6, #07230c);
-  --status-ok-border: light-dark(#198038, #24a148);
+  /* Pasangan otomatis Light (FMS Corporate) & Dark (WCAG AA) */
+  --canvas: light-dark(#f5f6f8, #111417);
+  --surface-card: light-dark(#ffffff, #171a1d);
+  --surface-1: light-dark(#f5f6f8, #23252a);
+  --surface-2: light-dark(#e9ecf1, #2c3037);
+  --surface-hover: light-dark(#e9ecf1, #2c3037);
+  --surface-selected: light-dark(#e5efff, #27374f);
+  --ink: light-dark(#191c21, #f2f3f5);
+  --ink-muted: light-dark(#5d6165, #aeb1b6);
+  --ink-label: light-dark(#343840, #d4d7dc);
+  --ink-subtle: light-dark(#646970, #9a9fa6);
+  --primary: light-dark(#1b4b91, #2d68be);
+  --primary-hover: light-dark(#143a73, #3c7ad4);
+  --primary-active: light-dark(#0e2c59, #22549e);
+  --link: light-dark(#1d5fb8, #8bb8f5);
+  --hairline: light-dark(#dcdee1, #3c4045);
+  --hairline-strong: light-dark(#c2c6cc, #4f545b);
+  --focus-ring: light-dark(#1b4b91, #8bb8f5);
+  --focus-halo: light-dark(rgba(27, 75, 145, 0.16), rgba(139, 184, 245, 0.24));
+  --header-bg: light-dark(#ffffff, #171a1d);
+  --header-fg: light-dark(#191c21, #f2f3f5);
+  --header-border: light-dark(#dcdee1, #3c4045);
+  --card-shadow: light-dark(0 1px 2px rgba(25, 28, 33, 0.05), 0 1px 3px rgba(0, 0, 0, 0.28));
 
-  --status-warn-fg: light-dark(#684e00, #f1c21b);
-  --status-warn-bg: light-dark(#fcf4d6, #241b00);
-  --status-warn-border: light-dark(#b28600, #d2a106);
+  --status-ok-fg: light-dark(#16794a, #5fd697);
+  --status-ok-bg: light-dark(#eaf5ef, #152e23);
+  --status-ok-border: light-dark(#b2dcc6, #255640);
 
-  --status-err-fg: light-dark(#a2191f, #ffb3b8);
-  --status-err-bg: light-dark(#fff1f1, #31090c);
-  --status-err-border: light-dark(#da1e28, #fa4d56);
+  --status-warn-fg: light-dark(#9a5700, #ffc65c);
+  --status-warn-bg: light-dark(#fbf4e6, #312915);
+  --status-warn-border: light-dark(#e8cfa0, #5e4d21);
 
-  --status-info-fg: light-dark(#002d9c, #a6c8ff);
-  --status-info-bg: light-dark(#edf5ff, #06173d);
-  --status-info-border: light-dark(#0f62fe, #4589ff);
+  --status-err-fg: light-dark(#c8232c, #ff8f87);
+  --status-err-bg: light-dark(#fdeeee, #3a1719);
+  --status-err-border: light-dark(#f4bec1, #732c30);
 
-  --sunday-bg: light-dark(#fff1f1, #2b1113);
-  --sunday-fg: light-dark(#a2191f, #ffb3b8);
+  --status-info-fg: light-dark(#1b4b91, #8bb8f5);
+  --status-info-bg: light-dark(#e5efff, #27374f);
+  --status-info-border: light-dark(#b6cef5, #3f587d);
 
-  --font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-mono: 'IBM Plex Mono', Consolas, 'Courier New', monospace;
+  --sunday-bg: light-dark(#fdeeee, #3a1719);
+  --sunday-fg: light-dark(#c8232c, #ff8f87);
 
-  --topbar-h: 48px;
-  --sidebar-w: 248px;
-  --sidebar-collapsed-w: 56px;
+  --font-sans: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Cascadia Mono', 'Consolas', ui-monospace, monospace;
+
+  --topbar-h: 56px;
+  --sidebar-w: 242px;
+  --sidebar-collapsed-w: 58px;
 }
 
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
@@ -188,41 +205,42 @@ p {
   letter-spacing: 0;
 }
 
-/* Tombol Carbon dengan sudut 0px dan tinggi sentuh minimal 44px. */
+/* Tombol FMS Corporate dengan radius 6px dan tinggi sentuh aksesibel. */
 .btn {
   display: inline-flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: center;
   gap: 8px;
   min-height: 44px;
-  padding: 10px 16px;
-  border-radius: 0;
-  border: 1px solid transparent;
+  padding: 9px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--hairline-strong);
   font-family: var(--font-sans);
   font-size: 0.875rem;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.29;
-  letter-spacing: 0.16px;
+  letter-spacing: 0;
   text-decoration: none;
-  background: var(--surface-2);
+  background: var(--surface-card);
   color: var(--ink);
 }
 
 .btn-lg {
-  min-height: 48px;
-  padding: 12px 20px;
+  min-height: 46px;
+  padding: 11px 20px;
   font-size: 0.9375rem;
 }
 
 .btn-sm {
-  min-height: 44px;
-  padding: 8px 12px;
+  min-height: 38px;
+  padding: 7px 12px;
   font-size: 0.8125rem;
 }
 
 .btn-primary {
   background: var(--primary);
   color: var(--on-primary);
+  border-color: transparent;
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -235,17 +253,18 @@ p {
 
 .btn-secondary {
   background: var(--ink);
-  color: var(--canvas);
+  color: var(--surface-card);
+  border-color: transparent;
 }
 
 .btn-secondary:hover:not(:disabled) {
-  opacity: 0.88;
+  opacity: 0.9;
 }
 
 .btn-tertiary {
-  background: var(--canvas);
+  background: var(--surface-card);
   color: var(--link);
-  border-color: var(--link);
+  border-color: var(--status-info-border);
 }
 
 .btn-tertiary:hover:not(:disabled) {
@@ -253,22 +272,24 @@ p {
 }
 
 .btn-ghost {
-  background: transparent;
-  color: var(--ink);
-  border-color: var(--hairline);
+  background: var(--surface-card);
+  color: var(--ink-label);
+  border-color: var(--hairline-strong);
 }
 
 .btn-ghost:hover:not(:disabled) {
   background: var(--surface-hover);
+  color: var(--ink);
 }
 
 .btn-danger {
-  background: #da1e28;
+  background: #c8232c;
   color: #ffffff;
+  border-color: transparent;
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: #b81921;
+  background: #a51b23;
 }
 
 /* Input minimal 16px mencegah auto-zoom di peramban seluler. */
@@ -280,9 +301,9 @@ p {
 
 .field label {
   font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--ink-muted);
-  letter-spacing: 0.16px;
+  font-weight: 600;
+  color: var(--ink-label);
+  letter-spacing: 0;
 }
 
 .field-hint {
@@ -300,12 +321,11 @@ input[type="email"],
 select,
 textarea {
   width: 100%;
-  min-height: 44px;
-  padding: 10px 14px;
-  border-radius: 0;
-  border: 0;
-  border-bottom: 1px solid var(--hairline-strong);
-  background-color: var(--surface-1);
+  min-height: 42px;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hairline-strong);
+  background-color: var(--surface-card);
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: 1rem; /* Wajib >=16px agar layar ponsel tidak auto-zoom */
@@ -320,12 +340,13 @@ textarea {
 input:focus,
 select:focus,
 textarea:focus {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
+  outline: none;
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 3px var(--focus-halo);
 }
 
 :is(input, select, textarea):is(:user-invalid, .user-invalid-fallback) {
-  border-bottom: 2px solid var(--status-err-border);
+  border-color: var(--status-err-border);
   background-color: var(--status-err-bg);
 }
 
@@ -346,20 +367,19 @@ textarea:focus {
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: stretch;
+  gap: 6px;
 }
 
 .input-group-pass .btn-toggle-pass {
-  min-height: 44px;
+  min-height: 42px;
   min-width: 88px;
   padding: 0 12px;
-  border: 0;
-  border-left: 1px solid var(--hairline);
-  border-bottom: 1px solid var(--hairline-strong);
-  border-radius: 0;
-  background: var(--surface-2);
-  color: var(--ink);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  color: var(--ink-label);
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .input-group-pass .btn-toggle-pass:hover {
@@ -390,13 +410,13 @@ textarea:focus {
 }
 
 .login-brand-panel {
-  background: #161616;
-  color: #f4f4f4;
+  background: #16294d;
+  color: #f2f5fa;
   padding: 48px 40px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  border-right: 1px solid #393939;
+  border-right: 1px solid #243b67;
 }
 
 .school-mark {
@@ -404,35 +424,36 @@ textarea:focus {
   align-items: center;
   gap: 12px;
   padding-bottom: 24px;
-  border-bottom: 1px solid #393939;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
 }
 
 .school-monogram {
   width: 44px;
   height: 44px;
-  background: #16294d;
-  border: 1px solid #a97c26;
+  background: #1b4b91;
+  border: 1px solid #c59b43;
+  border-radius: var(--radius-lg);
   color: #ffffff;
   display: grid;
   place-items: center;
-  font-weight: 600;
+  font-weight: 700;
   font-size: 0.9375rem;
   letter-spacing: 0.5px;
   flex-shrink: 0;
 }
 
 .login-brand-title {
-  font-size: clamp(1.75rem, 2.4vw, 2.25rem);
-  font-weight: 300;
-  line-height: 1.2;
+  font-size: clamp(1.65rem, 2.3vw, 2.1rem);
+  font-weight: 700;
+  line-height: 1.22;
   color: #ffffff;
   margin-top: 28px;
 }
 
 .login-brand-desc {
-  color: #c6c6c6;
+  color: #d2def2;
   font-size: 0.9375rem;
-  margin-top: 16px;
+  margin-top: 14px;
   line-height: 1.55;
 }
 
@@ -440,7 +461,7 @@ textarea:focus {
   list-style: none;
   padding: 0;
   margin: 32px 0 0;
-  border-top: 1px solid #393939;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
 }
 
 .login-spec-list li {
@@ -448,9 +469,9 @@ textarea:focus {
   justify-content: space-between;
   gap: 16px;
   padding: 12px 0;
-  border-bottom: 1px solid #262626;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   font-size: 0.875rem;
-  color: #c6c6c6;
+  color: #c5d4ec;
 }
 
 .login-spec-list strong {
@@ -474,8 +495,8 @@ textarea:focus {
 }
 
 .login-form-header h2 {
-  font-size: 1.75rem;
-  font-weight: 300;
+  font-size: 1.5rem;
+  font-weight: 700;
 }
 
 .login-form-header p {
@@ -487,14 +508,16 @@ textarea:focus {
 .login-form {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
 }
 
 .login-help-box {
-  margin-top: 28px;
+  margin-top: 24px;
   padding: 16px;
-  background: var(--surface-1);
+  background: var(--surface-card);
   border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--card-shadow);
   font-size: 0.8125rem;
   color: var(--ink-muted);
 }
@@ -542,7 +565,7 @@ textarea:focus {
   min-width: 48px;
   padding: 0 14px;
   background: transparent;
-  color: #f4f4f4;
+  color: var(--header-fg);
   border: 0;
   border-right: 1px solid var(--header-border);
   border-radius: 0;
@@ -551,11 +574,11 @@ textarea:focus {
   gap: 8px;
   font-family: var(--font-sans);
   font-size: 0.875rem;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .topbar-trigger:hover {
-  background: #262626;
+  background: var(--surface-hover);
 }
 
 .topbar-mobile-btn {
@@ -565,11 +588,11 @@ textarea:focus {
 .topbar-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 12px;
-  color: #ffffff;
+  gap: 8px;
+  padding: 0 14px;
+  color: var(--header-fg);
   text-decoration: none;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   flex: 1 1 0;
   min-width: 0;
   white-space: nowrap;
@@ -578,8 +601,9 @@ textarea:focus {
 }
 
 .topbar-brand-name {
-  font-weight: 600;
-  letter-spacing: 0.2px;
+  font-weight: 700;
+  color: var(--primary);
+  letter-spacing: -0.01em;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -587,44 +611,50 @@ textarea:focus {
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
   height: 100%;
+  padding-right: 8px;
   flex-shrink: 0;
 }
 
 .topbar-brand-prefix {
-  font-weight: 300;
-  color: #c6c6c6;
+  font-weight: 500;
+  color: var(--ink-muted);
 }
 
 .topbar-meta-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
-  background: #262626;
-  border: 1px solid #393939;
-  color: #f4f4f4;
+  padding: 5px 10px;
+  background: var(--surface-selected);
+  border: 1px solid var(--status-info-border);
+  border-radius: var(--radius-sm);
+  color: var(--status-info-fg);
   font-size: 0.75rem;
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .topbar-action-btn {
-  height: 44px;
-  min-width: 44px;
+  height: 38px;
+  min-width: 40px;
   padding: 0 12px;
-  background: transparent;
-  color: #f4f4f4;
-  border: 0;
+  background: var(--surface-card);
+  color: var(--ink-label);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-family: var(--font-sans);
   font-size: 0.8125rem;
+  font-weight: 600;
 }
 
 .topbar-action-btn:hover {
-  background: #262626;
+  background: var(--surface-hover);
+  color: var(--ink);
 }
 
 .workspace-grid {
@@ -638,25 +668,41 @@ textarea:focus {
 }
 
 .sidebar-rail {
-  background: var(--surface-1);
+  background: var(--surface-card);
   border-right: 1px solid var(--hairline);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 12px 0;
+  padding: 12px 8px;
 }
 
 .nav-group {
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .nav-group-label {
-  padding: 6px 16px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--ink-subtle);
-  letter-spacing: 0.32px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px 6px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  letter-spacing: 0.45px;
 }
+
+.sf-air-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.sf-air-dot.tone-blue { background: #1b4b91; }
+.sf-air-dot.tone-mint { background: #16794a; }
+.sf-air-dot.tone-amber { background: #c47a00; }
+.sf-air-dot.tone-neutral { background: #646970; }
 
 .workspace-grid.is-collapsed .nav-group-label,
 .workspace-grid.is-collapsed .nav-item-text,
@@ -673,63 +719,65 @@ textarea:focus {
 .nav-link {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  padding: 10px 16px;
-  color: var(--ink-muted);
+  gap: 10px;
+  min-height: 38px;
+  padding: 7px 10px;
+  margin-bottom: 2px;
+  border-radius: var(--radius-md);
+  color: var(--ink-label);
   text-decoration: none;
-  font-size: 0.875rem;
-  font-weight: 400;
-  border-left: 4px solid transparent;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  border: 1px solid transparent;
 }
 
 .workspace-grid.is-collapsed .nav-link {
   justify-content: center;
-  padding: 10px 0;
+  padding: 9px 0;
 }
 
 .nav-link:hover {
-  background: var(--surface-hover);
+  background: var(--surface-1);
   color: var(--ink);
 }
 
 .nav-link[aria-current="page"] {
-  background: var(--surface-selected);
-  color: var(--ink);
+  background: var(--primary);
+  color: var(--on-primary);
   font-weight: 600;
-  border-left-color: var(--primary);
 }
 
 .sidebar-user-card {
-  margin: 12px;
+  margin: 8px 2px 4px;
   padding: 12px;
-  background: var(--canvas);
+  background: var(--surface-1);
   border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
   font-size: 0.8125rem;
 }
 
 .sidebar-user-name {
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ink);
   word-break: break-word;
 }
 
 .sidebar-user-role {
-  margin-top: 4px;
+  margin-top: 3px;
   color: var(--ink-muted);
   font-size: 0.75rem;
 }
 
 .main-stage {
-  padding: 28px 32px 48px;
+  padding: 22px 26px 44px;
   min-width: 0;
   background: var(--canvas);
 }
 
 .app-footer {
-  background: var(--surface-1);
+  background: var(--surface-card);
   border-top: 1px solid var(--hairline);
-  padding: 14px 32px;
+  padding: 12px 26px;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -745,26 +793,28 @@ textarea:focus {
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  padding-bottom: 20px;
+  padding-bottom: 16px;
   border-bottom: 1px solid var(--hairline);
-  margin-bottom: 24px;
+  margin-bottom: 20px;
 }
 
 .page-eyebrow {
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
+  font-weight: 600;
   color: var(--ink-muted);
   margin-bottom: 4px;
 }
 
 .page-title {
-  font-size: clamp(1.5rem, 2.2vw, 2.125rem);
-  font-weight: 300;
-  line-height: 1.2;
+  font-size: clamp(1.375rem, 2vw, 1.75rem);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
 }
 
 .page-subtitle {
-  margin-top: 6px;
-  font-size: 0.9375rem;
+  margin-top: 4px;
+  font-size: 0.875rem;
   color: var(--ink-muted);
   max-width: 72ch;
 }
@@ -782,12 +832,13 @@ textarea:focus {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 16px;
+  padding: 12px 16px;
   border: 1px solid var(--status-info-border);
   border-left-width: 4px;
+  border-radius: var(--radius-md);
   background: var(--status-info-bg);
   color: var(--status-info-fg);
-  margin-bottom: 20px;
+  margin-bottom: 18px;
   font-size: 0.875rem;
 }
 
@@ -813,9 +864,10 @@ textarea:focus {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: 700;
   border: 1px solid var(--hairline-strong);
   background: var(--surface-1);
   color: var(--ink);
@@ -871,15 +923,18 @@ textarea:focus {
 }
 
 .panel {
-  background: var(--canvas);
+  background: var(--surface-card);
   border: 1px solid var(--hairline);
-  padding: 20px;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--card-shadow);
+  padding: 18px 20px;
 }
 
 .panel-muted {
-  background: var(--surface-1);
+  background: var(--surface-card);
   border: 1px solid var(--hairline);
-  padding: 20px;
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
 }
 
 .split-2col {
@@ -904,25 +959,30 @@ textarea:focus {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   border: 1px solid var(--hairline);
-  background: var(--surface-1);
-  margin-bottom: 24px;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--surface-card);
+  box-shadow: var(--card-shadow);
+  margin-bottom: 20px;
 }
 
 .summary-cell {
-  padding: 16px 20px;
+  padding: 15px 18px;
   border-right: 1px solid var(--hairline);
   border-bottom: 1px solid var(--hairline);
 }
 
 .summary-label {
   font-size: 0.75rem;
+  font-weight: 600;
   color: var(--ink-muted);
 }
 
 .summary-value {
-  font-size: 1.625rem;
-  font-weight: 300;
+  font-size: 1.5rem;
+  font-weight: 700;
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   margin-top: 4px;
   color: var(--ink);
 }
@@ -938,10 +998,12 @@ textarea:focus {
   flex-wrap: wrap;
   gap: 12px;
   align-items: flex-end;
-  padding: 16px;
-  background: var(--surface-1);
+  padding: 14px 16px;
+  background: var(--surface-card);
   border: 1px solid var(--hairline);
-  border-bottom: 0;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--card-shadow);
+  margin-bottom: 16px;
 }
 
 .toolbar-row .field {
@@ -951,15 +1013,15 @@ textarea:focus {
 
 .toolbar-row .field input,
 .toolbar-row .field select {
-  background: var(--canvas);
+  background: var(--surface-card);
 }
 
-/* Carbon Horizontal Tabs */
+/* Horizontal Tabs (FMS Corporate, tetap flex-wrap tanpa scrollbar horizontal) */
 .carbon-tabs {
   display: flex;
   flex-wrap: wrap;
   border-bottom: 1px solid var(--hairline);
-  margin-bottom: 20px;
+  margin-bottom: 18px;
   gap: 0 4px;
 }
 
@@ -967,25 +1029,27 @@ textarea:focus {
   flex: 0 1 auto;
   min-height: 44px;
   padding: 10px 16px;
-  background: var(--canvas);
+  background: transparent;
   color: var(--ink-muted);
   border: 0;
-  border-bottom: 2px solid transparent;
+  border-bottom: 3px solid transparent;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   font-family: var(--font-sans);
   font-size: 0.875rem;
-  font-weight: 400;
+  font-weight: 500;
   white-space: nowrap;
 }
 
 .carbon-tab:hover {
-  background: var(--surface-1);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
 .carbon-tab[aria-selected="true"] {
-  color: var(--ink);
-  font-weight: 600;
+  color: var(--primary);
+  font-weight: 700;
   border-bottom-color: var(--primary);
+  background: var(--surface-card);
 }
 
 /* Tabel Data Responsif & Sticky Matrix */
@@ -994,7 +1058,9 @@ textarea:focus {
   max-inline-size: 100%;
   max-block-size: min(620px, 78vh);
   border: 1px solid var(--hairline);
-  background: var(--canvas);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--card-shadow);
   container-type: inline-size;
 }
 
@@ -1018,11 +1084,11 @@ textarea:focus {
   position: sticky;
   inset-block-start: 0;
   z-index: 2;
-  background: var(--surface-2);
-  color: var(--ink);
-  font-weight: 600;
+  background: var(--surface-1);
+  color: var(--ink-label);
+  font-weight: 700;
   text-align: left;
-  padding: 12px 14px;
+  padding: 11px 14px;
   border-bottom: 1px solid var(--hairline-strong);
   border-right: 1px solid var(--hairline);
   white-space: nowrap;
@@ -1040,7 +1106,7 @@ textarea:focus {
   position: sticky;
   inset-inline-start: 0;
   z-index: 1;
-  background: var(--canvas);
+  background: var(--surface-card);
   font-weight: 600;
   text-align: left;
   white-space: nowrap;
@@ -1157,8 +1223,8 @@ textarea:focus {
   min-height: 44px;
   padding: 6px 10px;
   border: 1px solid var(--hairline-strong);
-  border-radius: 0;
-  background: var(--surface-1);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
   color: var(--ink);
   font-family: var(--font-mono);
   font-size: 0.875rem;
@@ -1244,6 +1310,7 @@ textarea:focus {
 /* Kotak unggah berkas Carbon dan tombol pemilih T/R e-Rapor. */
 .upload-dropzone {
   border: 1px dashed var(--hairline-strong);
+  border-radius: var(--radius-lg);
   background: var(--surface-1);
   padding: 20px;
   display: flex;
@@ -1261,7 +1328,7 @@ textarea:focus {
 
 .tr-cycle-group {
   display: inline-flex;
-  gap: 2px;
+  gap: 4px;
 }
 
 .tr-chip-btn {
@@ -1269,8 +1336,8 @@ textarea:focus {
   min-height: 44px;
   padding: 4px 8px;
   border: 1px solid var(--hairline-strong);
-  border-radius: 0;
-  background: var(--surface-1);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
   color: var(--ink);
   font-family: var(--font-mono);
   font-size: 0.875rem;
@@ -1312,7 +1379,9 @@ textarea:focus {
 .state-box {
   padding: 28px 24px;
   border: 1px solid var(--hairline);
-  background: var(--surface-1);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--card-shadow);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1321,7 +1390,7 @@ textarea:focus {
 
 .state-box-title {
   font-size: 1rem;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ink);
 }
 
@@ -1339,14 +1408,15 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background-color: rgba(22, 22, 22, 0.65);
+  background-color: rgba(25, 28, 33, 0.56);
 }
 
 .carbon-dialog {
   padding: 0;
-  border: 1px solid var(--hairline-strong);
-  border-radius: 0;
-  background: var(--canvas);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
+  background: var(--surface-card);
   color: var(--ink);
   width: min(560px, calc(100vw - 24px));
   max-height: calc(100svh - 32px);
@@ -1357,14 +1427,14 @@ dialog::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 20px;
-  background: var(--surface-1);
+  padding: 14px 20px;
+  background: var(--surface-card);
   border-bottom: 1px solid var(--hairline);
 }
 
 .carbon-dialog-head h1 {
-  font-size: 1.125rem;
-  font-weight: 600;
+  font-size: 1.0625rem;
+  font-weight: 700;
 }
 
 .carbon-dialog-body {
@@ -1379,7 +1449,7 @@ dialog::backdrop {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  padding: 16px 20px;
+  padding: 14px 20px;
   border-top: 1px solid var(--hairline);
   background: var(--surface-1);
 }
@@ -1390,12 +1460,12 @@ dialog::backdrop {
   margin: 0;
   padding: 0;
   border: 0;
-  border-right: 1px solid var(--hairline-strong);
+  border-right: 1px solid var(--hairline);
   border-radius: 0;
   width: min(290px, 84vw);
   height: 100svh;
   max-height: 100svh;
-  background: var(--surface-1);
+  background: var(--surface-card);
   color: var(--ink);
 }
 
@@ -1408,6 +1478,17 @@ dialog::backdrop {
   background: var(--header-bg);
   color: var(--header-fg);
   border-bottom: 1px solid var(--header-border);
+}
+
+/* Breakpoint laptop 13-14 inci sesuai SISFO Corporate */
+@media (max-width: 1366px) {
+  :root {
+    --sidebar-w: 218px;
+  }
+
+  .main-stage {
+    padding: 18px 20px 36px;
+  }
 }
 
 /* Reflow tiga tahap: tablet menengah, laci ponsel, dan tumpukan kolom tunggal. */

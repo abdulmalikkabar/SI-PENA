@@ -47,6 +47,7 @@ function getNavGroups(role) {
   const groups = [
     {
       title: 'Ringkasan & Data',
+      dot: 'tone-blue',
       items: [
         { hash: '#dashboard', label: 'Dashboard Progres', icon: 'dashboard' },
         { hash: '#roster', label: 'Roster Rekonsiliasi Kelas', icon: 'roster' }
@@ -54,6 +55,7 @@ function getNavGroups(role) {
     },
     {
       title: 'Penilaian & e-Rapor',
+      dot: 'tone-mint',
       items: [
         { hash: '#penilaian', label: 'Nilai Harian, TP & Formatif', icon: 'grade' },
         { hash: '#penilaian-pts', label: 'Input Nilai PTS (Mid)', icon: 'grade' },
@@ -65,6 +67,7 @@ function getNavGroups(role) {
     },
     {
       title: 'Kehadiran & Administrasi',
+      dot: 'tone-amber',
       items: [
         { hash: '#absen', label: 'Absensi & Cetak Daftar Hadir', icon: 'absen' },
         { hash: '#jurnal', label: 'Jurnal Harian Mengajar', icon: 'jurnal' },
@@ -76,6 +79,7 @@ function getNavGroups(role) {
   if (role === 'ADMIN') {
     groups.push({
       title: 'Administrasi Sistem',
+      dot: 'tone-neutral',
       items: [
         { hash: '#kalender', label: 'Kalender Pendidikan (6 Hari)', icon: 'calendar' },
         { hash: '#operator', label: 'Panel Operator Sekolah', icon: 'settings' }
@@ -113,7 +117,7 @@ function renderShellAndMount() {
   const navGroups = getNavGroups(user.role);
   const navGroupsHtml = navGroups.map(g => `
     <div class="nav-group">
-      <div class="nav-group-label">${escapeHtml(g.title)}</div>
+      <div class="nav-group-label"><span class="sf-air-dot ${g.dot || 'tone-neutral'}" aria-hidden="true"></span>${escapeHtml(g.title)}</div>
       ${renderNavListHtml(g.items, currentHash)}
     </div>
   `).join('');
