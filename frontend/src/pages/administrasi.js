@@ -691,7 +691,8 @@ export function renderAdministrasiPage(container, appState) {
           pertemuanKe: ptnKe,
           jpPertemuan: jpPtn,
           fokusPertemuan: dokDynamicSlot.querySelector('#ma-submateri')?.value.trim() || '',
-          catatanGuru: dokDynamicSlot.querySelector('#ma-catatan-ai')?.value.trim() || ''
+          catatanGuru: dokDynamicSlot.querySelector('#ma-catatan-ai')?.value.trim() || '',
+          wrapInCodeBlock: true
         });
         previewEl.value = prompt;
         return prompt;
