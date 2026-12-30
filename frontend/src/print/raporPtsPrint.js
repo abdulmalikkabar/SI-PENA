@@ -303,6 +303,11 @@ export function printLembarRaporPts({
 
         <div class="table-wrap">
           <table class="nilai-table">
+            <colgroup>
+              <col style="width:15mm;">
+              <col>
+              <col style="width:${hideNumbers ? '62mm' : '22mm'};">
+            </colgroup>
             <thead>
               <tr>
                 <th class="col-no">No</th>
@@ -317,6 +322,11 @@ export function printLembarRaporPts({
 
           ${pilihanDanMulok.length > 0 ? `
             <table class="nilai-table sub-table">
+              <colgroup>
+                <col style="width:15mm;">
+                <col>
+                <col style="width:${hideNumbers ? '62mm' : '22mm'};">
+              </colgroup>
               <tbody>
                 <tr class="sec-head-row">
                   <td colspan="3">MATA PELAJARAN PILIHAN</td>
@@ -328,6 +338,10 @@ export function printLembarRaporPts({
 
           ${!hideNumbers ? `
             <table class="nilai-table sub-table">
+              <colgroup>
+                <col>
+                <col style="width:22mm;">
+              </colgroup>
               <tbody>
                 <tr class="sec-head-row">
                   <td colspan="2">KETERANGAN</td>
