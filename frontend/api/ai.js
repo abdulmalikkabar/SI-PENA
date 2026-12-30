@@ -3,6 +3,7 @@ import { ApiError } from '../lib/hybrid/db.js';
 import { resolveActiveGeminiKey } from '../lib/hybrid/aiKeyStore.js';
 import { applySafeTypoFix, normalizeNoAtp, normalizeSemesterRoman, validateAtpRecord } from '../lib/atpEngine.js';
 import { defaultIsHariEfektif, normalizeIsoDate, normalizeKategoriKalender } from '../lib/kalenderEngine.js';
+import { buildModulAjarDraftFromAtp, extractFaseFromKelas, normalizeModulAjarPayload } from '../lib/modulAjarEngine.js';
 
 const GEMINI_MODELS = [
   'gemini-3.5-flash-lite',
@@ -249,6 +250,99 @@ export default async function aiHandler(req, res) {
 
       events.sort((a, b) => a.mulai.localeCompare(b.mulai));
       return ok({ model, events }, `AI mendeteksi ${events.length} agenda Kalender Pendidikan. Silakan periksa sebelum diterapkan.`);
+    }
+
+    if (action === 'generateModulAjar') {
+      const kelas = String(body.kelas || '').trim();
+      const mapel = String(body.mapel || '').trim();
+      const tahunPelajaran = String(body.tahunPelajaran || '2026/2027').trim();
+      const semester = normalizeSemesterRoman(body.semester || 'I');
+      const atpItem = (body.atpItem && typeof body.atpItem === 'object') ? body.atpItem : {};
+      const acuanJadwal = (body.acuanJadwal && typeof body.acuanJadwal === 'object') ? body.acuanJadwal : null;
+      const modelPembelajaran = String(body.modelPembelajaran || 'Problem Based Learning (PBL)').trim();
+      const catatanGuru = String(body.catatanGuru || '').trim().slice(0, 600);
+
+      if (!kelas || !mapel) {
+        return fail(400, 'INVALID_INPUT', 'Kelas dan mata pelajaran wajib diisi.');
+      }
+      if (!String(atpItem.tp || atpItem.tujuanPembelajaran || '').trim() && !String(atpItem.materi || '').trim()) {
+        return fail(400, 'INVALID_INPUT', 'Pilih minimal satu Tujuan Pembelajaran (ATP) atau isi topik materi.');
+      }
+
+      const baseDraft = buildModulAjarDraftFromAtp({
+        atpItem,
+        kelas,
+        mapel,
+        semester,
+        acuanJadwal,
+        modelPembelajaran
+      });
+      const p = baseDraft.payload;
+      const fase = extractFaseFromKelas(kelas);
+      const jumlahSoal = p.alokasiJp <= 2 ? '2 sampai 3' : '3 sampai 4';
+
+      const prompt = [
+        'Anda adalah penyusun Modul Ajar Pembelajaran Mendalam Kurikulum Merdeka SD Indonesia (UPT SDN 15 Bunga Pasang, Kab. Pesisir Selatan).',
+        'Susun Modul Ajar yang siap digunakan guru di kelas berdasarkan Data ATP berikut.',
+        '',
+        'DATA ACUAN:',
+        JSON.stringify({
+          tahunPelajaran,
+          semester,
+          kelas,
+          fase,
+          mapel,
+          noAtp: p.noAtp,
+          materi: p.materi,
+          subMateri: p.subMateri,
+          alokasiJp: p.alokasiJp,
+          totalMenit: p.totalMenit,
+          alokasiWaktu: p.alokasiWaktu,
+          modelPembelajaran,
+          capaianPembelajaran: p.capaianPembelajaran,
+          tujuanPembelajaran: p.tujuanPembelajaran,
+          kktp: p.kktp,
+          dimensiProfil: p.dimensiProfil,
+          catatanGuru
+        }),
+        '',
+        'ATURAN MUTU WAJIB:',
+        '1. Pertahankan rumusan tujuanPembelajaran dan kktp sesuai Data Acuan (jika kktp kosong, buatkan 2-3 indikator operasional selaras TP tanpa angka KKM).',
+        `2. Total durasi menit pada kegiatanAwal + tahapMemahami + tahapMengaplikasi + tahapMerefleksi harus tepat ${p.totalMenit} menit (${p.alokasiJp} JP x 35 menit). Cantumkan menit eksplisit di awal setiap tahap, misalnya "(15 menit)".`,
+        '3. Semua langkah pembelajaran ditulis sebagai tindakan nyata siswa (bernomor 1, 2, 3...), bukan kalimat umum.',
+        '4. Pada tahapMengaplikasi wajib memuat 3 jalur diferensiasi secara eksplisit: "murid yang memerlukan dukungan", "murid dengan kesiapan sesuai target", dan "murid yang memerlukan pengayaan".',
+        `5. Pada rencanaAsesmen wajib memuat: Asesmen Awal (singkat), Asesmen Formatif (${jumlahSoal} soal/tugas nyata beserta kunci/acuan jawaban), dan Asesmen Sumatif konkret yang selaras KKTP.`,
+        '6. Pada rubrikPenilaian berikan tepat 3 baris aspek penilaian dalam array string berformat tepat 5 kolom dipisahkan tanda "|": "Nama Aspek | Skor 4 (Sangat Baik) | Skor 3 (Baik) | Skor 2 (Cukup) | Skor 1 (Perlu Bimbingan)". Deskriptor harus operasional dan dapat diamati.',
+        '7. Pada lkpdRingkas sediakan Judul LKPD, Petunjuk Singkat, Stimulus/Bacaan Singkat yang utuh bila diperlukan, dan 2-4 tugas/pertanyaan siap cetak.',
+        '8. Gunakan sarana belajar realistis untuk SD dan sediakan alternatif non-digital pada pemanfaatanDigital.',
+        '9. Gunakan Bahasa Indonesia baku, ramah anak, tanpa format markdown (tanpa ** atau #), dan tanpa tanda em-dash.',
+        '',
+        'Kembalikan HANYA 1 objek JSON murni dengan struktur:',
+        '{"judul":"...","alokasiWaktu":"...","dimensiProfil":"...","modelPembelajaran":"...","capaianPembelajaran":"...","tujuanPembelajaran":"...","kktp":"...","praktikPedagogis":"...","kemitraanPembelajaran":"...","lingkunganBelajar":"...","pemanfaatanDigital":"...","kegiatanAwal":"...","tahapMemahami":"...","tahapMengaplikasi":"...","tahapMerefleksi":"...","rencanaAsesmen":"...","rubrikPenilaian":["Aspek 1 | ... | ... | ... | ...","Aspek 2 | ... | ... | ... | ...","Aspek 3 | ... | ... | ... | ..."],"sumberBelajar":"...","lkpdRingkas":"..."}'
+      ].join('\n');
+
+      const { model, data } = await callGeminiJson([{ text: prompt }], apiKey, 8192);
+      const judul = String(data?.judul || baseDraft.judul).replace(/\u2014|\u2013/g, '-').trim();
+      const payload = normalizeModulAjarPayload(
+        {
+          ...(data && typeof data === 'object' ? data : {}),
+          atpId: p.atpId,
+          noAtp: p.noAtp,
+          semester,
+          fase,
+          materi: p.materi,
+          subMateri: p.subMateri,
+          alokasiJp: p.alokasiJp,
+          jumlahPertemuan: p.jumlahPertemuan,
+          totalMenit: p.totalMenit
+        },
+        p
+      );
+
+      return ok(
+        { model, judul, payload },
+        `Draf Modul Ajar Pembelajaran Mendalam selesai disusun oleh AI (${model}). Silakan periksa sebelum disimpan.`
+      );
     }
 
     return fail(400, 'UNKNOWN_ACTION', `Action AI tidak dikenal: "${action}".`);

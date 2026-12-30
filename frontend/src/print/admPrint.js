@@ -1,5 +1,6 @@
 import { escapeHtml } from '../lib/ui.js';
 import { printHtmlDocument } from './absenPrint.js';
+import { parseRubrikRows } from '../../lib/modulAjarEngine.js';
 
 function kopSekolahHtml(config = {}, subTitle = '') {
   const nama = config.nama_sekolah || 'SDN 15 BUNGA PASANG';
@@ -68,17 +69,80 @@ export function printDokumenPembelajaran({
 
   let bodyHtml = '';
   if (dok.jenisDok === 'MODUL_AJAR') {
-    bodyHtml = `
-      <table class="tbl">
-        <tr><th style="width:48mm;">Judul / Topik</th><td><strong>${escapeHtml(dok.judul)}</strong></td></tr>
-        <tr><th>Alokasi Waktu</th><td>${escapeHtml(p.alokasiWaktu || '-')}</td></tr>
-        <tr><th>Dimensi Profil Lulusan</th><td>${escapeHtml(p.dimensiProfil || '-')}</td></tr>
-        <tr><th>Tujuan Pembelajaran</th><td style="white-space:pre-line;">${escapeHtml(p.tujuanPembelajaran || '-')}</td></tr>
-        <tr><th>1. Pengalaman Memahami</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMemahami || '-')}</td></tr>
-        <tr><th>2. Pengalaman Mengaplikasi</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMengaplikasi || '-')}</td></tr>
-        <tr><th>3. Pengalaman Merefleksi</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMerefleksi || '-')}</td></tr>
-        <tr><th>Rencana Asesmen</th><td style="white-space:pre-line;">${escapeHtml(p.rencanaAsesmen || '-')}</td></tr>
+    const rubrikRows = parseRubrikRows(p.rubrikPenilaian);
+    const desainRows = [
+      p.capaianPembelajaran ? `<tr><th style="width:44mm;">Capaian Pembelajaran</th><td style="white-space:pre-line;">${escapeHtml(p.capaianPembelajaran)}</td></tr>` : '',
+      `<tr><th style="width:44mm;">Tujuan Pembelajaran</th><td style="white-space:pre-line;">${escapeHtml(p.tujuanPembelajaran || '-')}</td></tr>`,
+      p.kktp ? `<tr><th>KKTP</th><td style="white-space:pre-line;">${escapeHtml(p.kktp)}</td></tr>` : '',
+      p.praktikPedagogis ? `<tr><th>Praktik Pedagogis</th><td style="white-space:pre-line;">${escapeHtml(p.praktikPedagogis)}</td></tr>` : '',
+      p.kemitraanPembelajaran ? `<tr><th>Kemitraan Pembelajaran</th><td style="white-space:pre-line;">${escapeHtml(p.kemitraanPembelajaran)}</td></tr>` : '',
+      p.lingkunganBelajar ? `<tr><th>Lingkungan Belajar</th><td style="white-space:pre-line;">${escapeHtml(p.lingkunganBelajar)}</td></tr>` : '',
+      p.pemanfaatanDigital ? `<tr><th>Pemanfaatan Digital</th><td style="white-space:pre-line;">${escapeHtml(p.pemanfaatanDigital)}</td></tr>` : ''
+    ].filter(Boolean).join('');
+
+    const rubrikHtml = rubrikRows.length > 0 ? `
+      <div class="sec-h">Rubrik Penilaian</div>
+      <table class="tbl tbl-rubrik">
+        <thead>
+          <tr>
+            <th style="width:18%;">Aspek</th>
+            <th style="width:20.5%;">Skor 4 (Sangat Baik)</th>
+            <th style="width:20.5%;">Skor 3 (Baik)</th>
+            <th style="width:20.5%;">Skor 2 (Cukup)</th>
+            <th style="width:20.5%;">Skor 1 (Perlu Bimbingan)</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rubrikRows.map((r) => `
+            <tr>
+              <td><strong>${escapeHtml(r.aspek)}</strong></td>
+              <td>${escapeHtml(r.skor4)}</td>
+              <td>${escapeHtml(r.skor3)}</td>
+              <td>${escapeHtml(r.skor2)}</td>
+              <td>${escapeHtml(r.skor1)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
       </table>
+    ` : (p.rubrikPenilaian ? `
+      <div class="sec-h">Rubrik Penilaian</div>
+      <table class="tbl"><tr><td style="white-space:pre-line;">${escapeHtml(p.rubrikPenilaian)}</td></tr></table>
+    ` : '');
+
+    bodyHtml = `
+      <div class="sec-h">A. Identitas Modul</div>
+      <table class="tbl">
+        <tr><th style="width:44mm;">Judul / Topik</th><td><strong>${escapeHtml(dok.judul)}</strong>${p.noAtp ? ` <span style="color:#444;">(ATP ${escapeHtml(p.noAtp)})</span>` : ''}</td></tr>
+        ${p.materi ? `<tr><th>Materi / Submateri</th><td>${escapeHtml(p.materi)}${p.subMateri ? ` / ${escapeHtml(p.subMateri)}` : ''}</td></tr>` : ''}
+        <tr><th>Alokasi Waktu</th><td>${escapeHtml(p.alokasiWaktu || '-')}</td></tr>
+        ${p.modelPembelajaran ? `<tr><th>Model Pembelajaran</th><td>${escapeHtml(p.modelPembelajaran)}</td></tr>` : ''}
+        <tr><th>Dimensi Profil Lulusan</th><td>${escapeHtml(p.dimensiProfil || '-')}</td></tr>
+      </table>
+
+      <div class="sec-h">B. Desain Pembelajaran</div>
+      <table class="tbl">${desainRows}</table>
+
+      <div class="sec-h">C. Pengalaman Belajar (Pembelajaran Mendalam)</div>
+      <table class="tbl">
+        ${p.kegiatanAwal ? `<tr><th style="width:44mm;">Kegiatan Awal</th><td style="white-space:pre-line;">${escapeHtml(p.kegiatanAwal)}</td></tr>` : ''}
+        <tr><th style="width:44mm;">1. Memahami</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMemahami || '-')}</td></tr>
+        <tr><th>2. Mengaplikasi</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMengaplikasi || '-')}</td></tr>
+        <tr><th>3. Merefleksi &amp; Penutup</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMerefleksi || '-')}</td></tr>
+      </table>
+
+      <div class="sec-h">D. Asesmen Pembelajaran</div>
+      <table class="tbl">
+        <tr><th style="width:44mm;">Rencana Asesmen</th><td style="white-space:pre-line;">${escapeHtml(p.rencanaAsesmen || '-')}</td></tr>
+      </table>
+      ${rubrikHtml}
+
+      ${(p.sumberBelajar || p.lkpdRingkas) ? `
+        <div class="sec-h">E. Media, Sumber Belajar, &amp; Lampiran LKPD</div>
+        <table class="tbl">
+          ${p.sumberBelajar ? `<tr><th style="width:44mm;">Media &amp; Sumber Belajar</th><td style="white-space:pre-line;">${escapeHtml(p.sumberBelajar)}</td></tr>` : ''}
+          ${p.lkpdRingkas ? `<tr><th style="width:44mm;">LKPD Ringkas</th><td style="white-space:pre-line;">${escapeHtml(p.lkpdRingkas)}</td></tr>` : ''}
+        </table>
+      ` : ''}
     `;
   } else if (dok.jenisDok === 'PROTA' || dok.jenisDok === 'PROMES') {
     const baris = Array.isArray(p.barisAlokasi) ? p.barisAlokasi : [];
@@ -135,9 +199,13 @@ export function printDokumenPembelajaran({
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body { margin: 0; font-family: Arial, sans-serif; font-size: 9.5pt; color: #111; line-height: 1.4; }
     .meta-bar { display: flex; justify-content: space-between; margin-bottom: 3mm; font-size: 9pt; background: #f4f6f9; padding: 2mm 3mm; border: 0.5pt solid #ccc; }
-    .tbl { width: 100%; border-collapse: collapse; }
-    .tbl th, .tbl td { border: 0.6pt solid #222; padding: 2mm 2.5mm; vertical-align: top; text-align: left; }
+    .sec-h { font-size: 9.5pt; font-weight: 700; color: #16294d; margin: 3.5mm 0 1.5mm; text-transform: uppercase; letter-spacing: 0.2px; page-break-after: avoid; }
+    .tbl { width: 100%; border-collapse: collapse; margin-bottom: 2mm; }
+    .tbl th, .tbl td { border: 0.6pt solid #222; padding: 1.8mm 2.3mm; vertical-align: top; text-align: left; }
+    .tbl tr { page-break-inside: avoid; }
     .tbl thead th, .tbl tr > th { background: #e8eef7; font-weight: 700; }
+    .tbl-rubrik { font-size: 8.3pt; }
+    .tbl-rubrik thead th { text-align: center; }
   </style>
 </head>
 <body>

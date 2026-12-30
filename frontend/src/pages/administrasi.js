@@ -1,10 +1,35 @@
-import { callApi, invalidateReadCache } from '../lib/api.js';
+import { callApi, getSession, invalidateReadCache } from '../lib/api.js';
 import { escapeHtml, openModal, iconSvg, announcePolite } from '../lib/ui.js';
+import { openAiSettingsModal } from '../lib/aiSettingsModal.js';
 import { printDokumenPembelajaran, printJadwalKelas, printInventarisKelas } from '../print/admPrint.js';
 import { renderJadwalPelajaranPanel } from './jadwalPelajaranPanel.js';
 import { renderAtpPanel } from './atpPanel.js';
 import { renderProtaPromesPanel } from './protaPromesPanel.js';
 import { triggerPrintKalender1Tahun } from '../print/kalenderPrint.js';
+import { isMapelApplicableForKelas } from '../../lib/jadwalEngine.js';
+import {
+  MODEL_PEMBELAJARAN_OPTIONS,
+  buildModulAjarDraftFromAtp,
+  normalizeModulAjarPayload
+} from '../../lib/modulAjarEngine.js';
+
+async function callAiApi(action, payload = {}) {
+  const sess = getSession();
+  const res = await fetch('/api/ai', {
+    method: 'POST',
+    mode: 'same-origin',
+    redirect: 'error',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, token: sess?.token || '', ...payload }),
+    signal: AbortSignal.timeout(55000)
+  });
+  const json = await res.json();
+  if (!json || json.ok !== true) {
+    throw new Error(json?.error || 'Permintaan AI gagal diproses.');
+  }
+  return json;
+}
 
 const HARI_6 = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
@@ -167,8 +192,8 @@ export function renderAdministrasiPage(container, appState) {
     </dialog>
 
     <dialog id="dok-del-dialog" class="carbon-dialog" closedby="any" aria-labelledby="dok-del-title">
-      <div class="carbon-dialog-head"><h1 id="dok-del-title">Hapus Dokumen Administrasi?</h1></div>
-      <div class="carbon-dialog-body"><p>Dokumen ini akan dihapus dari tab <code>pn_rpp_prota_promes</code>.</p></div>
+      <div class="carbon-dialog-head"><h1 id="dok-del-title">Hapus Dokumen Pembelajaran?</h1></div>
+      <div class="carbon-dialog-body"><p>Dokumen ini akan dihapus secara permanen dari arsip kelas.</p></div>
       <div class="carbon-dialog-foot">
         <button type="button" id="dok-del-cancel" class="btn btn-ghost" autofocus>Batal</button>
         <button type="button" id="dok-del-confirm" class="btn btn-danger">Hapus</button>
@@ -195,14 +220,123 @@ export function renderAdministrasiPage(container, appState) {
     if (msg) announcePolite(msg);
   }
 
+  let atpOptionsCache = [];
+  let acuanJadwalCache = null;
+  let modulMetaDraft = {};
+
+  function populateDokMapelOptions(currentValue = '') {
+    const allowed = mapelMeta.filter((m) => isMapelApplicableForKelas(m.mapel_db_gtk || m.nama_cetak_pts, selectedKelas));
+    const list = allowed.length > 0 ? allowed : mapelMeta;
+    dokMapelSel.innerHTML = list.map((m) => {
+      const v = m.mapel_db_gtk || m.nama_cetak_pts;
+      return `<option value="${escapeHtml(v)}">${escapeHtml(m.nama_cetak_pts)}</option>`;
+    }).join('');
+    const vals = list.map((m) => m.mapel_db_gtk || m.nama_cetak_pts);
+    if (currentValue && vals.includes(currentValue)) {
+      dokMapelSel.value = currentValue;
+    } else if (vals.length > 0) {
+      dokMapelSel.value = vals[0];
+    }
+  }
+
+  async function loadAtpOptionsForModul(preselectAtpId = '') {
+    const atpSel = dokDynamicSlot.querySelector('#ma-atp-sel');
+    const infoEl = dokDynamicSlot.querySelector('#ma-atp-info');
+    if (!atpSel) return;
+    atpSel.innerHTML = '<option value="">Memuat Data ATP...</option>';
+    atpSel.disabled = true;
+    try {
+      const res = await callApi('getAtpList', {
+        kelas: selectedKelas,
+        mapel: dokMapelSel.value,
+        tahunPelajaran: tp,
+        semester: sem
+      });
+      atpOptionsCache = Array.isArray(res?.items) ? res.items : [];
+      acuanJadwalCache = res?.acuanJadwal || null;
+
+      if (atpOptionsCache.length === 0) {
+        atpSel.innerHTML = '<option value="">Belum ada Data ATP untuk mapel & semester ini</option>';
+        if (infoEl) infoEl.textContent = 'Isi Data ATP di tab 2. Data ATP terlebih dahulu, atau isi form Modul Ajar secara manual.';
+      } else {
+        atpSel.innerHTML = [
+          '<option value="">-- Pilih Tujuan Pembelajaran (ATP) --</option>',
+          ...atpOptionsCache.map((it) => {
+            const label = `${it.noAtp || '-'} | ${String(it.materi || it.tp || '').slice(0, 68)} (${it.alokasiJp || 2} JP)`;
+            return `<option value="${escapeHtml(it.id)}" ${it.id === preselectAtpId ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+          })
+        ].join('');
+        const jjmInfo = acuanJadwalCache?.jpPerMinggu
+          ? `Acuan Jadwal: ${acuanJadwalCache.jpPerMinggu} JP/minggu (pola ${acuanJadwalCache.polaPertemuan || '-'}).`
+          : 'Alokasi waktu dihitung otomatis (1 JP = 35 menit).';
+        if (infoEl) infoEl.textContent = `${atpOptionsCache.length} TP tersedia di Semester ${sem}. ${jjmInfo}`;
+      }
+    } catch (err) {
+      atpOptionsCache = [];
+      atpSel.innerHTML = '<option value="">Gagal memuat Data ATP</option>';
+      if (infoEl) infoEl.textContent = err.message;
+    } finally {
+      atpSel.disabled = false;
+    }
+  }
+
   /* Form Dinamis Dokumen Pembelajaran */
   function renderDynamicDokFields(jenis, payload = {}) {
     if (jenis === 'MODUL_AJAR') {
+      modulMetaDraft = {
+        atpId: payload.atpId || '',
+        noAtp: payload.noAtp || '',
+        semester: payload.semester || sem,
+        fase: payload.fase || '',
+        materi: payload.materi || '',
+        subMateri: payload.subMateri || '',
+        alokasiJp: payload.alokasiJp || 0,
+        jumlahPertemuan: payload.jumlahPertemuan || 0,
+        totalMenit: payload.totalMenit || 0
+      };
+      const selectedModel = payload.modelPembelajaran || MODEL_PEMBELAJARAN_OPTIONS[0];
       dokDynamicSlot.innerHTML = `
+        <div class="panel-muted" style="margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+            <strong style="font-size:0.8125rem;">Sumber Data ATP &amp; Susun Otomatis (AI)</strong>
+            <button type="button" id="ma-btn-ai-cfg" class="btn btn-ghost btn-sm">
+              ${iconSvg('settings')}
+              <span>Pengaturan AI</span>
+            </button>
+          </div>
+          <div class="field" style="margin-bottom:8px;">
+            <label for="ma-atp-sel">Pilih TP dari Data ATP (Semester ${escapeHtml(sem)})</label>
+            <select id="ma-atp-sel" style="background:var(--canvas);"></select>
+            <div id="ma-atp-info" class="field-hint">Memuat Data ATP...</div>
+          </div>
+          <div class="split-2col">
+            <div class="field">
+              <label for="ma-model">Model Pembelajaran</label>
+              <select id="ma-model" style="background:var(--canvas);">
+                ${MODEL_PEMBELAJARAN_OPTIONS.map((m) => `<option value="${escapeHtml(m)}" ${m === selectedModel ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label for="ma-catatan-ai">Catatan Khusus untuk AI (Opsional)</label>
+              <input type="text" id="ma-catatan-ai" style="background:var(--canvas);" placeholder="Contoh: gunakan konteks sekitar sekolah, tanpa proyektor">
+            </div>
+          </div>
+          <div class="dialog-btn-grid" style="margin-top:8px;">
+            <button type="button" id="ma-btn-fill-atp" class="btn btn-secondary btn-sm">
+              ${iconSvg('refresh')}
+              <span>Isi dari Data ATP</span>
+            </button>
+            <button type="button" id="ma-btn-gen-ai" class="btn btn-primary btn-sm">
+              <span>Susun Lengkap dengan AI</span>
+            </button>
+          </div>
+          <div id="ma-ai-status" style="margin-top:8px;"></div>
+        </div>
+
         <div class="split-2col">
           <div class="field">
             <label for="ma-alokasi">Alokasi Waktu (JP / Pertemuan)</label>
-            <input type="text" id="ma-alokasi" value="${escapeHtml(payload.alokasiWaktu || '2 Pertemuan (4 x 35 menit)')}">
+            <input type="text" id="ma-alokasi" value="${escapeHtml(payload.alokasiWaktu || '2 JP (1 Pertemuan, 70 menit)')}">
           </div>
           <div class="field">
             <label for="ma-dimensi">Target 8 Dimensi Profil Lulusan</label>
@@ -210,26 +344,199 @@ export function renderAdministrasiPage(container, appState) {
           </div>
         </div>
         <div class="field">
-          <label for="ma-tp">Tujuan Pembelajaran</label>
-          <textarea id="ma-tp" placeholder="Rumusan Tujuan Pembelajaran yang ingin dicapai">${escapeHtml(payload.tujuanPembelajaran || '')}</textarea>
+          <label for="ma-tp">Tujuan Pembelajaran (TP)</label>
+          <textarea id="ma-tp" rows="2" placeholder="Rumusan Tujuan Pembelajaran yang ingin dicapai">${escapeHtml(payload.tujuanPembelajaran || '')}</textarea>
+        </div>
+        <div class="field">
+          <label for="ma-kktp">Kriteria Ketercapaian Tujuan Pembelajaran (KKTP)</label>
+          <textarea id="ma-kktp" rows="2" placeholder="Indikator ketercapaian operasional selaras TP">${escapeHtml(payload.kktp || '')}</textarea>
+        </div>
+
+        <details style="margin:10px 0;border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 12px;background:var(--surface);">
+          <summary style="cursor:pointer;font-weight:600;font-size:0.8125rem;">Kerangka Desain Pembelajaran (CP, Pedagogis, Kemitraan, Lingkungan, Digital)</summary>
+          <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
+            <div class="field">
+              <label for="ma-cp">Capaian Pembelajaran (CP)</label>
+              <textarea id="ma-cp" rows="2" placeholder="Opsional: kutipan CP fase terkait">${escapeHtml(payload.capaianPembelajaran || '')}</textarea>
+            </div>
+            <div class="split-2col">
+              <div class="field">
+                <label for="ma-pedagogis">Praktik Pedagogis</label>
+                <textarea id="ma-pedagogis" rows="2">${escapeHtml(payload.praktikPedagogis || '')}</textarea>
+              </div>
+              <div class="field">
+                <label for="ma-kemitraan">Kemitraan Pembelajaran</label>
+                <textarea id="ma-kemitraan" rows="2">${escapeHtml(payload.kemitraanPembelajaran || '')}</textarea>
+              </div>
+            </div>
+            <div class="split-2col">
+              <div class="field">
+                <label for="ma-lingkungan">Lingkungan Belajar</label>
+                <textarea id="ma-lingkungan" rows="2">${escapeHtml(payload.lingkunganBelajar || '')}</textarea>
+              </div>
+              <div class="field">
+                <label for="ma-digital">Pemanfaatan Digital &amp; Alternatif Non-Digital</label>
+                <textarea id="ma-digital" rows="2">${escapeHtml(payload.pemanfaatanDigital || '')}</textarea>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <div class="field">
+          <label for="ma-awal">Kegiatan Awal / Pembukaan</label>
+          <textarea id="ma-awal" rows="2" placeholder="Salam, doa, apersepsi, pertanyaan pemantik, asesmen awal">${escapeHtml(payload.kegiatanAwal || '')}</textarea>
         </div>
         <div class="field">
           <label for="ma-memahami">1. Pengalaman Belajar: Memahami (Berkesadaran, Bermakna, Menggembirakan)</label>
-          <textarea id="ma-memahami" placeholder="Aktivitas eksplorasi konsep, pertanyaan pemantik, dan konstruksi pemahaman awal">${escapeHtml(payload.tahapMemahami || '')}</textarea>
+          <textarea id="ma-memahami" rows="3" placeholder="Aktivitas eksplorasi konsep, stimulus, dan konstruksi pemahaman awal">${escapeHtml(payload.tahapMemahami || '')}</textarea>
         </div>
         <div class="field">
-          <label for="ma-mengaplikasi">2. Pengalaman Belajar: Mengaplikasi</label>
-          <textarea id="ma-mengaplikasi" placeholder="Aktivitas pemecahan masalah nyata, praktik/proyek kontekstual siswa">${escapeHtml(payload.tahapMengaplikasi || '')}</textarea>
+          <label for="ma-mengaplikasi">2. Pengalaman Belajar: Mengaplikasi (termasuk Diferensiasi)</label>
+          <textarea id="ma-mengaplikasi" rows="4" placeholder="Aktivitas pemecahan masalah nyata, praktik kontekstual, dan 3 jalur diferensiasi">${escapeHtml(payload.tahapMengaplikasi || '')}</textarea>
         </div>
         <div class="field">
-          <label for="ma-merefleksi">3. Pengalaman Belajar: Merefleksi</label>
-          <textarea id="ma-merefleksi" placeholder="Evaluasi diri siswa atas proses belajar dan koneksi ke kehidupan sehari-hari">${escapeHtml(payload.tahapMerefleksi || '')}</textarea>
+          <label for="ma-merefleksi">3. Pengalaman Belajar: Merefleksi &amp; Penutup</label>
+          <textarea id="ma-merefleksi" rows="3" placeholder="Evaluasi diri siswa, koneksi kehidupan nyata, dan penutup">${escapeHtml(payload.tahapMerefleksi || '')}</textarea>
         </div>
         <div class="field">
-          <label for="ma-asesmen">Rencana Asesmen (Awal, Formatif Proses, &amp; Sumatif)</label>
-          <textarea id="ma-asesmen" placeholder="Teknik dan instrumen asesmen yang digunakan">${escapeHtml(payload.rencanaAsesmen || '')}</textarea>
+          <label for="ma-asesmen">Rencana Asesmen (Awal, Formatif &amp; Kunci, Sumatif)</label>
+          <textarea id="ma-asesmen" rows="4" placeholder="Teknik, soal/tugas formatif beserta acuan jawaban, dan asesmen sumatif">${escapeHtml(payload.rencanaAsesmen || '')}</textarea>
+        </div>
+        <div class="field">
+          <label for="ma-rubrik">Rubrik Penilaian (Format: Aspek | Skor 4 | Skor 3 | Skor 2 | Skor 1)</label>
+          <textarea id="ma-rubrik" rows="3" placeholder="Satu aspek per baris dipisahkan tanda |">${escapeHtml(payload.rubrikPenilaian || '')}</textarea>
+        </div>
+        <div class="field">
+          <label for="ma-sumber">Media &amp; Sumber Belajar</label>
+          <textarea id="ma-sumber" rows="2" placeholder="Buku teks, alat peraga konkret, dan media pembelajaran">${escapeHtml(payload.sumberBelajar || '')}</textarea>
+        </div>
+        <div class="field">
+          <label for="ma-lkpd">LKPD Ringkas Siap Cetak</label>
+          <textarea id="ma-lkpd" rows="4" placeholder="Judul LKPD, petunjuk singkat, stimulus/bacaan, dan daftar tugas siswa">${escapeHtml(payload.lkpdRingkas || '')}</textarea>
         </div>
       `;
+
+      const applyModulValuesToDom = (judulText, nextPayload) => {
+        if (judulText) container.querySelector('#dok-f-judul').value = judulText;
+        modulMetaDraft = {
+          atpId: nextPayload.atpId || '',
+          noAtp: nextPayload.noAtp || '',
+          semester: nextPayload.semester || sem,
+          fase: nextPayload.fase || '',
+          materi: nextPayload.materi || '',
+          subMateri: nextPayload.subMateri || '',
+          alokasiJp: nextPayload.alokasiJp || 0,
+          jumlahPertemuan: nextPayload.jumlahPertemuan || 0,
+          totalMenit: nextPayload.totalMenit || 0
+        };
+        const setVal = (sel, val) => {
+          const el = dokDynamicSlot.querySelector(sel);
+          if (el) el.value = val || '';
+        };
+        setVal('#ma-alokasi', nextPayload.alokasiWaktu);
+        setVal('#ma-dimensi', nextPayload.dimensiProfil);
+        setVal('#ma-model', nextPayload.modelPembelajaran || MODEL_PEMBELAJARAN_OPTIONS[0]);
+        setVal('#ma-cp', nextPayload.capaianPembelajaran);
+        setVal('#ma-tp', nextPayload.tujuanPembelajaran);
+        setVal('#ma-kktp', nextPayload.kktp);
+        setVal('#ma-pedagogis', nextPayload.praktikPedagogis);
+        setVal('#ma-kemitraan', nextPayload.kemitraanPembelajaran);
+        setVal('#ma-lingkungan', nextPayload.lingkunganBelajar);
+        setVal('#ma-digital', nextPayload.pemanfaatanDigital);
+        setVal('#ma-awal', nextPayload.kegiatanAwal);
+        setVal('#ma-memahami', nextPayload.tahapMemahami);
+        setVal('#ma-mengaplikasi', nextPayload.tahapMengaplikasi);
+        setVal('#ma-merefleksi', nextPayload.tahapMerefleksi);
+        setVal('#ma-asesmen', nextPayload.rencanaAsesmen);
+        setVal('#ma-rubrik', nextPayload.rubrikPenilaian);
+        setVal('#ma-sumber', nextPayload.sumberBelajar);
+        setVal('#ma-lkpd', nextPayload.lkpdRingkas);
+      };
+
+      const setAiStatus = (msg, kind = 'is-info') => {
+        const slot = dokDynamicSlot.querySelector('#ma-ai-status');
+        if (slot) slot.innerHTML = msg ? `<div class="notice-banner ${kind}">${escapeHtml(msg)}</div>` : '';
+      };
+
+      const getSelectedAtpItem = () => {
+        const selId = dokDynamicSlot.querySelector('#ma-atp-sel')?.value || '';
+        const found = atpOptionsCache.find((x) => x.id === selId);
+        if (found) return found;
+        const tpManual = dokDynamicSlot.querySelector('#ma-tp')?.value.trim() || '';
+        const judulManual = container.querySelector('#dok-f-judul')?.value.trim() || '';
+        if (tpManual || judulManual) {
+          return {
+            id: modulMetaDraft.atpId || '',
+            noAtp: modulMetaDraft.noAtp || '',
+            tp: tpManual,
+            kktp: dokDynamicSlot.querySelector('#ma-kktp')?.value.trim() || '',
+            materi: modulMetaDraft.materi || judulManual,
+            alokasiJp: modulMetaDraft.alokasiJp || 2,
+            dimensiProfil: dokDynamicSlot.querySelector('#ma-dimensi')?.value.trim() || '',
+            capaianPembelajaran: dokDynamicSlot.querySelector('#ma-cp')?.value.trim() || ''
+          };
+        }
+        return null;
+      };
+
+      dokDynamicSlot.querySelector('#ma-btn-ai-cfg')?.addEventListener('click', () => {
+        openAiSettingsModal({ user });
+      });
+
+      dokDynamicSlot.querySelector('#ma-btn-fill-atp')?.addEventListener('click', () => {
+        const selId = dokDynamicSlot.querySelector('#ma-atp-sel')?.value || '';
+        const picked = atpOptionsCache.find((x) => x.id === selId);
+        if (!picked) {
+          setAiStatus('Pilih salah satu TP dari dropdown Data ATP terlebih dahulu.', 'is-warning');
+          return;
+        }
+        const draft = buildModulAjarDraftFromAtp({
+          atpItem: picked,
+          kelas: selectedKelas,
+          mapel: dokMapelSel.value,
+          semester: sem,
+          acuanJadwal: acuanJadwalCache,
+          modelPembelajaran: dokDynamicSlot.querySelector('#ma-model')?.value
+        });
+        applyModulValuesToDom(draft.judul, draft.payload);
+        setAiStatus(`Draf Modul Ajar diisi dari ATP ${picked.noAtp || ''} (${draft.payload.alokasiWaktu}).`, 'is-success');
+      });
+
+      dokDynamicSlot.querySelector('#ma-btn-gen-ai')?.addEventListener('click', async (e) => {
+        const picked = getSelectedAtpItem();
+        if (!picked) {
+          setAiStatus('Pilih satu TP dari Data ATP atau isi Tujuan Pembelajaran terlebih dahulu.', 'is-warning');
+          return;
+        }
+        const btn = e.currentTarget;
+        const fillBtn = dokDynamicSlot.querySelector('#ma-btn-fill-atp');
+        btn.disabled = true;
+        if (fillBtn) fillBtn.disabled = true;
+        btn.textContent = 'Menyusun dengan AI...';
+        setAiStatus('Gemini AI sedang menyusun Modul Ajar Pembelajaran Mendalam (10-25 detik)...', 'is-info');
+        try {
+          const res = await callAiApi('generateModulAjar', {
+            kelas: selectedKelas,
+            mapel: dokMapelSel.value,
+            tahunPelajaran: tp,
+            semester: sem,
+            atpItem: picked,
+            acuanJadwal: acuanJadwalCache,
+            modelPembelajaran: dokDynamicSlot.querySelector('#ma-model')?.value || MODEL_PEMBELAJARAN_OPTIONS[0],
+            catatanGuru: dokDynamicSlot.querySelector('#ma-catatan-ai')?.value.trim() || ''
+          });
+          applyModulValuesToDom(res.data?.judul, res.data?.payload || {});
+          setAiStatus(res.message || 'Modul Ajar selesai disusun oleh AI. Silakan tinjau lalu klik Simpan Dokumen.', 'is-success');
+        } catch (err) {
+          setAiStatus(err.message, 'is-error');
+        } finally {
+          btn.disabled = false;
+          if (fillBtn) fillBtn.disabled = false;
+          btn.textContent = 'Susun Lengkap dengan AI';
+        }
+      });
+
+      loadAtpOptionsForModul(payload.atpId || '');
       return;
     }
 
@@ -373,15 +680,27 @@ export function renderAdministrasiPage(container, appState) {
 
   function collectDokPayload(jenis) {
     if (jenis === 'MODUL_AJAR') {
-      return {
+      return normalizeModulAjarPayload({
+        ...modulMetaDraft,
         alokasiWaktu: dokDynamicSlot.querySelector('#ma-alokasi')?.value.trim() || '',
         dimensiProfil: dokDynamicSlot.querySelector('#ma-dimensi')?.value.trim() || '',
+        modelPembelajaran: dokDynamicSlot.querySelector('#ma-model')?.value.trim() || '',
+        capaianPembelajaran: dokDynamicSlot.querySelector('#ma-cp')?.value.trim() || '',
         tujuanPembelajaran: dokDynamicSlot.querySelector('#ma-tp')?.value.trim() || '',
+        kktp: dokDynamicSlot.querySelector('#ma-kktp')?.value.trim() || '',
+        praktikPedagogis: dokDynamicSlot.querySelector('#ma-pedagogis')?.value.trim() || '',
+        kemitraanPembelajaran: dokDynamicSlot.querySelector('#ma-kemitraan')?.value.trim() || '',
+        lingkunganBelajar: dokDynamicSlot.querySelector('#ma-lingkungan')?.value.trim() || '',
+        pemanfaatanDigital: dokDynamicSlot.querySelector('#ma-digital')?.value.trim() || '',
+        kegiatanAwal: dokDynamicSlot.querySelector('#ma-awal')?.value.trim() || '',
         tahapMemahami: dokDynamicSlot.querySelector('#ma-memahami')?.value.trim() || '',
         tahapMengaplikasi: dokDynamicSlot.querySelector('#ma-mengaplikasi')?.value.trim() || '',
         tahapMerefleksi: dokDynamicSlot.querySelector('#ma-merefleksi')?.value.trim() || '',
-        rencanaAsesmen: dokDynamicSlot.querySelector('#ma-asesmen')?.value.trim() || ''
-      };
+        rencanaAsesmen: dokDynamicSlot.querySelector('#ma-asesmen')?.value.trim() || '',
+        rubrikPenilaian: dokDynamicSlot.querySelector('#ma-rubrik')?.value.trim() || '',
+        sumberBelajar: dokDynamicSlot.querySelector('#ma-sumber')?.value.trim() || '',
+        lkpdRingkas: dokDynamicSlot.querySelector('#ma-lkpd')?.value.trim() || ''
+      });
     }
     if (jenis === 'PROTA' || jenis === 'PROMES') {
       const pekanEfektif = Number(dokDynamicSlot.querySelector('#pr-pekan')?.value || 0);
@@ -412,7 +731,7 @@ export function renderAdministrasiPage(container, appState) {
     const jenis = item ? item.jenisDok : (filterJenisDok || 'MODUL_AJAR');
     container.querySelector('#dok-f-id').value = item ? item.id : '';
     dokJenisSel.value = jenis;
-    dokMapelSel.value = item ? item.mapel : selectedMapel;
+    populateDokMapelOptions(item ? item.mapel : selectedMapel);
     container.querySelector('#dok-f-judul').value = item ? item.judul : '';
     renderDynamicDokFields(jenis, item ? (item.payload || {}) : {});
     openModal(dokDialog);
@@ -904,6 +1223,12 @@ export function renderAdministrasiPage(container, appState) {
 
   dokJenisSel.addEventListener('change', () => {
     renderDynamicDokFields(dokJenisSel.value, {});
+  });
+
+  dokMapelSel.addEventListener('change', () => {
+    if (dokJenisSel.value === 'MODUL_AJAR') {
+      loadAtpOptionsForModul('');
+    }
   });
 
   dokForm.addEventListener('submit', async (e) => {
