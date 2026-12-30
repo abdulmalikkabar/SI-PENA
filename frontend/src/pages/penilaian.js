@@ -341,7 +341,7 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
           <div class="split-2col">
             <div class="field">
               <label for="nh-f-nama">Nama Kolom (Singkat)</label>
-              <input type="text" id="nh-f-nama" required data-error="nh-f-nama-err" placeholder="Contoh: SLM 1 atau Sumatif Bab 1">
+              <input type="text" id="nh-f-nama" required data-error="nh-f-nama-err" placeholder="Otomatis dari Kode TP (mis. TP-1)">
               <div id="nh-f-nama-err" class="error-msg">Nama kolom penilaian wajib diisi.</div>
             </div>
             <div class="field">
@@ -874,9 +874,15 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
     tpSel.innerHTML = `<option value="">Tanpa pengaitan TP spesifik</option>` +
       tps.map(t => `<option value="${escapeHtml(t.idTp)}">${escapeHtml(t.kodeTp)} - ${escapeHtml(t.deskripsiTp.slice(0, 48))}</option>`).join('');
 
+    const usedTpIds = new Set((rekapBundle.harian?.headers || []).map(h => h.idTp).filter(Boolean));
+    const defaultTp = tps.find(t => !usedTpIds.has(t.idTp)) || tps[0] || null;
+
     container.querySelector('#nh-f-id').value = colObj ? colObj.idPenilaian : '';
-    container.querySelector('#nh-f-nama').value = colObj ? colObj.namaKolom : `SLM ${(rekapBundle.harian?.headers?.length || 0) + 1}`;
-    tpSel.value = colObj ? (colObj.idTp || '') : (tps[0]?.idTp || '');
+    tpSel.value = colObj ? (colObj.idTp || '') : (defaultTp?.idTp || '');
+    const selectedTpObj = tps.find(t => t.idTp === tpSel.value);
+    container.querySelector('#nh-f-nama').value = colObj
+      ? colObj.namaKolom
+      : (selectedTpObj?.kodeTp || `SLM ${(rekapBundle.harian?.headers?.length || 0) + 1}`);
     container.querySelector('#nh-f-teknik').value = colObj ? (colObj.teknik || 'TES_TULIS') : 'TES_TULIS';
     container.querySelector('#nh-f-tgl').value = colObj && colObj.tanggal ? colObj.tanggal : todayIso();
     container.querySelector('#nh-f-bobot').value = colObj ? (colObj.bobot ?? 1) : 1;
@@ -2005,6 +2011,18 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
   container.querySelector('#pnl-reload-btn').addEventListener('click', () => {
     invalidateReadCache();
     loadAllBundle();
+  });
+
+  container.querySelector('#nh-f-tp').addEventListener('change', (e) => {
+    const tps = rekapBundle?.masterTp || [];
+    const chosen = tps.find(t => t.idTp === e.target.value);
+    if (!chosen?.kodeTp) return;
+    const namaInp = container.querySelector('#nh-f-nama');
+    const current = namaInp.value.trim();
+    const isAutoVal = !current || /^SLM\s+\d+$/i.test(current) || tps.some(t => t.kodeTp === current);
+    if (isAutoVal) {
+      namaInp.value = chosen.kodeTp;
+    }
   });
 
   container.querySelectorAll('.btn-close-nhcol').forEach(b => b.addEventListener('click', () => nhDialog.close()));

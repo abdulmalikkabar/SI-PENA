@@ -319,6 +319,14 @@ export function printAsesmenFormatif({
   }));
 }
 
+function formatTanggalSingkat(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return 'Tgl: -';
+  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (iso) return `${iso[3].padStart(2, '0')}/${iso[2].padStart(2, '0')}/${iso[1]}`;
+  return s;
+}
+
 export function printSumatifHarian({
   rekapBundle,
   showRemedialCols = false,
@@ -331,63 +339,88 @@ export function printSumatifHarian({
   const details = rekapBundle.harian?.details || {};
   const siswaList = rekapBundle.siswa || [];
   const kktp = Number(rekapBundle.kktpMin || 70);
+  const pages = halamanRekap(siswaList);
+  const kelasLabel = `Kelas ${String(rekapBundle.kelas || '').replace(/^kelas\s*/i, '')}`;
+  const baseSub = `${kelasLabel} (Fase ${rekapBundle.fase || '-'}) | ${rekapBundle.mapel} | Semester ${rekapBundle.semester} TP ${rekapBundle.tahunPelajaran} | KKTP: ${kktp}`;
 
-  const bodyHtml = `
-    ${renderJudulPenilaian('DAFTAR NILAI SUMATIF LINGKUP MATERI (HARIAN)', `Semester ${rekapBundle.semester} Tahun Pelajaran ${rekapBundle.tahunPelajaran}`)}
-    <div class="meta-strip">
-      <span><strong>Kelas / Fase:</strong> ${escapeHtml(rekapBundle.kelas)} / Fase ${escapeHtml(rekapBundle.fase || '-')}</span>
-      <span><strong>Muatan Pelajaran:</strong> ${escapeHtml(rekapBundle.mapel)}</span>
-      <span><strong>KKTP Minimal:</strong> ${kktp}</span>
-      <span><strong>Jumlah Kolom Harian:</strong> ${headers.length}</span>
-    </div>
-    <table class="p-tbl">
-      <thead>
-        <tr>
-          <th style="width:9mm;">No</th>
-          <th style="width:23mm;">NISN</th>
-          <th style="width:52mm;">Nama Peserta Didik</th>
-          ${headers.map(h => `
-            <th>
-              <div>${escapeHtml(h.namaKolom)}</div>
-              <div style="font-weight:400;font-size:7pt;">${h.masukPts ? 'PTS' : 'Non-PTS'}</div>
-            </th>
-          `).join('')}
-          <th style="width:20mm;">Rerata PTS</th>
-          <th style="width:20mm;">Rerata Sem.</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${siswaList.map((s, idx) => {
-          const sKey = s.nisn || s.kunci;
-          return `
-            <tr>
-              <td class="c">${idx + 1}</td>
-              <td class="c mono">${escapeHtml(s.nisn || '-')}</td>
-              <td>${escapeHtml(s.nama)}${s.statusRoster === 'AKTIF_NON_DAPODIK' ? ' *' : ''}</td>
-              ${headers.map((h) => {
-                const cell = (details[h.idPenilaian] && details[h.idPenilaian][sKey]) || {};
-                const dipakai = cell.nilaiDipakai;
-                const low = dipakai !== null && dipakai !== undefined && Number(dipakai) < kktp;
-                if (showRemedialCols && cell.nilaiRemedial !== null && cell.nilaiRemedial !== undefined) {
-                  return `<td class="c mono ${low ? 'low' : ''}">${cell.nilaiAwal ?? '-'} / R:${cell.nilaiRemedial}</td>`;
-                }
-                return `<td class="c mono ${low ? 'low' : ''}">${dipakai ?? '-'}</td>`;
-              }).join('')}
-              <td class="c mono b">${s.rerataHarianPts ?? '-'}</td>
-              <td class="c mono b">${s.rerataHarianSemester ?? '-'}</td>
+  const bodyHtml = pages.map(({ awal, siswa }, pageIdx) => `
+    <section class="page-sheet">
+      ${renderJudulPenilaian(
+        'DAFTAR NILAI SUMATIF LINGKUP MATERI (HARIAN)',
+        baseSub + (pages.length > 1 ? ` | Halaman ${pageIdx + 1} dari ${pages.length}` : '')
+      )}
+      <table class="p-tbl">
+        <thead>
+          <tr>
+            <th scope="col" rowspan="${headers.length > 0 ? 2 : 1}">No.</th>
+            <th scope="col" rowspan="${headers.length > 0 ? 2 : 1}">NISN</th>
+            <th scope="col" rowspan="${headers.length > 0 ? 2 : 1}">Nama Peserta Didik</th>
+            ${headers.map(h => `
+              <th scope="col">
+                <div>${escapeHtml(h.namaKolom)}</div>
+                <div class="sub-tag">${h.masukPts ? 'PTS' : 'Non-PTS'}</div>
+              </th>
+            `).join('')}
+            <th scope="col" rowspan="${headers.length > 0 ? 2 : 1}">Rerata PTS</th>
+            <th scope="col" rowspan="${headers.length > 0 ? 2 : 1}">Rerata Sem.</th>
+          </tr>
+          ${headers.length > 0 ? `
+            <tr class="tgl-row">
+              ${headers.map(h => `<th scope="col">${escapeHtml(formatTanggalSingkat(h.tanggal))}</th>`).join('')}
             </tr>
-          `;
-        }).join('')}
-      </tbody>
-    </table>
-    ${renderTtdPenilaian({ kepsek, user, labelKanan: `Guru ${rekapBundle.mapel}` })}
-  `;
+          ` : ''}
+        </thead>
+        <tbody>
+          ${siswa.length === 0
+            ? `<tr><td colspan="${headers.length + 5}" class="c">Belum ada peserta didik pada kelas ini.</td></tr>`
+            : siswa.map((s, idx) => {
+              const sKey = s.nisn || s.kunci;
+              return `
+                <tr>
+                  <td class="c">${awal + idx + 1}</td>
+                  <td class="c">${escapeHtml(s.nisn || '-')}</td>
+                  <th scope="row">${escapeHtml(s.nama)}${s.statusRoster === 'AKTIF_NON_DAPODIK' ? ' *' : ''}</th>
+                  ${headers.map((h) => {
+                    const cell = (details[h.idPenilaian] && details[h.idPenilaian][sKey]) || {};
+                    const dipakai = cell.nilaiDipakai;
+                    const low = dipakai !== null && dipakai !== undefined && Number(dipakai) < kktp;
+                    if (showRemedialCols && cell.nilaiRemedial !== null && cell.nilaiRemedial !== undefined) {
+                      return `<td class="c ${low ? 'low' : ''}">${cell.nilaiAwal ?? '-'} / R:${cell.nilaiRemedial}</td>`;
+                    }
+                    return `<td class="c ${low ? 'low' : ''}">${dipakai ?? '-'}</td>`;
+                  }).join('')}
+                  <td class="c b">${s.rerataHarianPts ?? '-'}</td>
+                  <td class="c b">${s.rerataHarianSemester ?? '-'}</td>
+                </tr>
+              `;
+            }).join('')}
+        </tbody>
+      </table>
+      ${pageIdx === pages.length - 1 ? renderTtdPenilaian({ kepsek, user, labelKanan: `Guru ${rekapBundle.mapel}` }) : ''}
+    </section>
+  `).join('');
 
   printHtmlDocument(basePrintShell({
     title: `Nilai Sumatif Harian - ${rekapBundle.kelas} - ${rekapBundle.mapel}`,
     orientation: 'landscape',
-    bodyHtml
-  }));
+    bodyHtml,
+    extraCss: `
+      .page-sheet { width:297mm; padding:8mm 10mm; margin:auto; line-height:1.15; }
+      .page-sheet:not(:last-child) { break-after:page; }
+      .page-sheet .kop-judul { margin-top:0; }
+      .page-sheet table.p-tbl :is(th,td) { padding:.5mm .65mm; height:5.4mm; font-size:8.3pt; font-variant-numeric:tabular-nums; border-color:#566477; }
+      .page-sheet table.p-tbl thead th { font-size:8pt; color:#16294d; }
+      .page-sheet table.p-tbl thead .sub-tag { font-weight:400; font-size:6.8pt; color:#475569; }
+      .page-sheet table.p-tbl thead tr.tgl-row th { background:#f4f7fb; color:#334155; font-weight:400; font-size:7.2pt; height:4.8mm; white-space:nowrap; }
+      .page-sheet table.p-tbl tbody th { text-align:left; padding-left:1.3mm; font-weight:400; }
+      .page-sheet table.p-tbl tbody td { white-space:nowrap; }
+      .page-sheet tr { break-inside:avoid; }
+      .page-sheet tbody tr:nth-child(even) { background:#f4f6f9; }
+      .page-sheet .ttd-pair { margin-top:4mm; font-size:8pt; }
+      .page-sheet .ttd-space { height:11mm; }
+      @media screen { .page-sheet + .page-sheet { border-top:1px solid #bbb; } }
+    `
+  }), { skipKop: true });
 }
 
 export function printNilaiPtsMapel({
