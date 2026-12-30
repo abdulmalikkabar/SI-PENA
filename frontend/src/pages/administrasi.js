@@ -175,16 +175,16 @@ export function renderAdministrasiPage(container, appState) {
 
     <div id="adm-stage" role="tabpanel" aria-labelledby="adm-tab-perangkat"></div>
 
-    <dialog id="dok-dialog" class="carbon-dialog" closedby="any" aria-labelledby="dok-dialog-title" style="width:min(760px,calc(100vw - 24px));">
+    <dialog id="dok-dialog" class="carbon-dialog dok-dialog-compact" closedby="any" aria-labelledby="dok-dialog-title" style="width:min(820px,calc(100vw - 24px));">
       <div class="carbon-dialog-head">
-        <h1 id="dok-dialog-title">Susun Dokumen Administrasi Pembelajaran</h1>
+        <h1 id="dok-dialog-title">Susun Perangkat Ajar</h1>
         <button type="button" class="btn btn-ghost btn-sm btn-close-dok" aria-label="Tutup dialog">${iconSvg('close')}</button>
       </div>
       <form id="dok-form" novalidate>
         <div class="carbon-dialog-body">
           <div id="dok-err"></div>
           <input type="hidden" id="dok-f-id">
-          <div class="split-2col">
+          <div class="split-2col" style="gap:10px;">
             <div class="field">
               <label for="dok-f-jenis">Jenis Dokumen</label>
               <select id="dok-f-jenis">
@@ -192,7 +192,7 @@ export function renderAdministrasiPage(container, appState) {
               </select>
             </div>
             <div class="field">
-              <label for="dok-f-mapel">Muatan Pelajaran</label>
+              <label for="dok-f-mapel">Mata Pelajaran</label>
               <select id="dok-f-mapel">
                 ${mapelMeta.map(m => {
                   const v = m.mapel_db_gtk || m.nama_cetak_pts;
@@ -203,19 +203,22 @@ export function renderAdministrasiPage(container, appState) {
           </div>
           <div class="field">
             <label for="dok-f-judul">Judul Dokumen / Topik</label>
-            <input type="text" id="dok-f-judul" required data-error="dok-f-judul-err" placeholder="Contoh: Modul Ajar Bab 1 Bilangan Cacah atau Promes Ganjil">
+            <input type="text" id="dok-f-judul" required data-error="dok-f-judul-err" placeholder="Otomatis terisi dari ATP/AI atau ketik manual">
             <div id="dok-f-judul-err" class="error-msg">Judul dokumen wajib diisi.</div>
           </div>
 
           <div id="dok-dynamic-fields"></div>
         </div>
-        <div class="carbon-dialog-foot">
-          <button type="button" id="dok-print-modal-btn" class="btn btn-secondary btn-sm">
-            ${iconSvg('print')}
-            <span>Cetak A4</span>
-          </button>
-          <button type="button" class="btn btn-ghost btn-close-dok">Batal</button>
-          <button type="submit" id="dok-save-btn" class="btn btn-primary">Simpan Dokumen</button>
+        <div class="carbon-dialog-foot dok-foot-split">
+          <div id="dok-foot-wizard-nav" class="dok-foot-group"></div>
+          <div class="dok-foot-group">
+            <button type="button" id="dok-print-modal-btn" class="btn btn-secondary btn-sm">
+              ${iconSvg('print')}
+              <span>Cetak A4</span>
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm btn-close-dok">Batal</button>
+            <button type="submit" id="dok-save-btn" class="btn btn-primary btn-sm">Simpan</button>
+          </div>
         </div>
       </form>
     </dialog>
@@ -335,6 +338,9 @@ export function renderAdministrasiPage(container, appState) {
 
   /* Form Dinamis Dokumen Pembelajaran */
   function renderDynamicDokFields(jenis, payload = {}) {
+    const wizardFootSlot = container.querySelector('#dok-foot-wizard-nav');
+    if (wizardFootSlot) wizardFootSlot.innerHTML = '';
+
     if (jenis === 'MODUL_AJAR') {
       modulMetaDraft = {
         atpId: payload.atpId || '',
@@ -351,12 +357,12 @@ export function renderAdministrasiPage(container, appState) {
       currentPromesSchedule = null;
       const selectedModel = payload.modelPembelajaran || MODEL_PEMBELAJARAN_OPTIONS[0];
       const MA_SLIDES = [
-        { key: 0, short: '1. ATP & AI', title: 'Langkah 1: Sumber Data ATP, Jadwal Promes & AI' },
-        { key: 1, short: '2. Identifikasi', title: 'Langkah 2: I. Identifikasi (CP, Karakteristik, Profil)' },
-        { key: 2, short: '3. Desain', title: 'Langkah 3: II. Desain Pembelajaran' },
-        { key: 3, short: '4. Pengalaman', title: 'Langkah 4: III. Pengalaman Belajar (Memahami, Mengaplikasi, Merefleksi)' },
-        { key: 4, short: '5. Asesmen', title: 'Langkah 5: IV & V. Asesmen & Rubrik Penilaian' },
-        { key: 5, short: '6. LKPD & Lamp.', title: 'Langkah 6: VI. LKPD Siap Cetak & Lampiran' }
+        { key: 0, short: '1. Sumber & AI' },
+        { key: 1, short: '2. Identifikasi' },
+        { key: 2, short: '3. Desain' },
+        { key: 3, short: '4. Pengalaman' },
+        { key: 4, short: '5. Asesmen' },
+        { key: 5, short: '6. LKPD & Lamp.' }
       ];
       dokDynamicSlot.innerHTML = `
         <div class="ma-wizard-stepper" role="tablist" aria-label="Langkah Penyusunan Modul Ajar">
@@ -368,94 +374,60 @@ export function renderAdministrasiPage(container, appState) {
         </div>
 
         <section class="ma-slide-pane is-active" data-ma-pane="0">
-          <div class="ma-slide-head">
-            <span class="ma-slide-title">${escapeHtml(MA_SLIDES[0].title)}</span>
-            <span class="ma-slide-badge">1 / 6</span>
+          <div class="field">
+            <label for="ma-atp-sel">Tujuan Pembelajaran dari Data ATP (Semester ${escapeHtml(filterSemDok)})</label>
+            <select id="ma-atp-sel"></select>
+            <div id="ma-atp-info" class="field-hint">Memuat Data ATP...</div>
           </div>
-          <div class="panel-muted">
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-              <strong style="font-size:0.8125rem;">Tarik dari Data ATP &amp; Promes</strong>
-              <button type="button" id="ma-btn-ai-cfg" class="btn btn-ghost btn-sm">
-                ${iconSvg('settings')}
-                <span>Pengaturan AI</span>
-              </button>
+
+          <div class="ma-grid-3">
+            <div class="field">
+              <label for="ma-ptn-ke">Pertemuan</label>
+              <select id="ma-ptn-ke">
+                <option value="${modulMetaDraft.pertemuanKe}">Pertemuan ${modulMetaDraft.pertemuanKe} dari ${modulMetaDraft.jumlahPertemuan}</option>
+              </select>
             </div>
-            <div class="field" style="margin-bottom:8px;">
-              <label for="ma-atp-sel">Pilih TP dari Data ATP (Semester ${escapeHtml(filterSemDok)})</label>
-              <select id="ma-atp-sel" style="background:var(--canvas);"></select>
-              <div id="ma-atp-info" class="field-hint">Memuat Data ATP...</div>
+            <div class="field">
+              <label for="ma-jp-ptn">JP (1-4)</label>
+              <input type="number" id="ma-jp-ptn" min="1" max="4" value="${Math.min(4, Math.max(1, modulMetaDraft.alokasiJp || 2))}">
             </div>
-            <div class="split-2col" style="margin-bottom:8px;">
-              <div class="field">
-                <label for="ma-ptn-ke">Pertemuan ke- (Jadwal Promes)</label>
-                <select id="ma-ptn-ke" style="background:var(--canvas);">
-                  <option value="${modulMetaDraft.pertemuanKe}">Pertemuan ${modulMetaDraft.pertemuanKe} dari ${modulMetaDraft.jumlahPertemuan}</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="ma-jp-ptn">Alokasi JP Pertemuan (1-4 JP)</label>
-                <input type="number" id="ma-jp-ptn" min="1" max="4" value="${Math.min(4, Math.max(1, modulMetaDraft.alokasiJp || 2))}" style="background:var(--canvas);">
-              </div>
+            <div class="field">
+              <label for="ma-model">Model Pembelajaran</label>
+              <select id="ma-model">
+                ${MODEL_PEMBELAJARAN_OPTIONS.map((m) => `<option value="${escapeHtml(m)}" ${m === selectedModel ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
+              </select>
             </div>
-            <div class="split-2col" style="margin-bottom:8px;">
-              <div class="field">
-                <label for="ma-model">Model Pembelajaran</label>
-                <select id="ma-model" style="background:var(--canvas);">
-                  ${MODEL_PEMBELAJARAN_OPTIONS.map((m) => `<option value="${escapeHtml(m)}" ${m === selectedModel ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
-                </select>
-              </div>
-              <div class="field">
-                <label for="ma-catatan-ai">Catatan Khusus untuk AI (Opsional)</label>
-                <input type="text" id="ma-catatan-ai" style="background:var(--canvas);" placeholder="Contoh: fokus submateri tertentu, tanpa proyektor">
-              </div>
-            </div>
-            <div class="dialog-btn-grid" style="margin-top:8px;">
-              <button type="button" id="ma-btn-fill-atp" class="btn btn-secondary btn-sm">
-                ${iconSvg('refresh')}
-                <span>Isi dari Data ATP</span>
-              </button>
-              <button type="button" id="ma-btn-gen-ai" class="btn btn-primary btn-sm">
-                <span>Susun 1 Pertemuan (AI)</span>
-              </button>
-            </div>
-            <div style="margin-top:8px;">
-              <button type="button" id="ma-btn-gen-all-ai" class="btn btn-tertiary btn-sm" style="width:100%;">
-                <span>Susun &amp; Simpan Semua Pertemuan TP Ini (Otomatis AI)</span>
-              </button>
-            </div>
-            <details id="ma-web-prompt-box" style="margin-top:10px;border:1px solid var(--hairline-strong);border-radius:var(--radius-md);padding:10px 12px;background:var(--surface-card);">
-              <summary style="cursor:pointer;font-weight:700;font-size:0.8125rem;color:var(--primary);">
-                Mode Tanpa API Key (Salin Prompt ke Gemini / ChatGPT Web)
-              </summary>
-              <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
-                <p style="font-size:0.78rem;color:var(--ink-muted);">
-                  Gunakan cara ini bila kuota API Key habis atau belum punya API Key: (1) Salin Prompt, (2) Tempel di Gemini/ChatGPT Web, (3) Tempel jawaban JSON-nya di bawah.
-                </p>
-                <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                  <button type="button" id="ma-btn-copy-prompt" class="btn btn-primary btn-sm">Salin Prompt Lengkap</button>
-                  <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">Buka Gemini Web</a>
-                  <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">Buka ChatGPT Web</a>
-                </div>
-                <div class="field">
-                  <label for="ma-web-json-input">Tempel Hasil Jawaban JSON dari Gemini / ChatGPT Web</label>
-                  <textarea id="ma-web-json-input" rows="4" style="background:var(--canvas);font-family:var(--font-mono);font-size:0.8125rem;" placeholder='Tempel seluruh balasan JSON (mulai dari { sampai }) di sini...'></textarea>
-                </div>
-                <div>
-                  <button type="button" id="ma-btn-apply-web-json" class="btn btn-secondary btn-sm" style="width:100%;">
-                    Terapkan Hasil Gemini / ChatGPT ke Form (6 Slide)
-                  </button>
-                </div>
-              </div>
-            </details>
-            <div id="ma-ai-status" style="margin-top:8px;"></div>
           </div>
+
+          <div class="field">
+            <label for="ma-catatan-ai">Catatan Khusus AI (Opsional)</label>
+            <input type="text" id="ma-catatan-ai" placeholder="Contoh: fokus submateri tertentu, tanpa proyektor">
+          </div>
+
+          <div class="ma-action-bar">
+            <button type="button" id="ma-btn-gen-ai" class="btn btn-primary btn-sm">Susun 1 Pertemuan (AI)</button>
+            <button type="button" id="ma-btn-gen-all-ai" class="btn btn-secondary btn-sm">Susun Semua Pertemuan (AI)</button>
+            <button type="button" id="ma-btn-fill-atp" class="btn btn-ghost btn-sm">${iconSvg('refresh')}<span>Isi Cepat dari ATP</span></button>
+            <button type="button" id="ma-btn-toggle-web" class="btn btn-tertiary btn-sm">Prompt Web (Tanpa API Key)</button>
+          </div>
+
+          <div id="ma-web-prompt-box" class="ma-web-box" hidden>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+              <button type="button" id="ma-btn-copy-prompt" class="btn btn-primary btn-sm">1. Salin Prompt</button>
+              <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">2a. Gemini Web</a>
+              <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">2b. ChatGPT Web</a>
+            </div>
+            <div class="field">
+              <label for="ma-web-json-input">3. Tempel Hasil JSON dari Gemini / ChatGPT Web</label>
+              <textarea id="ma-web-json-input" rows="3" style="background:var(--canvas);font-family:var(--font-mono);font-size:0.8rem;" placeholder='Tempel seluruh balasan JSON (mulai dari { sampai }) di sini...'></textarea>
+            </div>
+            <button type="button" id="ma-btn-apply-web-json" class="btn btn-secondary btn-sm" style="width:100%;">Terapkan Hasil ke 6 Slide</button>
+          </div>
+
+          <div id="ma-ai-status"></div>
         </section>
 
         <section class="ma-slide-pane" data-ma-pane="1">
-          <div class="ma-slide-head">
-            <span class="ma-slide-title">${escapeHtml(MA_SLIDES[1].title)}</span>
-            <span class="ma-slide-badge">2 / 6</span>
-          </div>
           <div class="split-2col">
             <div class="field">
               <label for="ma-alokasi">Alokasi Waktu</label>
@@ -481,10 +453,6 @@ export function renderAdministrasiPage(container, appState) {
         </section>
 
         <section class="ma-slide-pane" data-ma-pane="2">
-          <div class="ma-slide-head">
-            <span class="ma-slide-title">${escapeHtml(MA_SLIDES[2].title)}</span>
-            <span class="ma-slide-badge">3 / 6</span>
-          </div>
           <div class="split-2col">
             <div class="field">
               <label for="ma-materi">Materi Pokok</label>
@@ -534,10 +502,6 @@ export function renderAdministrasiPage(container, appState) {
         </section>
 
         <section class="ma-slide-pane" data-ma-pane="3">
-          <div class="ma-slide-head">
-            <span class="ma-slide-title">${escapeHtml(MA_SLIDES[3].title)}</span>
-            <span class="ma-slide-badge">4 / 6</span>
-          </div>
           <div class="field">
             <label for="ma-memahami">1. Memahami (Berkesadaran, Bermakna, Menggembirakan)</label>
             <textarea id="ma-memahami" rows="3">${escapeHtml(payload.tahapMemahami || '')}</textarea>
@@ -553,10 +517,6 @@ export function renderAdministrasiPage(container, appState) {
         </section>
 
         <section class="ma-slide-pane" data-ma-pane="4">
-          <div class="ma-slide-head">
-            <span class="ma-slide-title">${escapeHtml(MA_SLIDES[4].title)}</span>
-            <span class="ma-slide-badge">5 / 6</span>
-          </div>
           <div class="field">
             <label for="ma-as-awal">Asesmen Awal (Diagnostik)</label>
             <textarea id="ma-as-awal" rows="2">${escapeHtml(payload.asesmenAwal || '')}</textarea>
@@ -576,10 +536,6 @@ export function renderAdministrasiPage(container, appState) {
         </section>
 
         <section class="ma-slide-pane" data-ma-pane="5">
-          <div class="ma-slide-head">
-            <span class="ma-slide-title">${escapeHtml(MA_SLIDES[5].title)}</span>
-            <span class="ma-slide-badge">6 / 6</span>
-          </div>
           <div class="split-2col">
             <div class="field">
               <label for="ma-lkpd-petunjuk">Petunjuk Pengerjaan LKPD</label>
@@ -633,20 +589,22 @@ export function renderAdministrasiPage(container, appState) {
             </div>
           </div>
         </section>
-
-        <div class="ma-slide-nav">
-          <button type="button" id="ma-slide-prev" class="btn btn-ghost btn-sm" disabled>Sebelumnya</button>
-          <span id="ma-slide-indicator" class="ma-slide-badge">Slide 1 dari 6</span>
-          <button type="button" id="ma-slide-next" class="btn btn-tertiary btn-sm">Lanjut</button>
-        </div>
       `;
+
+      if (wizardFootSlot) {
+        wizardFootSlot.innerHTML = `
+          <button type="button" id="ma-slide-prev" class="btn btn-ghost btn-sm" disabled>Sebelumnya</button>
+          <span id="ma-slide-indicator" class="ma-slide-badge">1 / 6</span>
+          <button type="button" id="ma-slide-next" class="btn btn-tertiary btn-sm">Lanjut</button>
+        `;
+      }
 
       let activeSlideIdx = 0;
       const slidePills = Array.from(dokDynamicSlot.querySelectorAll('.ma-step-pill'));
       const slidePanes = Array.from(dokDynamicSlot.querySelectorAll('.ma-slide-pane'));
-      const btnPrevSlide = dokDynamicSlot.querySelector('#ma-slide-prev');
-      const btnNextSlide = dokDynamicSlot.querySelector('#ma-slide-next');
-      const indicatorEl = dokDynamicSlot.querySelector('#ma-slide-indicator');
+      const btnPrevSlide = container.querySelector('#ma-slide-prev');
+      const btnNextSlide = container.querySelector('#ma-slide-next');
+      const indicatorEl = container.querySelector('#ma-slide-indicator');
 
       const goToSlide = (nextIdx) => {
         activeSlideIdx = Math.max(0, Math.min(MA_SLIDES.length - 1, nextIdx));
@@ -659,7 +617,7 @@ export function renderAdministrasiPage(container, appState) {
         });
         if (btnPrevSlide) btnPrevSlide.disabled = activeSlideIdx === 0;
         if (btnNextSlide) btnNextSlide.disabled = activeSlideIdx === MA_SLIDES.length - 1;
-        if (indicatorEl) indicatorEl.textContent = `Slide ${activeSlideIdx + 1} dari ${MA_SLIDES.length}`;
+        if (indicatorEl) indicatorEl.textContent = `${activeSlideIdx + 1} / ${MA_SLIDES.length}`;
         const dlgBody = dokDialog.querySelector('.carbon-dialog-body');
         if (dlgBody) dlgBody.scrollTop = 0;
       };
@@ -669,6 +627,11 @@ export function renderAdministrasiPage(container, appState) {
       });
       btnPrevSlide?.addEventListener('click', () => goToSlide(activeSlideIdx - 1));
       btnNextSlide?.addEventListener('click', () => goToSlide(activeSlideIdx + 1));
+
+      dokDynamicSlot.querySelector('#ma-btn-toggle-web')?.addEventListener('click', () => {
+        const box = dokDynamicSlot.querySelector('#ma-web-prompt-box');
+        if (box) box.hidden = !box.hidden;
+      });
 
       const syncPertemuanSelector = (atpItem, keepPtn = 1) => {
         const ptnSel = dokDynamicSlot.querySelector('#ma-ptn-ke');
@@ -847,7 +810,7 @@ export function renderAdministrasiPage(container, appState) {
           setAiStatus(err.message, 'is-error');
           if (err?.code === 'AI_QUOTA_EXCEEDED' || err?.code === 'AI_DISABLED' || err?.code === 'AI_KEY_INVALID') {
             const box = dokDynamicSlot.querySelector('#ma-web-prompt-box');
-            if (box) box.open = true;
+            if (box) box.hidden = false;
           }
         } finally {
           btn.disabled = false;
@@ -1047,7 +1010,7 @@ export function renderAdministrasiPage(container, appState) {
           if (fillBtn) fillBtn.disabled = false;
           if (singleBtn) singleBtn.disabled = false;
           if (saveBtn) saveBtn.disabled = false;
-          btn.textContent = 'Susun & Simpan Semua Pertemuan TP Ini (Otomatis AI)';
+          btn.textContent = 'Susun Semua Pertemuan (AI)';
         }
       });
 

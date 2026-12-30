@@ -1661,12 +1661,12 @@ dialog[open].carbon-dialog > form {
   background: #ffffff;
 }
 
-/* Wizard / Sistem Slide Modul Ajar (ringkas & tidak panjang ke bawah) */
+/* Wizard / Sistem Slide Modul Ajar (bersih, lega, tanpa nested box) */
 .ma-wizard-stepper {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 6px;
-  padding: 10px 12px;
+  padding: 6px;
   background: var(--surface-1);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-md);
@@ -1674,18 +1674,20 @@ dialog[open].carbon-dialog > form {
 }
 
 .ma-step-pill {
-  flex: 1 1 auto;
   min-height: 34px;
-  padding: 5px 10px;
-  border: 1px solid var(--hairline-strong);
+  padding: 5px 6px;
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  background: var(--surface-card);
-  color: var(--ink-label);
+  background: transparent;
+  color: var(--ink-muted);
   font-family: var(--font-sans);
   font-size: 0.75rem;
   font-weight: 600;
   text-align: center;
   cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ma-step-pill:hover {
@@ -1699,6 +1701,42 @@ dialog[open].carbon-dialog > form {
   border-color: var(--primary);
 }
 
+.ma-grid-3 {
+  display: grid;
+  grid-template-columns: 1.2fr 0.6fr 1.2fr;
+  gap: 10px;
+}
+
+.ma-grid-3 > * {
+  min-width: 0;
+}
+
+.ma-action-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.ma-action-bar .btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.ma-web-box {
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  background: var(--surface-1);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ma-web-box[hidden] {
+  display: none;
+}
+
 .ma-slide-pane {
   display: none;
   flex-direction: column;
@@ -1709,21 +1747,6 @@ dialog[open].carbon-dialog > form {
   display: flex;
 }
 
-.ma-slide-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--hairline);
-}
-
-.ma-slide-title {
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: var(--primary);
-}
-
 .ma-slide-badge {
   font-size: 0.75rem;
   font-weight: 600;
@@ -1731,25 +1754,54 @@ dialog[open].carbon-dialog > form {
   font-family: var(--font-mono);
 }
 
-.ma-slide-nav {
+.dok-foot-split {
+  justify-content: space-between !important;
+  align-items: center;
+}
+
+.dok-foot-group {
   display: flex;
-  justify-content: space-between;
   align-items: center;
   gap: 8px;
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--hairline);
+  flex-wrap: wrap;
+}
+
+.dok-dialog-compact .carbon-dialog-body {
+  padding: 14px 18px;
+  gap: 10px;
+}
+
+.dok-dialog-compact .field input,
+.dok-dialog-compact .field select {
+  min-height: 38px;
+  padding: 7px 10px;
+  font-size: 0.875rem;
+}
+
+@media (max-width: 671px) {
+  .ma-wizard-stepper {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .ma-grid-3,
+  .ma-action-bar {
+    grid-template-columns: 1fr;
+  }
+
+  .dok-foot-split {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .dok-foot-group {
+    width: 100%;
+    justify-content: space-between;
+  }
 }
 
 @media (max-width: 520px) {
   .dialog-btn-grid {
     grid-template-columns: 1fr;
-  }
-
-  .ma-step-pill {
-    flex: 1 1 calc(50% - 6px);
-    font-size: 0.72rem;
-    padding: 6px 8px;
   }
 }
 
