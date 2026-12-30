@@ -328,109 +328,135 @@ export function renderAdministrasiPage(container, appState) {
       };
       currentPromesSchedule = null;
       const selectedModel = payload.modelPembelajaran || MODEL_PEMBELAJARAN_OPTIONS[0];
+      const MA_SLIDES = [
+        { key: 0, short: '1. ATP & AI', title: 'Langkah 1: Sumber Data ATP, Jadwal Promes & AI' },
+        { key: 1, short: '2. Identifikasi', title: 'Langkah 2: I. Identifikasi (CP, Karakteristik, Profil)' },
+        { key: 2, short: '3. Desain', title: 'Langkah 3: II. Desain Pembelajaran' },
+        { key: 3, short: '4. Pengalaman', title: 'Langkah 4: III. Pengalaman Belajar (Memahami, Mengaplikasi, Merefleksi)' },
+        { key: 4, short: '5. Asesmen', title: 'Langkah 5: IV & V. Asesmen & Rubrik Penilaian' },
+        { key: 5, short: '6. LKPD & Lamp.', title: 'Langkah 6: VI. LKPD Siap Cetak & Lampiran' }
+      ];
       dokDynamicSlot.innerHTML = `
-        <div class="panel-muted" style="margin-bottom:12px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-            <strong style="font-size:0.8125rem;">Sumber Data ATP &amp; Susun Lengkap 6 Bagian (Standar ATS)</strong>
-            <button type="button" id="ma-btn-ai-cfg" class="btn btn-ghost btn-sm">
-              ${iconSvg('settings')}
-              <span>Pengaturan AI</span>
+        <div class="ma-wizard-stepper" role="tablist" aria-label="Langkah Penyusunan Modul Ajar">
+          ${MA_SLIDES.map((s) => `
+            <button type="button" class="ma-step-pill" data-ma-step="${s.key}" ${s.key === 0 ? 'aria-current="step"' : ''}>
+              ${escapeHtml(s.short)}
             </button>
-          </div>
-          <div class="field" style="margin-bottom:8px;">
-            <label for="ma-atp-sel">Pilih TP dari Data ATP (Semester ${escapeHtml(sem)})</label>
-            <select id="ma-atp-sel" style="background:var(--canvas);"></select>
-            <div id="ma-atp-info" class="field-hint">Memuat Data ATP...</div>
-          </div>
-          <div class="split-2col" style="margin-bottom:8px;">
-            <div class="field">
-              <label for="ma-ptn-ke">Pertemuan ke-</label>
-              <select id="ma-ptn-ke" style="background:var(--canvas);">
-                <option value="${modulMetaDraft.pertemuanKe}">Pertemuan ${modulMetaDraft.pertemuanKe} dari ${modulMetaDraft.jumlahPertemuan}</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="ma-jp-ptn">Alokasi JP Pertemuan (1-4 JP)</label>
-              <input type="number" id="ma-jp-ptn" min="1" max="4" value="${Math.min(4, Math.max(1, modulMetaDraft.alokasiJp || 2))}" style="background:var(--canvas);">
-            </div>
-          </div>
-          <div class="split-2col" style="margin-bottom:8px;">
-            <div class="field">
-              <label for="ma-model">Model Pembelajaran</label>
-              <select id="ma-model" style="background:var(--canvas);">
-                ${MODEL_PEMBELAJARAN_OPTIONS.map((m) => `<option value="${escapeHtml(m)}" ${m === selectedModel ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
-              </select>
-            </div>
-            <div class="field">
-              <label for="ma-catatan-ai">Catatan Khusus untuk AI (Opsional)</label>
-              <input type="text" id="ma-catatan-ai" style="background:var(--canvas);" placeholder="Contoh: fokus submateri tertentu, tanpa proyektor">
-            </div>
-          </div>
-          <div class="dialog-btn-grid" style="margin-top:8px;">
-            <button type="button" id="ma-btn-fill-atp" class="btn btn-secondary btn-sm">
-              ${iconSvg('refresh')}
-              <span>Isi dari Data ATP</span>
-            </button>
-            <button type="button" id="ma-btn-gen-ai" class="btn btn-primary btn-sm">
-              <span>Susun Lengkap dengan AI</span>
-            </button>
-          </div>
-          <div id="ma-ai-status" style="margin-top:8px;"></div>
+          `).join('')}
         </div>
 
-        <details open style="margin-bottom:10px;border:1px solid var(--hairline);border-radius:var(--radius-md);padding:10px 12px;background:var(--surface-card);">
-          <summary style="cursor:pointer;font-weight:700;font-size:0.8125rem;color:var(--primary);">I. Identifikasi (Karakteristik, CP, Kompetensi Awal, Profil Lulusan)</summary>
-          <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
-            <div class="split-2col">
+        <section class="ma-slide-pane is-active" data-ma-pane="0">
+          <div class="ma-slide-head">
+            <span class="ma-slide-title">${escapeHtml(MA_SLIDES[0].title)}</span>
+            <span class="ma-slide-badge">1 / 6</span>
+          </div>
+          <div class="panel-muted">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+              <strong style="font-size:0.8125rem;">Tarik dari Data ATP &amp; Promes</strong>
+              <button type="button" id="ma-btn-ai-cfg" class="btn btn-ghost btn-sm">
+                ${iconSvg('settings')}
+                <span>Pengaturan AI</span>
+              </button>
+            </div>
+            <div class="field" style="margin-bottom:8px;">
+              <label for="ma-atp-sel">Pilih TP dari Data ATP (Semester ${escapeHtml(sem)})</label>
+              <select id="ma-atp-sel" style="background:var(--canvas);"></select>
+              <div id="ma-atp-info" class="field-hint">Memuat Data ATP...</div>
+            </div>
+            <div class="split-2col" style="margin-bottom:8px;">
               <div class="field">
-                <label for="ma-alokasi">Alokasi Waktu</label>
-                <input type="text" id="ma-alokasi" value="${escapeHtml(payload.alokasiWaktu || 'Pertemuan 1 dari 1 (2 JP = 70 menit)')}">
+                <label for="ma-ptn-ke">Pertemuan ke- (Jadwal Promes)</label>
+                <select id="ma-ptn-ke" style="background:var(--canvas);">
+                  <option value="${modulMetaDraft.pertemuanKe}">Pertemuan ${modulMetaDraft.pertemuanKe} dari ${modulMetaDraft.jumlahPertemuan}</option>
+                </select>
               </div>
               <div class="field">
-                <label for="ma-dimensi">Target 8 Dimensi Profil Lulusan</label>
-                <input type="text" id="ma-dimensi" value="${escapeHtml(payload.dimensiProfil || 'Penalaran Kritis, Kolaborasi, Kemandirian')}">
+                <label for="ma-jp-ptn">Alokasi JP Pertemuan (1-4 JP)</label>
+                <input type="number" id="ma-jp-ptn" min="1" max="4" value="${Math.min(4, Math.max(1, modulMetaDraft.alokasiJp || 2))}" style="background:var(--canvas);">
               </div>
             </div>
+            <div class="split-2col" style="margin-bottom:8px;">
+              <div class="field">
+                <label for="ma-model">Model Pembelajaran</label>
+                <select id="ma-model" style="background:var(--canvas);">
+                  ${MODEL_PEMBELAJARAN_OPTIONS.map((m) => `<option value="${escapeHtml(m)}" ${m === selectedModel ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="field">
+                <label for="ma-catatan-ai">Catatan Khusus untuk AI (Opsional)</label>
+                <input type="text" id="ma-catatan-ai" style="background:var(--canvas);" placeholder="Contoh: fokus submateri tertentu, tanpa proyektor">
+              </div>
+            </div>
+            <div class="dialog-btn-grid" style="margin-top:8px;">
+              <button type="button" id="ma-btn-fill-atp" class="btn btn-secondary btn-sm">
+                ${iconSvg('refresh')}
+                <span>Isi dari Data ATP</span>
+              </button>
+              <button type="button" id="ma-btn-gen-ai" class="btn btn-primary btn-sm">
+                <span>Susun Lengkap dengan AI</span>
+              </button>
+            </div>
+            <div id="ma-ai-status" style="margin-top:8px;"></div>
+          </div>
+        </section>
+
+        <section class="ma-slide-pane" data-ma-pane="1">
+          <div class="ma-slide-head">
+            <span class="ma-slide-title">${escapeHtml(MA_SLIDES[1].title)}</span>
+            <span class="ma-slide-badge">2 / 6</span>
+          </div>
+          <div class="split-2col">
             <div class="field">
-              <label for="ma-karakteristik">Karakteristik Peserta Didik</label>
-              <textarea id="ma-karakteristik" rows="2">${escapeHtml(payload.karakteristik || '')}</textarea>
+              <label for="ma-alokasi">Alokasi Waktu</label>
+              <input type="text" id="ma-alokasi" value="${escapeHtml(payload.alokasiWaktu || 'Pertemuan 1 dari 1 (2 JP = 70 menit)')}">
             </div>
             <div class="field">
-              <label for="ma-cp">Capaian Pembelajaran (CP)</label>
-              <textarea id="ma-cp" rows="2">${escapeHtml(payload.capaianPembelajaran || '')}</textarea>
-            </div>
-            <div class="field">
-              <label for="ma-kompetensi-awal">Kompetensi Awal / Prasyarat</label>
-              <textarea id="ma-kompetensi-awal" rows="2">${escapeHtml(payload.kompetensiAwal || '')}</textarea>
+              <label for="ma-dimensi">Target 8 Dimensi Profil Lulusan</label>
+              <input type="text" id="ma-dimensi" value="${escapeHtml(payload.dimensiProfil || 'Penalaran Kritis, Kolaborasi, Kemandirian')}">
             </div>
           </div>
-        </details>
+          <div class="field">
+            <label for="ma-karakteristik">Karakteristik Peserta Didik</label>
+            <textarea id="ma-karakteristik" rows="2">${escapeHtml(payload.karakteristik || '')}</textarea>
+          </div>
+          <div class="field">
+            <label for="ma-cp">Capaian Pembelajaran (CP Resmi BSKAP 046/2025)</label>
+            <textarea id="ma-cp" rows="3">${escapeHtml(payload.capaianPembelajaran || '')}</textarea>
+          </div>
+          <div class="field">
+            <label for="ma-kompetensi-awal">Kompetensi Awal / Prasyarat</label>
+            <textarea id="ma-kompetensi-awal" rows="2">${escapeHtml(payload.kompetensiAwal || '')}</textarea>
+          </div>
+        </section>
 
-        <details open style="margin-bottom:10px;border:1px solid var(--hairline);border-radius:var(--radius-md);padding:10px 12px;background:var(--surface-card);">
-          <summary style="cursor:pointer;font-weight:700;font-size:0.8125rem;color:var(--primary);">II. Desain Pembelajaran (Materi, TP, KKTP, Pemantik, Sarana, Digital)</summary>
-          <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
-            <div class="split-2col">
-              <div class="field">
-                <label for="ma-materi">Materi Pokok</label>
-                <input type="text" id="ma-materi" value="${escapeHtml(payload.materi || '')}">
-              </div>
-              <div class="field">
-                <label for="ma-submateri">Submateri / Fokus Pertemuan</label>
-                <input type="text" id="ma-submateri" value="${escapeHtml(payload.subMateri || '')}">
-              </div>
+        <section class="ma-slide-pane" data-ma-pane="2">
+          <div class="ma-slide-head">
+            <span class="ma-slide-title">${escapeHtml(MA_SLIDES[2].title)}</span>
+            <span class="ma-slide-badge">3 / 6</span>
+          </div>
+          <div class="split-2col">
+            <div class="field">
+              <label for="ma-materi">Materi Pokok</label>
+              <input type="text" id="ma-materi" value="${escapeHtml(payload.materi || '')}">
             </div>
             <div class="field">
-              <label for="ma-tp">Tujuan Pembelajaran (TP)</label>
-              <textarea id="ma-tp" rows="2">${escapeHtml(payload.tujuanPembelajaran || '')}</textarea>
+              <label for="ma-submateri">Submateri / Fokus Pertemuan</label>
+              <input type="text" id="ma-submateri" value="${escapeHtml(payload.subMateri || '')}">
             </div>
-            <div class="field">
-              <label for="ma-peran">Peran Pertemuan dalam Mencapai TP</label>
-              <textarea id="ma-peran" rows="2">${escapeHtml(payload.peranPertemuan || '')}</textarea>
-            </div>
-            <div class="field">
-              <label for="ma-kktp">Kriteria Ketercapaian Tujuan Pembelajaran (KKTP)</label>
-              <textarea id="ma-kktp" rows="2">${escapeHtml(payload.kktp || '')}</textarea>
-            </div>
+          </div>
+          <div class="field">
+            <label for="ma-tp">Tujuan Pembelajaran (TP)</label>
+            <textarea id="ma-tp" rows="2">${escapeHtml(payload.tujuanPembelajaran || '')}</textarea>
+          </div>
+          <div class="field">
+            <label for="ma-peran">Peran Pertemuan dalam Mencapai TP</label>
+            <textarea id="ma-peran" rows="2">${escapeHtml(payload.peranPertemuan || '')}</textarea>
+          </div>
+          <div class="field">
+            <label for="ma-kktp">Kriteria Ketercapaian Tujuan Pembelajaran (KKTP)</label>
+            <textarea id="ma-kktp" rows="2">${escapeHtml(payload.kktp || '')}</textarea>
+          </div>
+          <div class="split-2col">
             <div class="field">
               <label for="ma-bermakna">Pemahaman Bermakna</label>
               <textarea id="ma-bermakna" rows="2">${escapeHtml(payload.pemahamanBermakna || '')}</textarea>
@@ -439,125 +465,159 @@ export function renderAdministrasiPage(container, appState) {
               <label for="ma-pemantik">Pertanyaan Pemantik</label>
               <textarea id="ma-pemantik" rows="2">${escapeHtml(payload.pertanyaanPemantik || '')}</textarea>
             </div>
+          </div>
+          <div class="field">
+            <label for="ma-kemitraan">Kemitraan Pembelajaran</label>
+            <textarea id="ma-kemitraan" rows="2">${escapeHtml(payload.kemitraanPembelajaran || '')}</textarea>
+          </div>
+          <div class="split-2col">
             <div class="field">
-              <label for="ma-kemitraan">Kemitraan Pembelajaran</label>
-              <textarea id="ma-kemitraan" rows="2">${escapeHtml(payload.kemitraanPembelajaran || '')}</textarea>
+              <label for="ma-sarana">Lingkungan Belajar / Sarana &amp; Prasarana</label>
+              <textarea id="ma-sarana" rows="2">${escapeHtml(payload.saranaPrasarana || '')}</textarea>
             </div>
-            <div class="split-2col">
-              <div class="field">
-                <label for="ma-sarana">Lingkungan Belajar / Sarana &amp; Prasarana</label>
-                <textarea id="ma-sarana" rows="2">${escapeHtml(payload.saranaPrasarana || '')}</textarea>
-              </div>
-              <div class="field">
-                <label for="ma-digital">Pemanfaatan Digital &amp; Alternatif Non-Digital</label>
-                <textarea id="ma-digital" rows="2">${escapeHtml(payload.pemanfaatanDigital || '')}</textarea>
-              </div>
+            <div class="field">
+              <label for="ma-digital">Pemanfaatan Digital &amp; Alternatif Non-Digital</label>
+              <textarea id="ma-digital" rows="2">${escapeHtml(payload.pemanfaatanDigital || '')}</textarea>
             </div>
           </div>
-        </details>
+        </section>
 
-        <details open style="margin-bottom:10px;border:1px solid var(--hairline);border-radius:var(--radius-md);padding:10px 12px;background:var(--surface-card);">
-          <summary style="cursor:pointer;font-weight:700;font-size:0.8125rem;color:var(--primary);">III. Pengalaman Belajar (Memahami, Mengaplikasi, Merefleksi)</summary>
-          <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
-            <div class="field">
-              <label for="ma-memahami">1. Memahami (Berkesadaran, Bermakna, Menggembirakan)</label>
-              <textarea id="ma-memahami" rows="3">${escapeHtml(payload.tahapMemahami || '')}</textarea>
-            </div>
-            <div class="field">
-              <label for="ma-mengaplikasi">2. Mengaplikasi (Aktivitas Inti &amp; Diferensiasi 3 Jalur)</label>
-              <textarea id="ma-mengaplikasi" rows="4">${escapeHtml(payload.tahapMengaplikasi || '')}</textarea>
-            </div>
-            <div class="field">
-              <label for="ma-merefleksi">3. Merefleksi &amp; Penutup</label>
-              <textarea id="ma-merefleksi" rows="3">${escapeHtml(payload.tahapMerefleksi || '')}</textarea>
-            </div>
+        <section class="ma-slide-pane" data-ma-pane="3">
+          <div class="ma-slide-head">
+            <span class="ma-slide-title">${escapeHtml(MA_SLIDES[3].title)}</span>
+            <span class="ma-slide-badge">4 / 6</span>
           </div>
-        </details>
-
-        <details style="margin-bottom:10px;border:1px solid var(--hairline);border-radius:var(--radius-md);padding:10px 12px;background:var(--surface-card);">
-          <summary style="cursor:pointer;font-weight:700;font-size:0.8125rem;color:var(--primary);">IV &amp; V. Asesmen Pembelajaran &amp; Rubrik Penilaian (4 Skala)</summary>
-          <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
-            <div class="field">
-              <label for="ma-as-awal">Asesmen Awal (Diagnostik)</label>
-              <textarea id="ma-as-awal" rows="2">${escapeHtml(payload.asesmenAwal || '')}</textarea>
-            </div>
-            <div class="field">
-              <label for="ma-as-formatif">Asesmen Formatif (Soal/Tugas &amp; Kunci/Acuan Jawaban)</label>
-              <textarea id="ma-as-formatif" rows="4">${escapeHtml(payload.asesmenFormatif || payload.rencanaAsesmen || '')}</textarea>
-            </div>
-            <div class="field">
-              <label for="ma-as-sumatif">Asesmen Sumatif (Produk/Unjuk Kerja)</label>
-              <textarea id="ma-as-sumatif" rows="2">${escapeHtml(payload.asesmenSumatif || '')}</textarea>
-            </div>
-            <div class="field">
-              <label for="ma-rubrik">Rubrik Penilaian (Aspek | Skor 4 | Skor 3 | Skor 2 | Skor 1)</label>
-              <textarea id="ma-rubrik" rows="3">${escapeHtml(payload.rubrikPenilaian || '')}</textarea>
-            </div>
+          <div class="field">
+            <label for="ma-memahami">1. Memahami (Berkesadaran, Bermakna, Menggembirakan)</label>
+            <textarea id="ma-memahami" rows="3">${escapeHtml(payload.tahapMemahami || '')}</textarea>
           </div>
-        </details>
+          <div class="field">
+            <label for="ma-mengaplikasi">2. Mengaplikasi (Aktivitas Inti &amp; Diferensiasi 3 Jalur)</label>
+            <textarea id="ma-mengaplikasi" rows="5">${escapeHtml(payload.tahapMengaplikasi || '')}</textarea>
+          </div>
+          <div class="field">
+            <label for="ma-merefleksi">3. Merefleksi &amp; Penutup</label>
+            <textarea id="ma-merefleksi" rows="3">${escapeHtml(payload.tahapMerefleksi || '')}</textarea>
+          </div>
+        </section>
 
-        <details style="margin-bottom:10px;border:1px solid var(--hairline);border-radius:var(--radius-md);padding:10px 12px;background:var(--surface-card);">
-          <summary style="cursor:pointer;font-weight:700;font-size:0.8125rem;color:var(--primary);">VI. LKPD Siap Cetak (Petunjuk, Aktivitas, Pertanyaan, Produk)</summary>
-          <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
+        <section class="ma-slide-pane" data-ma-pane="4">
+          <div class="ma-slide-head">
+            <span class="ma-slide-title">${escapeHtml(MA_SLIDES[4].title)}</span>
+            <span class="ma-slide-badge">5 / 6</span>
+          </div>
+          <div class="field">
+            <label for="ma-as-awal">Asesmen Awal (Diagnostik)</label>
+            <textarea id="ma-as-awal" rows="2">${escapeHtml(payload.asesmenAwal || '')}</textarea>
+          </div>
+          <div class="field">
+            <label for="ma-as-formatif">Asesmen Formatif (Soal/Tugas &amp; Kunci/Acuan Jawaban)</label>
+            <textarea id="ma-as-formatif" rows="4">${escapeHtml(payload.asesmenFormatif || payload.rencanaAsesmen || '')}</textarea>
+          </div>
+          <div class="field">
+            <label for="ma-as-sumatif">Asesmen Sumatif (Produk/Unjuk Kerja)</label>
+            <textarea id="ma-as-sumatif" rows="2">${escapeHtml(payload.asesmenSumatif || '')}</textarea>
+          </div>
+          <div class="field">
+            <label for="ma-rubrik">Rubrik Penilaian (Aspek | Skor 4 | Skor 3 | Skor 2 | Skor 1)</label>
+            <textarea id="ma-rubrik" rows="3">${escapeHtml(payload.rubrikPenilaian || '')}</textarea>
+          </div>
+        </section>
+
+        <section class="ma-slide-pane" data-ma-pane="5">
+          <div class="ma-slide-head">
+            <span class="ma-slide-title">${escapeHtml(MA_SLIDES[5].title)}</span>
+            <span class="ma-slide-badge">6 / 6</span>
+          </div>
+          <div class="split-2col">
             <div class="field">
               <label for="ma-lkpd-petunjuk">Petunjuk Pengerjaan LKPD</label>
               <textarea id="ma-lkpd-petunjuk" rows="2">${escapeHtml(payload.lkpdPetunjuk || '')}</textarea>
-            </div>
-            <div class="field">
-              <label for="ma-lkpd-aktivitas">Aktivitas LKPD</label>
-              <textarea id="ma-lkpd-aktivitas" rows="3">${escapeHtml(payload.lkpdAktivitas || payload.lkpdRingkas || '')}</textarea>
-            </div>
-            <div class="field">
-              <label for="ma-lkpd-pertanyaan">Pertanyaan / Tugas LKPD</label>
-              <textarea id="ma-lkpd-pertanyaan" rows="3">${escapeHtml(payload.lkpdPertanyaan || '')}</textarea>
             </div>
             <div class="field">
               <label for="ma-lkpd-produk">Produk Utama / Bukti Belajar</label>
               <textarea id="ma-lkpd-produk" rows="2">${escapeHtml(payload.lkpdProduk || '')}</textarea>
             </div>
           </div>
-        </details>
-
-        <details style="margin-bottom:6px;border:1px solid var(--hairline);border-radius:var(--radius-md);padding:10px 12px;background:var(--surface-card);">
-          <summary style="cursor:pointer;font-weight:700;font-size:0.8125rem;color:var(--primary);">Lampiran: Bahan Bacaan, Pengayaan, Penyederhanaan, Refleksi, Glosarium, Pustaka</summary>
-          <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
+          <div class="field">
+            <label for="ma-lkpd-aktivitas">Aktivitas LKPD</label>
+            <textarea id="ma-lkpd-aktivitas" rows="3">${escapeHtml(payload.lkpdAktivitas || payload.lkpdRingkas || '')}</textarea>
+          </div>
+          <div class="field">
+            <label for="ma-lkpd-pertanyaan">Pertanyaan / Tugas LKPD</label>
+            <textarea id="ma-lkpd-pertanyaan" rows="3">${escapeHtml(payload.lkpdPertanyaan || '')}</textarea>
+          </div>
+          <div class="field">
+            <label for="ma-bahan-bacaan">Bahan Bacaan / Stimulus Utuh Siap Pakai</label>
+            <textarea id="ma-bahan-bacaan" rows="4">${escapeHtml(payload.bahanBacaan || '')}</textarea>
+          </div>
+          <div class="split-2col">
             <div class="field">
-              <label for="ma-bahan-bacaan">Bahan Bacaan / Stimulus Utuh Siap Pakai</label>
-              <textarea id="ma-bahan-bacaan" rows="5">${escapeHtml(payload.bahanBacaan || '')}</textarea>
+              <label for="ma-pengayaan">Pengayaan</label>
+              <textarea id="ma-pengayaan" rows="2">${escapeHtml(payload.pengayaan || '')}</textarea>
             </div>
-            <div class="split-2col">
-              <div class="field">
-                <label for="ma-pengayaan">Pengayaan</label>
-                <textarea id="ma-pengayaan" rows="2">${escapeHtml(payload.pengayaan || '')}</textarea>
-              </div>
-              <div class="field">
-                <label for="ma-penyederhanaan">Penyederhanaan / Dukungan</label>
-                <textarea id="ma-penyederhanaan" rows="2">${escapeHtml(payload.penyederhanaan || '')}</textarea>
-              </div>
-            </div>
-            <div class="split-2col">
-              <div class="field">
-                <label for="ma-ref-guru">Refleksi Guru</label>
-                <textarea id="ma-ref-guru" rows="2">${escapeHtml(payload.refleksiGuru || '')}</textarea>
-              </div>
-              <div class="field">
-                <label for="ma-ref-murid">Refleksi Murid</label>
-                <textarea id="ma-ref-murid" rows="2">${escapeHtml(payload.refleksiMurid || '')}</textarea>
-              </div>
-            </div>
-            <div class="split-2col">
-              <div class="field">
-                <label for="ma-glosarium">Glosarium</label>
-                <textarea id="ma-glosarium" rows="3">${escapeHtml(payload.glosarium || '')}</textarea>
-              </div>
-              <div class="field">
-                <label for="ma-pustaka">Daftar Pustaka / Sumber Belajar</label>
-                <textarea id="ma-pustaka" rows="3">${escapeHtml(payload.daftarPustaka || payload.sumberBelajar || '')}</textarea>
-              </div>
+            <div class="field">
+              <label for="ma-penyederhanaan">Penyederhanaan / Dukungan</label>
+              <textarea id="ma-penyederhanaan" rows="2">${escapeHtml(payload.penyederhanaan || '')}</textarea>
             </div>
           </div>
-        </details>
+          <div class="split-2col">
+            <div class="field">
+              <label for="ma-ref-guru">Refleksi Guru</label>
+              <textarea id="ma-ref-guru" rows="2">${escapeHtml(payload.refleksiGuru || '')}</textarea>
+            </div>
+            <div class="field">
+              <label for="ma-ref-murid">Refleksi Murid</label>
+              <textarea id="ma-ref-murid" rows="2">${escapeHtml(payload.refleksiMurid || '')}</textarea>
+            </div>
+          </div>
+          <div class="split-2col">
+            <div class="field">
+              <label for="ma-glosarium">Glosarium</label>
+              <textarea id="ma-glosarium" rows="2">${escapeHtml(payload.glosarium || '')}</textarea>
+            </div>
+            <div class="field">
+              <label for="ma-pustaka">Daftar Pustaka / Sumber Belajar</label>
+              <textarea id="ma-pustaka" rows="2">${escapeHtml(payload.daftarPustaka || payload.sumberBelajar || '')}</textarea>
+            </div>
+          </div>
+        </section>
+
+        <div class="ma-slide-nav">
+          <button type="button" id="ma-slide-prev" class="btn btn-ghost btn-sm" disabled>Sebelumnya</button>
+          <span id="ma-slide-indicator" class="ma-slide-badge">Slide 1 dari 6</span>
+          <button type="button" id="ma-slide-next" class="btn btn-tertiary btn-sm">Lanjut</button>
+        </div>
       `;
+
+      let activeSlideIdx = 0;
+      const slidePills = Array.from(dokDynamicSlot.querySelectorAll('.ma-step-pill'));
+      const slidePanes = Array.from(dokDynamicSlot.querySelectorAll('.ma-slide-pane'));
+      const btnPrevSlide = dokDynamicSlot.querySelector('#ma-slide-prev');
+      const btnNextSlide = dokDynamicSlot.querySelector('#ma-slide-next');
+      const indicatorEl = dokDynamicSlot.querySelector('#ma-slide-indicator');
+
+      const goToSlide = (nextIdx) => {
+        activeSlideIdx = Math.max(0, Math.min(MA_SLIDES.length - 1, nextIdx));
+        slidePills.forEach((pill, i) => {
+          if (i === activeSlideIdx) pill.setAttribute('aria-current', 'step');
+          else pill.removeAttribute('aria-current');
+        });
+        slidePanes.forEach((pane, i) => {
+          pane.classList.toggle('is-active', i === activeSlideIdx);
+        });
+        if (btnPrevSlide) btnPrevSlide.disabled = activeSlideIdx === 0;
+        if (btnNextSlide) btnNextSlide.disabled = activeSlideIdx === MA_SLIDES.length - 1;
+        if (indicatorEl) indicatorEl.textContent = `Slide ${activeSlideIdx + 1} dari ${MA_SLIDES.length}`;
+        const dlgBody = dokDialog.querySelector('.carbon-dialog-body');
+        if (dlgBody) dlgBody.scrollTop = 0;
+      };
+
+      slidePills.forEach((pill) => {
+        pill.addEventListener('click', () => goToSlide(Number(pill.dataset.maStep || 0)));
+      });
+      btnPrevSlide?.addEventListener('click', () => goToSlide(activeSlideIdx - 1));
+      btnNextSlide?.addEventListener('click', () => goToSlide(activeSlideIdx + 1));
 
       const syncPertemuanSelector = (atpItem, keepPtn = 1) => {
         const ptnSel = dokDynamicSlot.querySelector('#ma-ptn-ke');

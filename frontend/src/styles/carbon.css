@@ -1589,9 +1589,95 @@ dialog[open].carbon-dialog > form {
   justify-content: center;
 }
 
+/* Wizard / Sistem Slide Modul Ajar (ringkas & tidak panjang ke bawah) */
+.ma-wizard-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--surface-1);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  margin-bottom: 12px;
+}
+
+.ma-step-pill {
+  flex: 1 1 auto;
+  min-height: 34px;
+  padding: 5px 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  color: var(--ink-label);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+.ma-step-pill:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.ma-step-pill[aria-current="step"] {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
+}
+
+.ma-slide-pane {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ma-slide-pane.is-active {
+  display: flex;
+}
+
+.ma-slide-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.ma-slide-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.ma-slide-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+}
+
+.ma-slide-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+}
+
 @media (max-width: 520px) {
   .dialog-btn-grid {
     grid-template-columns: 1fr;
+  }
+
+  .ma-step-pill {
+    flex: 1 1 calc(50% - 6px);
+    font-size: 0.72rem;
+    padding: 6px 8px;
   }
 }
 
