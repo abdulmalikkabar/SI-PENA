@@ -1,6 +1,7 @@
 import { callGasBridge } from './bridge.js';
 import { ApiError, dbDelete, dbInsert, dbSelect, dbSelectOne, dbUpdate, dbUpsert, eq } from './db.js';
 import { getConfig, getMapelMeta, getReferensiGtk } from './roster.js';
+import { getEffectiveUserMapels, isSameMapelAccess, matchesUserKelas } from '../mapelAccess.js';
 import {
   ALLOWED_ROLES,
   SESSION_TTL_MS,
@@ -63,6 +64,7 @@ export async function handleLogin({ username, password } = {}) {
           idGtk: g.idGtk || idColRaw,
           nama: g.nama || idColRaw,
           jabatan: g.jabatan || role,
+          tugas: g.tugas || '',
           kelasList: g.kelas || [],
           mapelList: g.mapel || [],
           waliKelasOf: waliOf
@@ -146,10 +148,7 @@ export async function requireAuth(token, allowedRoles) {
 }
 
 export function canViewKelas(user, kelasRaw) {
-  if (!user) return false;
-  if (user.role === 'ADMIN' || user.role === 'KEPSEK') return true;
-  const kelas = normalizeKelas(kelasRaw);
-  return (user.kelasList || []).includes(kelas) || user.waliKelasOf === kelas;
+  return matchesUserKelas(user, kelasRaw);
 }
 
 export function assertViewKelas(user, kelasRaw) {
@@ -164,9 +163,8 @@ export function assertViewKelas(user, kelasRaw) {
 function canManageWaliKelas(user, kelasRaw) {
   if (!user) return false;
   if (user.role === 'ADMIN') return true;
-  const kelas = normalizeKelas(kelasRaw);
   if (user.role === 'WALI') {
-    return user.waliKelasOf === kelas || (user.kelasList || []).includes(kelas);
+    return matchesUserKelas(user, kelasRaw);
   }
   return false;
 }
@@ -195,13 +193,9 @@ async function canEditMapelKelas(user, kelasRaw, mapelRaw) {
   if (!canViewKelas(user, kelas)) return false;
 
   const mapelMeta = await getMapelMeta();
-  const isGenericHomeroom = (m) => {
-    const k = normalizeMapelKey(m);
-    return !k || k === '-' || k.includes('GURU KELAS') || k.includes('WALI KELAS') || k.includes('TEMATIK') || k.includes('PGSD') || k.includes('SEKOLAH DASAR');
-  };
-  const userMapels = (user.mapelList || []).filter(m => !isGenericHomeroom(m));
+  const userMapels = getEffectiveUserMapels(user);
 
-  if (userMapels.length > 0 && userMapels.some(m => isSameMapel(m, mapel, mapelMeta))) {
+  if (userMapels.length > 0 && userMapels.some(m => isSameMapelAccess(m, mapel, mapelMeta) || isSameMapel(m, mapel, mapelMeta))) {
     return true;
   }
 
@@ -211,7 +205,7 @@ async function canEditMapelKelas(user, kelasRaw, mapelRaw) {
     const refGtk = await getReferensiGtk();
     const specialistList = refGtk.guruMapelByKelas[kelas] || [];
     const handledByOtherSpecialist = specialistList.some(sp =>
-      sp.idGtk !== user.idGtk && isSameMapel(sp.mapel, mapel, mapelMeta)
+      sp.idGtk !== user.idGtk && (isSameMapelAccess(sp.mapel, mapel, mapelMeta) || isSameMapel(sp.mapel, mapel, mapelMeta))
     );
     return !handledByOtherSpecialist;
   }

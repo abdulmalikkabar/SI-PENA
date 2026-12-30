@@ -1,4 +1,5 @@
 import { ApiError, dbSelect, dbSelectOne, dbUpsert, eq } from './db.js';
+import { expandKelasList, inferMapelFromRoleText } from '../mapelAccess.js';
 import {
   getDaysInMonth,
   getFaseByKelas,
@@ -174,14 +175,18 @@ export async function getReferensiGtk() {
       usedIdGtk[baseIdGtk] = 1;
     }
 
-    const mapelList = Array.isArray(g?.mapel)
+    const rawMapelList = Array.isArray(g?.mapel)
       ? g.mapel.map(m => String(m || '').trim()).filter(m => m && m !== '-')
       : splitMapel(g?.mapel);
 
-    const rawKelas = Array.isArray(g?.kelas) ? g.kelas : splitKelas(g?.kelas);
-    let kelasList = Array.from(new Set(rawKelas.map(normalizeKelas).filter(Boolean)));
+    let kelasList = expandKelasList(Array.isArray(g?.kelas) ? g.kelas : splitKelas(g?.kelas));
 
     const roleText = `${jabatan} ${tugas}`.toUpperCase();
+    const mapelList = rawMapelList.length > 0
+      ? rawMapelList
+      : (!roleText.includes('GURU KELAS') && !roleText.includes('WALI KELAS')
+        ? inferMapelFromRoleText(roleText)
+        : []);
 
     if (kelasList.length === 0 && (roleText.includes('WALI KELAS') || roleText.includes('GURU KELAS'))) {
       const mKls = roleText.match(/(?:WALI|GURU)\s+KELAS\s+((?:VI|IV|V|III|II|I|[1-6])(?:\s*[A-Z]\b)?)/i);

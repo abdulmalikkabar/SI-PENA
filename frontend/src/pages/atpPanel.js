@@ -9,6 +9,7 @@ import {
 } from '../../lib/atpEngine.js';
 import { extractDocxFromBuffer } from '../../lib/docxParser.js';
 import { isMapelApplicableForKelas } from '../../lib/jadwalEngine.js';
+import { canEditMapelForUser } from '../../lib/mapelAccess.js';
 
 async function callAiApi(action, payload = {}) {
   const sess = getSession();
@@ -94,29 +95,7 @@ function fileToBase64(file) {
 }
 
 function canEditMapelAtp(user, kelas, mapel, mapelMetaList) {
-  if (!user) return false;
-  if (user.role === 'ADMIN') return true;
-  if (user.role === 'KEPSEK') return false;
-  const allowedKelas = (user.kelasList || []).includes(kelas) || user.waliKelasOf === kelas;
-  if (!allowedKelas) return false;
-  if (user.role === 'WALI') return true;
-
-  const norm = s => String(s || '').trim().toUpperCase();
-  const isGeneric = (m) => {
-    const k = norm(m);
-    return !k || k === '-' || k.includes('GURU KELAS') || k.includes('WALI KELAS') || k.includes('TEMATIK') || k.includes('PGSD') || k.includes('SEKOLAH DASAR');
-  };
-  const explicit = (user.mapelList || []).filter(m => !isGeneric(m));
-  if (explicit.length === 0) return false;
-
-  const targetMeta = (mapelMetaList || []).find(m =>
-    norm(m.mapel_db_gtk) === norm(mapel) || norm(m.nama_cetak_pts) === norm(mapel)
-  );
-  return explicit.some(um => {
-    if (norm(um) === norm(mapel)) return true;
-    if (!targetMeta) return false;
-    return norm(um) === norm(targetMeta.mapel_db_gtk) || norm(um) === norm(targetMeta.nama_cetak_pts);
-  });
+  return canEditMapelForUser(user, kelas, mapel, mapelMetaList);
 }
 
 export function renderAtpPanel({

@@ -10,6 +10,7 @@ import {
 
 import { evaluateEraporRowValidity } from '../lib/eraporExcel.js';
 import { isMapelApplicableForKelas } from '../../lib/jadwalEngine.js';
+import { canEditMapelForUser } from '../../lib/mapelAccess.js';
 
 function ketuntasanTp(student, tps, kktp) {
   if (!tps.length) return 'Belum ada TP';
@@ -77,27 +78,7 @@ function todayIso() {
 }
 
 function canEditMapelClient(user, kelas, mapel, mapelMetaList) {
-  if (!user) return false;
-  if (user.role === 'ADMIN') return true;
-  if (user.role === 'KEPSEK') return false;
-  const allowedKelas = (user.kelasList || []).includes(kelas) || user.waliKelasOf === kelas;
-  if (!allowedKelas) return false;
-  if (user.role === 'WALI') return true;
-
-  const explicit = (user.mapelList || []).filter(m =>
-    m && m.toUpperCase() !== 'GURU KELAS' && m.toUpperCase() !== 'TEMATIK'
-  );
-  if (explicit.length === 0) return false;
-
-  const norm = s => String(s || '').trim().toUpperCase();
-  const targetMeta = (mapelMetaList || []).find(m =>
-    norm(m.mapel_db_gtk) === norm(mapel) || norm(m.nama_cetak_pts) === norm(mapel)
-  );
-  return explicit.some(um => {
-    if (norm(um) === norm(mapel)) return true;
-    if (!targetMeta) return false;
-    return norm(um) === norm(targetMeta.mapel_db_gtk) || norm(um) === norm(targetMeta.nama_cetak_pts);
-  });
+  return canEditMapelForUser(user, kelas, mapel, mapelMetaList);
 }
 
 // Mengikat navigasi panah/Enter dan tempel blok angka dari Excel/Google Sheets pada grid input nilai.
