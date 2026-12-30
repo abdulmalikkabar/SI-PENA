@@ -238,6 +238,31 @@ p {
   align-items: center;
 }
 
+.compact-dok-table thead th,
+.compact-dok-table tbody th,
+.compact-dok-table tbody td {
+  padding: 8px 10px;
+  font-size: 0.8125rem;
+}
+
+.compact-dok-table tbody th.dok-title-cell {
+  position: static;
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.35;
+}
+
+.compact-dok-table .table-actions {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.compact-dok-table .table-actions .btn-sm {
+  min-height: 32px;
+  padding: 4px 9px;
+  font-size: 0.78rem;
+}
+
 .btn-lg {
   min-height: 46px;
   padding: 11px 20px;

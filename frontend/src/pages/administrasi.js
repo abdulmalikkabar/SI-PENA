@@ -54,6 +54,19 @@ const JENIS_DOK_LIST = [
   { value: 'REFLEKSI', label: 'Refleksi Pembelajaran Semester' }
 ];
 
+const JENIS_DOK_SHORT = {
+  MODUL_AJAR: 'Modul Ajar',
+  REMEDIAL_PENGAYAAN: 'Remedial',
+  REFLEKSI: 'Refleksi'
+};
+
+function formatTanggalRingkas(isoStr) {
+  const s = String(isoStr || '').trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  return s || '-';
+}
+
 function defaultJadwalPelajaranRows() {
   return [
     { waktu: '07.30 - 08.05', Senin: 'Upacara', Selasa: '', Rabu: '', Kamis: '', Jumat: 'Kultum / Yasin', Sabtu: 'Senam Pagi' },
@@ -1345,28 +1358,28 @@ export function renderAdministrasiPage(container, appState) {
         </div>
       ` : `
         <div tabindex="0" role="region" aria-label="Tabel perangkat pembelajaran" class="table-wrapper mobile-card-table">
-          <table class="data-table">
+          <table class="data-table compact-dok-table">
             <thead>
               <tr>
-                <th scope="col">Jenis Dokumen</th>
-                <th scope="col" class="sticky-corner">Judul Dokumen</th>
-                <th scope="col">Mata Pelajaran</th>
-                <th scope="col">Diperbarui</th>
-                <th scope="col">Aksi &amp; Cetak</th>
+                <th scope="col" style="width:110px;">Jenis</th>
+                <th scope="col">Judul Dokumen</th>
+                <th scope="col" style="width:150px;">Mata Pelajaran</th>
+                <th scope="col" style="width:98px;">Tanggal</th>
+                <th scope="col" style="width:215px;">Aksi &amp; Cetak</th>
               </tr>
             </thead>
             <tbody>
               ${filtered.map((d, idx) => {
-                const labelJenis = JENIS_DOK_LIST.find(x => x.value === d.jenisDok)?.label || d.jenisDok;
+                const labelJenis = JENIS_DOK_SHORT[d.jenisDok] || JENIS_DOK_LIST.find(x => x.value === d.jenisDok)?.label || d.jenisDok;
                 return `
                   <tr>
                     <td><span class="tag tag-info">${escapeHtml(labelJenis)}</span></td>
-                    <th scope="row">${escapeHtml(d.judul)}</th>
+                    <th scope="row" class="dok-title-cell">${escapeHtml(d.judul)}</th>
                     <td>${escapeHtml(d.mapel)}</td>
-                    <td class="mono" style="font-size:0.75rem;color:var(--ink-muted);">${escapeHtml(d.updatedAt || '-')}</td>
+                    <td class="mono" style="font-size:0.75rem;color:var(--ink-muted);white-space:nowrap;">${escapeHtml(formatTanggalRingkas(d.updatedAt))}</td>
                     <td>
                       <div class="table-actions">
-                        <button type="button" class="btn btn-secondary btn-sm btn-print-dok" data-idx="${idx}">${iconSvg('print')}<span>Cetak A4</span></button>
+                        <button type="button" class="btn btn-secondary btn-sm btn-print-dok" data-idx="${idx}">${iconSvg('print')}<span>Cetak</span></button>
                         ${canEditTeaching ? `
                           <button type="button" class="btn btn-ghost btn-sm btn-edit-dok" data-idx="${idx}">Ubah</button>
                           <button type="button" class="btn btn-danger btn-sm btn-del-dok" data-id="${escapeHtml(d.id)}">Hapus</button>
