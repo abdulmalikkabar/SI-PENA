@@ -12,6 +12,7 @@ import {
   parseRubrikRows
 } from '../lib/modulAjarEngine.js';
 import { buildPromesViewModel } from '../lib/protaPromesEngine.js';
+import { resolveOfficialCpForAtp } from '../lib/cpCatalog046.js';
 
 test('extractFaseFromKelas memetakan kelas 1-6 ke Fase A/B/C', () => {
   assert.equal(extractFaseFromKelas('Kelas 1 A'), 'Fase A');
@@ -102,6 +103,31 @@ test('buildPertemuanScheduleFromPromes menyinkronkan pertemuan dengan distribusi
   assert.equal(sch.meetings[0].jadwalLabel, 'Juli M2');
   assert.equal(sch.meetings[1].jpPertemuan, 2);
   assert.equal(sch.meetings[1].jadwalLabel, 'Juli M2');
+});
+
+test('resolveOfficialCpForAtp otomatis mengisi CP resmi BSKAP 046/2025 untuk Pancasila Kelas 6 dan KKA', () => {
+  const cpPancasila = resolveOfficialCpForAtp({
+    mapel: 'Pendidikan Pancasila',
+    kelas: 'Kelas 6 A',
+    tp: 'Memahami kronologi sejarah kelahiran Pancasila',
+    materi: 'Sejarah Kelahiran Pancasila'
+  });
+  assert.match(cpPancasila, /\[Elemen: Pancasila\]/);
+  assert.match(cpPancasila, /kronologi sejarah kelahiran Pancasila/i);
+
+  const cpUud = resolveOfficialCpForAtp({
+    mapel: 'Pendidikan Pancasila',
+    kelas: 'Kelas 6 A',
+    tp: 'Mengenal makna Pembukaan UUD 1945 dan menerapkan norma hak kewajiban'
+  });
+  assert.match(cpUud, /Undang-Undang Dasar/i);
+
+  const cpKka = resolveOfficialCpForAtp({
+    mapel: 'KKA',
+    kelas: 'Kelas 6 A',
+    tp: 'Menuliskan instruksi logis pemecahan masalah sistematis'
+  });
+  assert.match(cpKka, /Berpikir Komputasional/i);
 });
 
 test('normalizeModulAjarPayload menormalisasi array rubrik AI dan menghapus em-dash', () => {

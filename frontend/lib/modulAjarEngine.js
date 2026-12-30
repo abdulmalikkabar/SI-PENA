@@ -14,6 +14,8 @@
  *      Bahan Bacaan/Stimulus, Glosarium, Daftar Pustaka)
  */
 
+import { resolveOfficialCpForAtp } from './cpCatalog046.js';
+
 export const MODEL_PEMBELAJARAN_OPTIONS = [
   'Problem Based Learning (PBL)',
   'Project Based Learning (PjBL)',
@@ -377,8 +379,11 @@ export function buildModulAjarDraftFromAtp({
   const subMateri = cleanStr(fokusPertemuan || atpItem.subMateri || materi);
   const tp = cleanStr(atpItem.tp || atpItem.tujuanPembelajaran);
   const kktp = cleanStr(atpItem.kktp);
-  const cp = cleanStr(atpItem.capaianPembelajaran);
   const fase = extractFaseFromKelas(kelas);
+  const cp = cleanStr(
+    atpItem.capaianPembelajaran,
+    resolveOfficialCpForAtp({ mapel, kelas, fase, tp, materi, subMateri })
+  );
   const dimensi = cleanStr(atpItem.dimensiProfil, DEFAULT_DIMENSI_PROFIL);
   const sumber = cleanStr(atpItem.sumberBelajar, 'Buku Siswa dan Buku Guru Kurikulum Merdeka Kemendikdasmen, papan tulis, kartu aktivitas, dan benda konkret di lingkungan sekolah.');
 

@@ -1,6 +1,8 @@
 import { escapeHtml } from '../lib/ui.js';
 import { printHtmlDocument } from './absenPrint.js';
 import { parseRubrikRows } from '../../lib/modulAjarEngine.js';
+import { resolveOfficialCpForAtp } from '../../lib/cpCatalog046.js';
+import { naturalCompareNoAtp } from '../../lib/atpEngine.js';
 
 function kopSekolahHtml(config = {}, subTitle = '') {
   const nama = config.nama_sekolah || 'SDN 15 BUNGA PASANG';
@@ -46,6 +48,153 @@ function ttdPasanganHtml(kepsek, labelKanan, namaKanan, nipKanan, tanggalKota = 
   `;
 }
 
+function buildModulAjarSectionsHtml(dok, namaGuru = '') {
+  const p = dok.payload || {};
+  const rubrikRows = parseRubrikRows(p.rubrikPenilaian);
+  const hasSplitAsesmen = Boolean(p.asesmenAwal || p.asesmenFormatif || p.asesmenSumatif);
+  const hasLkpd = Boolean(p.lkpdPetunjuk || p.lkpdAktivitas || p.lkpdPertanyaan || p.lkpdProduk || p.lkpdRingkas);
+  const hasLampiranLain = Boolean(p.bahanBacaan || p.pengayaan || p.penyederhanaan || p.refleksiGuru || p.refleksiMurid || p.glosarium || p.daftarPustaka || p.sumberBelajar);
+  const cpResolved = p.capaianPembelajaran || resolveOfficialCpForAtp({
+    mapel: dok.mapel,
+    kelas: dok.kelas,
+    fase: p.fase,
+    tp: p.tujuanPembelajaran,
+    materi: p.materi || dok.judul,
+    subMateri: p.subMateri
+  });
+
+  const identRows = [
+    p.karakteristik ? `<tr><th style="width:44mm;">Karakteristik Peserta Didik</th><td style="white-space:pre-line;">${escapeHtml(p.karakteristik)}</td></tr>` : '',
+    cpResolved ? `<tr><th style="width:44mm;">Capaian Pembelajaran</th><td style="white-space:pre-line;">${escapeHtml(cpResolved)}</td></tr>` : '',
+    p.kompetensiAwal ? `<tr><th style="width:44mm;">Kompetensi Awal</th><td style="white-space:pre-line;">${escapeHtml(p.kompetensiAwal)}</td></tr>` : '',
+    `<tr><th style="width:44mm;">Dimensi Profil Lulusan</th><td style="white-space:pre-line;">${escapeHtml(p.dimensiProfil || '-')}</td></tr>`
+  ].filter(Boolean).join('');
+
+  const desainRows = [
+    p.materi ? `<tr><th style="width:44mm;">Materi Pokok</th><td>${escapeHtml(p.materi)}</td></tr>` : '',
+    p.subMateri ? `<tr><th style="width:44mm;">Submateri / Fokus</th><td>${escapeHtml(p.subMateri)}</td></tr>` : '',
+    `<tr><th style="width:44mm;">Tujuan Pembelajaran</th><td style="white-space:pre-line;">${escapeHtml(p.tujuanPembelajaran || '-')}</td></tr>`,
+    p.peranPertemuan ? `<tr><th>Peran Pertemuan</th><td style="white-space:pre-line;">${escapeHtml(p.peranPertemuan)}</td></tr>` : '',
+    p.kktp ? `<tr><th>KKTP</th><td style="white-space:pre-line;">${escapeHtml(p.kktp)}</td></tr>` : '',
+    p.pemahamanBermakna ? `<tr><th>Pemahaman Bermakna</th><td style="white-space:pre-line;">${escapeHtml(p.pemahamanBermakna)}</td></tr>` : '',
+    p.pertanyaanPemantik ? `<tr><th>Pertanyaan Pemantik</th><td style="white-space:pre-line;">${escapeHtml(p.pertanyaanPemantik)}</td></tr>` : '',
+    p.modelPembelajaran ? `<tr><th>Praktik Pedagogis / Model</th><td style="white-space:pre-line;">${escapeHtml(p.modelPembelajaran)}</td></tr>` : '',
+    p.kemitraanPembelajaran ? `<tr><th>Kemitraan Pembelajaran</th><td style="white-space:pre-line;">${escapeHtml(p.kemitraanPembelajaran)}</td></tr>` : '',
+    p.saranaPrasarana ? `<tr><th>Lingkungan &amp; Sarana Prasarana</th><td style="white-space:pre-line;">${escapeHtml(p.saranaPrasarana)}</td></tr>` : '',
+    p.pemanfaatanDigital ? `<tr><th>Pemanfaatan Digital</th><td style="white-space:pre-line;">${escapeHtml(p.pemanfaatanDigital)}</td></tr>` : ''
+  ].filter(Boolean).join('');
+
+  const asesmenRows = hasSplitAsesmen
+    ? [
+        p.asesmenAwal ? `<tr><th style="width:44mm;">1. Asesmen Awal</th><td style="white-space:pre-line;">${escapeHtml(p.asesmenAwal)}</td></tr>` : '',
+        p.asesmenFormatif ? `<tr><th style="width:44mm;">2. Asesmen Formatif</th><td style="white-space:pre-line;">${escapeHtml(p.asesmenFormatif)}</td></tr>` : '',
+        p.asesmenSumatif ? `<tr><th style="width:44mm;">3. Asesmen Sumatif</th><td style="white-space:pre-line;">${escapeHtml(p.asesmenSumatif)}</td></tr>` : ''
+      ].filter(Boolean).join('')
+    : `<tr><th style="width:44mm;">Rencana Asesmen</th><td style="white-space:pre-line;">${escapeHtml(p.rencanaAsesmen || '-')}</td></tr>`;
+
+  const rubrikHtml = rubrikRows.length > 0 ? `
+    <div class="sec-h">V. Rubrik Penilaian</div>
+    <table class="tbl tbl-rubrik">
+      <thead>
+        <tr>
+          <th style="width:18%;">Aspek</th>
+          <th style="width:20.5%;">Sangat Baik (Skor 4)</th>
+          <th style="width:20.5%;">Baik (Skor 3)</th>
+          <th style="width:20.5%;">Cukup (Skor 2)</th>
+          <th style="width:20.5%;">Perlu Bimbingan (Skor 1)</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rubrikRows.map((r) => `
+          <tr>
+            <td><strong>${escapeHtml(r.aspek)}</strong></td>
+            <td>${escapeHtml(r.skor4)}</td>
+            <td>${escapeHtml(r.skor3)}</td>
+            <td>${escapeHtml(r.skor2)}</td>
+            <td>${escapeHtml(r.skor1)}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  ` : (p.rubrikPenilaian ? `
+    <div class="sec-h">V. Rubrik Penilaian</div>
+    <table class="tbl"><tr><td style="white-space:pre-line;">${escapeHtml(p.rubrikPenilaian)}</td></tr></table>
+  ` : '');
+
+  const bodyHtml = `
+    <table class="tbl" style="margin-bottom:3mm;">
+      <tr>
+        <th style="width:36mm;">Judul / Topik</th>
+        <td><strong>${escapeHtml(dok.judul)}</strong>${p.noAtp ? ` (ATP ${escapeHtml(p.noAtp)})` : ''}</td>
+        <th style="width:28mm;">Fase / Kelas</th>
+        <td style="width:38mm;">${escapeHtml(p.fase ? `${p.fase} / ${dok.kelas}` : dok.kelas)}</td>
+      </tr>
+      <tr>
+        <th>Alokasi Waktu</th>
+        <td>${escapeHtml(p.alokasiWaktu || '-')}</td>
+        <th>Penyusun</th>
+        <td>${escapeHtml(namaGuru || '-')}</td>
+      </tr>
+    </table>
+
+    <div class="sec-h">I. Identifikasi</div>
+    <table class="tbl">${identRows}</table>
+
+    <div class="sec-h">II. Desain Pembelajaran</div>
+    <table class="tbl">${desainRows}</table>
+
+    <div class="sec-h">III. Pengalaman Belajar (Pembelajaran Mendalam)</div>
+    <table class="tbl">
+      <tr><th style="width:44mm;">1. Memahami</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMemahami || '-')}</td></tr>
+      <tr><th>2. Mengaplikasi</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMengaplikasi || '-')}</td></tr>
+      <tr><th>3. Merefleksi &amp; Penutup</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMerefleksi || '-')}</td></tr>
+    </table>
+
+    <div class="sec-h">IV. Asesmen Pembelajaran</div>
+    <table class="tbl">${asesmenRows}</table>
+    ${rubrikHtml}
+  `;
+
+  const appendixHtml = (hasLkpd || hasLampiranLain) ? `
+    <div class="lampiran-break">
+      ${hasLkpd ? `
+        <div class="lampiran-title">LAMPIRAN 1: LEMBAR KERJA PESERTA DIDIK (LKPD)</div>
+        <div class="lkpd-id-box">
+          <div><strong>Nama / Kelompok:</strong> .....................................................</div>
+          <div><strong>Kelas:</strong> ${escapeHtml(dok.kelas)} &nbsp;&nbsp;|&nbsp;&nbsp; <strong>Tanggal:</strong> ............................</div>
+          <div><strong>Mata Pelajaran:</strong> ${escapeHtml(dok.mapel)} &nbsp;&nbsp;|&nbsp;&nbsp; <strong>Topik:</strong> ${escapeHtml(p.subMateri || p.materi || dok.judul)}</div>
+        </div>
+        <table class="tbl">
+          ${p.lkpdPetunjuk ? `<tr><th style="width:36mm;">Petunjuk</th><td style="white-space:pre-line;">${escapeHtml(p.lkpdPetunjuk)}</td></tr>` : ''}
+          ${p.lkpdAktivitas ? `<tr><th>Aktivitas</th><td style="white-space:pre-line;">${escapeHtml(p.lkpdAktivitas)}</td></tr>` : ''}
+          ${p.lkpdPertanyaan ? `<tr><th>Pertanyaan / Tugas</th><td style="white-space:pre-line;">${escapeHtml(p.lkpdPertanyaan)}</td></tr>` : ''}
+          ${p.lkpdProduk ? `<tr><th>Produk Utama</th><td style="white-space:pre-line;">${escapeHtml(p.lkpdProduk)}</td></tr>` : ''}
+          ${(!p.lkpdAktivitas && p.lkpdRingkas) ? `<tr><th style="width:36mm;">LKPD</th><td style="white-space:pre-line;">${escapeHtml(p.lkpdRingkas)}</td></tr>` : ''}
+        </table>
+      ` : ''}
+
+      ${p.bahanBacaan ? `
+        <div class="sec-h" style="margin-top:4mm;">Lampiran 2: Bahan Bacaan / Stimulus Pembelajaran</div>
+        <div class="reading-box">${escapeHtml(p.bahanBacaan)}</div>
+      ` : ''}
+
+      ${(p.pengayaan || p.penyederhanaan || p.refleksiGuru || p.refleksiMurid || p.glosarium || p.daftarPustaka || p.sumberBelajar) ? `
+        <div class="sec-h" style="margin-top:4mm;">Lampiran 3: Pengayaan, Dukungan, Refleksi, Glosarium, &amp; Daftar Pustaka</div>
+        <table class="tbl">
+          ${p.pengayaan ? `<tr><th style="width:42mm;">Pengayaan</th><td style="white-space:pre-line;">${escapeHtml(p.pengayaan)}</td></tr>` : ''}
+          ${p.penyederhanaan ? `<tr><th>Penyederhanaan / Dukungan</th><td style="white-space:pre-line;">${escapeHtml(p.penyederhanaan)}</td></tr>` : ''}
+          ${p.refleksiGuru ? `<tr><th>Refleksi Guru</th><td style="white-space:pre-line;">${escapeHtml(p.refleksiGuru)}</td></tr>` : ''}
+          ${p.refleksiMurid ? `<tr><th>Refleksi Murid</th><td style="white-space:pre-line;">${escapeHtml(p.refleksiMurid)}</td></tr>` : ''}
+          ${p.glosarium ? `<tr><th>Glosarium</th><td style="white-space:pre-line;">${escapeHtml(p.glosarium)}</td></tr>` : ''}
+          ${(p.daftarPustaka || p.sumberBelajar) ? `<tr><th>Daftar Pustaka / Sumber</th><td style="white-space:pre-line;">${escapeHtml(p.daftarPustaka || p.sumberBelajar)}</td></tr>` : ''}
+        </table>
+      ` : ''}
+    </div>
+  ` : '';
+
+  return { bodyHtml, appendixHtml };
+}
+
 /**
  * Cetak Dokumen Pembelajaran (Prota, Promes, Modul Ajar Pembelajaran Mendalam, Remedial/Pengayaan, Refleksi).
  */
@@ -70,141 +219,9 @@ export function printDokumenPembelajaran({
   let bodyHtml = '';
   let appendixHtml = '';
   if (dok.jenisDok === 'MODUL_AJAR') {
-    const rubrikRows = parseRubrikRows(p.rubrikPenilaian);
-    const hasSplitAsesmen = Boolean(p.asesmenAwal || p.asesmenFormatif || p.asesmenSumatif);
-    const hasLkpd = Boolean(p.lkpdPetunjuk || p.lkpdAktivitas || p.lkpdPertanyaan || p.lkpdProduk || p.lkpdRingkas);
-    const hasLampiranLain = Boolean(p.bahanBacaan || p.pengayaan || p.penyederhanaan || p.refleksiGuru || p.refleksiMurid || p.glosarium || p.daftarPustaka || p.sumberBelajar);
-
-    const identRows = [
-      p.karakteristik ? `<tr><th style="width:44mm;">Karakteristik Peserta Didik</th><td style="white-space:pre-line;">${escapeHtml(p.karakteristik)}</td></tr>` : '',
-      p.capaianPembelajaran ? `<tr><th style="width:44mm;">Capaian Pembelajaran</th><td style="white-space:pre-line;">${escapeHtml(p.capaianPembelajaran)}</td></tr>` : '',
-      p.kompetensiAwal ? `<tr><th style="width:44mm;">Kompetensi Awal</th><td style="white-space:pre-line;">${escapeHtml(p.kompetensiAwal)}</td></tr>` : '',
-      `<tr><th style="width:44mm;">Dimensi Profil Lulusan</th><td style="white-space:pre-line;">${escapeHtml(p.dimensiProfil || '-')}</td></tr>`
-    ].filter(Boolean).join('');
-
-    const desainRows = [
-      p.materi ? `<tr><th style="width:44mm;">Materi Pokok</th><td>${escapeHtml(p.materi)}</td></tr>` : '',
-      p.subMateri ? `<tr><th style="width:44mm;">Submateri / Fokus</th><td>${escapeHtml(p.subMateri)}</td></tr>` : '',
-      `<tr><th style="width:44mm;">Tujuan Pembelajaran</th><td style="white-space:pre-line;">${escapeHtml(p.tujuanPembelajaran || '-')}</td></tr>`,
-      p.peranPertemuan ? `<tr><th>Peran Pertemuan</th><td style="white-space:pre-line;">${escapeHtml(p.peranPertemuan)}</td></tr>` : '',
-      p.kktp ? `<tr><th>KKTP</th><td style="white-space:pre-line;">${escapeHtml(p.kktp)}</td></tr>` : '',
-      p.pemahamanBermakna ? `<tr><th>Pemahaman Bermakna</th><td style="white-space:pre-line;">${escapeHtml(p.pemahamanBermakna)}</td></tr>` : '',
-      p.pertanyaanPemantik ? `<tr><th>Pertanyaan Pemantik</th><td style="white-space:pre-line;">${escapeHtml(p.pertanyaanPemantik)}</td></tr>` : '',
-      p.modelPembelajaran ? `<tr><th>Praktik Pedagogis / Model</th><td style="white-space:pre-line;">${escapeHtml(p.modelPembelajaran)}</td></tr>` : '',
-      p.kemitraanPembelajaran ? `<tr><th>Kemitraan Pembelajaran</th><td style="white-space:pre-line;">${escapeHtml(p.kemitraanPembelajaran)}</td></tr>` : '',
-      p.saranaPrasarana ? `<tr><th>Lingkungan &amp; Sarana Prasarana</th><td style="white-space:pre-line;">${escapeHtml(p.saranaPrasarana)}</td></tr>` : '',
-      p.pemanfaatanDigital ? `<tr><th>Pemanfaatan Digital</th><td style="white-space:pre-line;">${escapeHtml(p.pemanfaatanDigital)}</td></tr>` : ''
-    ].filter(Boolean).join('');
-
-    const asesmenRows = hasSplitAsesmen
-      ? [
-          p.asesmenAwal ? `<tr><th style="width:44mm;">1. Asesmen Awal</th><td style="white-space:pre-line;">${escapeHtml(p.asesmenAwal)}</td></tr>` : '',
-          p.asesmenFormatif ? `<tr><th style="width:44mm;">2. Asesmen Formatif</th><td style="white-space:pre-line;">${escapeHtml(p.asesmenFormatif)}</td></tr>` : '',
-          p.asesmenSumatif ? `<tr><th style="width:44mm;">3. Asesmen Sumatif</th><td style="white-space:pre-line;">${escapeHtml(p.asesmenSumatif)}</td></tr>` : ''
-        ].filter(Boolean).join('')
-      : `<tr><th style="width:44mm;">Rencana Asesmen</th><td style="white-space:pre-line;">${escapeHtml(p.rencanaAsesmen || '-')}</td></tr>`;
-
-    const rubrikHtml = rubrikRows.length > 0 ? `
-      <div class="sec-h">V. Rubrik Penilaian</div>
-      <table class="tbl tbl-rubrik">
-        <thead>
-          <tr>
-            <th style="width:18%;">Aspek</th>
-            <th style="width:20.5%;">Sangat Baik (Skor 4)</th>
-            <th style="width:20.5%;">Baik (Skor 3)</th>
-            <th style="width:20.5%;">Cukup (Skor 2)</th>
-            <th style="width:20.5%;">Perlu Bimbingan (Skor 1)</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rubrikRows.map((r) => `
-            <tr>
-              <td><strong>${escapeHtml(r.aspek)}</strong></td>
-              <td>${escapeHtml(r.skor4)}</td>
-              <td>${escapeHtml(r.skor3)}</td>
-              <td>${escapeHtml(r.skor2)}</td>
-              <td>${escapeHtml(r.skor1)}</td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-    ` : (p.rubrikPenilaian ? `
-      <div class="sec-h">V. Rubrik Penilaian</div>
-      <table class="tbl"><tr><td style="white-space:pre-line;">${escapeHtml(p.rubrikPenilaian)}</td></tr></table>
-    ` : '');
-
-    bodyHtml = `
-      <table class="tbl" style="margin-bottom:3mm;">
-        <tr>
-          <th style="width:36mm;">Judul / Topik</th>
-          <td><strong>${escapeHtml(dok.judul)}</strong>${p.noAtp ? ` (ATP ${escapeHtml(p.noAtp)})` : ''}</td>
-          <th style="width:28mm;">Fase / Kelas</th>
-          <td style="width:38mm;">${escapeHtml(p.fase ? `${p.fase} / ${dok.kelas}` : dok.kelas)}</td>
-        </tr>
-        <tr>
-          <th>Alokasi Waktu</th>
-          <td>${escapeHtml(p.alokasiWaktu || '-')}</td>
-          <th>Penyusun</th>
-          <td>${escapeHtml(namaGuru || '-')}</td>
-        </tr>
-      </table>
-
-      <div class="sec-h">I. Identifikasi</div>
-      <table class="tbl">${identRows}</table>
-
-      <div class="sec-h">II. Desain Pembelajaran</div>
-      <table class="tbl">${desainRows}</table>
-
-      <div class="sec-h">III. Pengalaman Belajar (Pembelajaran Mendalam)</div>
-      <table class="tbl">
-        <tr><th style="width:44mm;">1. Memahami</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMemahami || '-')}</td></tr>
-        <tr><th>2. Mengaplikasi</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMengaplikasi || '-')}</td></tr>
-        <tr><th>3. Merefleksi &amp; Penutup</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMerefleksi || '-')}</td></tr>
-      </table>
-
-      <div class="sec-h">IV. Asesmen Pembelajaran</div>
-      <table class="tbl">${asesmenRows}</table>
-      ${rubrikHtml}
-    `;
-
-    if (hasLkpd || hasLampiranLain) {
-      appendixHtml = `
-        <div class="lampiran-break">
-          ${hasLkpd ? `
-            <div class="lampiran-title">LAMPIRAN 1: LEMBAR KERJA PESERTA DIDIK (LKPD)</div>
-            <div class="lkpd-id-box">
-              <div><strong>Nama / Kelompok:</strong> .....................................................</div>
-              <div><strong>Kelas:</strong> ${escapeHtml(dok.kelas)} &nbsp;&nbsp;|&nbsp;&nbsp; <strong>Tanggal:</strong> ............................</div>
-              <div><strong>Mata Pelajaran:</strong> ${escapeHtml(dok.mapel)} &nbsp;&nbsp;|&nbsp;&nbsp; <strong>Topik:</strong> ${escapeHtml(p.subMateri || p.materi || dok.judul)}</div>
-            </div>
-            <table class="tbl">
-              ${p.lkpdPetunjuk ? `<tr><th style="width:36mm;">Petunjuk</th><td style="white-space:pre-line;">${escapeHtml(p.lkpdPetunjuk)}</td></tr>` : ''}
-              ${p.lkpdAktivitas ? `<tr><th>Aktivitas</th><td style="white-space:pre-line;">${escapeHtml(p.lkpdAktivitas)}</td></tr>` : ''}
-              ${p.lkpdPertanyaan ? `<tr><th>Pertanyaan / Tugas</th><td style="white-space:pre-line;">${escapeHtml(p.lkpdPertanyaan)}</td></tr>` : ''}
-              ${p.lkpdProduk ? `<tr><th>Produk Utama</th><td style="white-space:pre-line;">${escapeHtml(p.lkpdProduk)}</td></tr>` : ''}
-              ${(!p.lkpdAktivitas && p.lkpdRingkas) ? `<tr><th style="width:36mm;">LKPD</th><td style="white-space:pre-line;">${escapeHtml(p.lkpdRingkas)}</td></tr>` : ''}
-            </table>
-          ` : ''}
-
-          ${p.bahanBacaan ? `
-            <div class="sec-h" style="margin-top:4mm;">Lampiran 2: Bahan Bacaan / Stimulus Pembelajaran</div>
-            <div class="reading-box">${escapeHtml(p.bahanBacaan)}</div>
-          ` : ''}
-
-          ${(p.pengayaan || p.penyederhanaan || p.refleksiGuru || p.refleksiMurid || p.glosarium || p.daftarPustaka || p.sumberBelajar) ? `
-            <div class="sec-h" style="margin-top:4mm;">Lampiran 3: Pengayaan, Dukungan, Refleksi, Glosarium, &amp; Daftar Pustaka</div>
-            <table class="tbl">
-              ${p.pengayaan ? `<tr><th style="width:42mm;">Pengayaan</th><td style="white-space:pre-line;">${escapeHtml(p.pengayaan)}</td></tr>` : ''}
-              ${p.penyederhanaan ? `<tr><th>Penyederhanaan / Dukungan</th><td style="white-space:pre-line;">${escapeHtml(p.penyederhanaan)}</td></tr>` : ''}
-              ${p.refleksiGuru ? `<tr><th>Refleksi Guru</th><td style="white-space:pre-line;">${escapeHtml(p.refleksiGuru)}</td></tr>` : ''}
-              ${p.refleksiMurid ? `<tr><th>Refleksi Murid</th><td style="white-space:pre-line;">${escapeHtml(p.refleksiMurid)}</td></tr>` : ''}
-              ${p.glosarium ? `<tr><th>Glosarium</th><td style="white-space:pre-line;">${escapeHtml(p.glosarium)}</td></tr>` : ''}
-              ${(p.daftarPustaka || p.sumberBelajar) ? `<tr><th>Daftar Pustaka / Sumber</th><td style="white-space:pre-line;">${escapeHtml(p.daftarPustaka || p.sumberBelajar)}</td></tr>` : ''}
-            </table>
-          ` : ''}
-        </div>
-      `;
-    }
+    const built = buildModulAjarSectionsHtml(dok, namaGuru);
+    bodyHtml = built.bodyHtml;
+    appendixHtml = built.appendixHtml;
   } else if (dok.jenisDok === 'PROTA' || dok.jenisDok === 'PROMES') {
     const baris = Array.isArray(p.barisAlokasi) ? p.barisAlokasi : [];
     bodyHtml = `
@@ -283,6 +300,119 @@ export function printDokumenPembelajaran({
   ${bodyHtml}
   ${ttdPasanganHtml(kepsek, 'Guru Pengampu', namaGuru, nipGuru)}
   ${appendixHtml}
+</body>
+</html>`;
+
+  printHtmlDocument(html);
+}
+
+/**
+ * Cetak Bundel Gabungan Seluruh Modul Ajar (A4 Portrait) terurut per Mapel -> No. ATP -> Pertemuan ke-N.
+ * Memuat Halaman Daftar Isi Bundel + seluruh pertemuan lengkap dengan LKPD & Lampirannya.
+ */
+export function printBundelModulAjar({
+  list = [],
+  kelas = '',
+  mapelFilter = '',
+  semester = 'I',
+  tahunPelajaran = '2026/2027',
+  config = {},
+  namaGuru = '',
+  nipGuru = '-',
+  kepsek = null
+}) {
+  const modulList = (Array.isArray(list) ? list : [])
+    .filter((d) => d && d.jenisDok === 'MODUL_AJAR')
+    .slice()
+    .sort((a, b) => {
+      const mCmp = String(a.mapel || '').localeCompare(String(b.mapel || ''), 'id');
+      if (mCmp !== 0) return mCmp;
+      const aCmp = naturalCompareNoAtp(a.payload?.noAtp || '', b.payload?.noAtp || '');
+      if (aCmp !== 0) return aCmp;
+      return (Number(a.payload?.pertemuanKe || 0) - Number(b.payload?.pertemuanKe || 0));
+    });
+
+  if (modulList.length === 0) return;
+
+  const judulBundel = mapelFilter
+    ? `BUNDEL MODUL AJAR PEMBELAJARAN MENDALAM - ${mapelFilter.toUpperCase()}`
+    : 'BUNDEL MODUL AJAR PEMBELAJARAN MENDALAM';
+
+  const tocRows = modulList.map((d, idx) => {
+    const p = d.payload || {};
+    return `
+      <tr>
+        <td style="text-align:center;">${idx + 1}</td>
+        <td>${escapeHtml(d.mapel || '-')}</td>
+        <td style="text-align:center;">${escapeHtml(p.noAtp || '-')}</td>
+        <td><strong>${escapeHtml(d.judul || '-')}</strong></td>
+        <td>${escapeHtml(p.alokasiWaktu || '-')}</td>
+      </tr>
+    `;
+  }).join('');
+
+  const itemsHtml = modulList.map((dok) => {
+    const { bodyHtml, appendixHtml } = buildModulAjarSectionsHtml(dok, namaGuru);
+    return `
+      <div class="lampiran-break">
+        ${kopSekolahHtml(config, 'MODUL AJAR PEMBELAJARAN MENDALAM')}
+        <div class="meta-bar">
+          <span><strong>Kelas:</strong> ${escapeHtml(dok.kelas)}</span>
+          <span><strong>Mata Pelajaran:</strong> ${escapeHtml(dok.mapel)}</span>
+          <span><strong>Semester / TP:</strong> ${escapeHtml(dok.semester)} / ${escapeHtml(dok.tahunPelajaran)}</span>
+        </div>
+        ${bodyHtml}
+        ${ttdPasanganHtml(kepsek, 'Guru Pengampu', namaGuru, nipGuru)}
+        ${appendixHtml}
+      </div>
+    `;
+  }).join('');
+
+  const html = `<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>${escapeHtml(judulBundel)} - ${escapeHtml(kelas)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm 14mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { margin: 0; font-family: Arial, sans-serif; font-size: 9.5pt; color: #111; line-height: 1.4; }
+    .meta-bar { display: flex; justify-content: space-between; margin-bottom: 3mm; font-size: 9pt; background: #f4f6f9; padding: 2mm 3mm; border: 0.5pt solid #ccc; }
+    .sec-h { font-size: 9.5pt; font-weight: 700; color: #16294d; margin: 3.5mm 0 1.5mm; text-transform: uppercase; letter-spacing: 0.2px; page-break-after: avoid; }
+    .tbl { width: 100%; border-collapse: collapse; margin-bottom: 2mm; }
+    .tbl th, .tbl td { border: 0.6pt solid #222; padding: 1.8mm 2.3mm; vertical-align: top; text-align: left; }
+    .tbl tr { page-break-inside: avoid; }
+    .tbl thead th, .tbl tr > th { background: #e8eef7; font-weight: 700; }
+    .tbl-rubrik { font-size: 8.3pt; }
+    .tbl-rubrik thead th { text-align: center; }
+    .lampiran-break { page-break-before: always; break-before: page; padding-top: 2mm; }
+    .lampiran-title { font-size: 10.5pt; font-weight: 700; text-align: center; color: #16294d; border-bottom: 1.2pt solid #16294d; padding-bottom: 1.5mm; margin-bottom: 3mm; }
+    .lkpd-id-box { border: 0.6pt solid #222; background: #f8fafc; padding: 2mm 3mm; margin-bottom: 3mm; font-size: 8.8pt; line-height: 1.6; }
+    .reading-box { border: 0.6pt solid #222; padding: 3mm 3.5mm; background: #fff; white-space: pre-line; text-align: justify; line-height: 1.48; font-size: 9.2pt; }
+  </style>
+</head>
+<body>
+  ${kopSekolahHtml(config, judulBundel)}
+  <div class="meta-bar">
+    <span><strong>Kelas:</strong> ${escapeHtml(kelas)}</span>
+    <span><strong>Semester / TP:</strong> ${escapeHtml(semester)} / ${escapeHtml(tahunPelajaran)}</span>
+    <span><strong>Total Modul:</strong> ${modulList.length} Pertemuan</span>
+  </div>
+  <div class="sec-h">Daftar Isi Bundel Modul Ajar</div>
+  <table class="tbl">
+    <thead>
+      <tr>
+        <th style="width:10mm;text-align:center;">No</th>
+        <th style="width:36mm;">Mata Pelajaran</th>
+        <th style="width:18mm;text-align:center;">No. ATP</th>
+        <th>Judul Modul Ajar</th>
+        <th style="width:46mm;">Alokasi &amp; Jadwal Promes</th>
+      </tr>
+    </thead>
+    <tbody>${tocRows}</tbody>
+  </table>
+  ${ttdPasanganHtml(kepsek, 'Guru Pengampu', namaGuru, nipGuru)}
+  ${itemsHtml}
 </body>
 </html>`;
 

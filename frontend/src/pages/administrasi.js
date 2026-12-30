@@ -1,7 +1,7 @@
 import { callApi, getSession, invalidateReadCache } from '../lib/api.js';
 import { escapeHtml, openModal, iconSvg, announcePolite } from '../lib/ui.js';
 import { openAiSettingsModal } from '../lib/aiSettingsModal.js';
-import { printDokumenPembelajaran, printJadwalKelas, printInventarisKelas } from '../print/admPrint.js';
+import { printDokumenPembelajaran, printBundelModulAjar, printJadwalKelas, printInventarisKelas } from '../print/admPrint.js';
 import { renderJadwalPelajaranPanel } from './jadwalPelajaranPanel.js';
 import { renderAtpPanel } from './atpPanel.js';
 import { renderProtaPromesPanel } from './protaPromesPanel.js';
@@ -91,6 +91,7 @@ export function renderAdministrasiPage(container, appState) {
     : kelasList[0];
   let selectedMapel = mapelMeta[0] ? (mapelMeta[0].mapel_db_gtk || mapelMeta[0].nama_cetak_pts) : 'Matematika';
   let filterJenisDok = '';
+  let filterMapelDok = '';
   let activeTab = 'perangkat';
 
   let dokList = [];
@@ -967,18 +968,38 @@ export function renderAdministrasiPage(container, appState) {
 
   /* Tab 1: Perangkat Pembelajaran */
   function renderPerangkatTab() {
-    const filtered = dokList.filter(d => !filterJenisDok || d.jenisDok === filterJenisDok);
+    const filtered = dokList.filter((d) =>
+      (!filterJenisDok || d.jenisDok === filterJenisDok) &&
+      (!filterMapelDok || d.mapel === filterMapelDok)
+    );
+    const modulAjarList = filtered.filter((d) => d.jenisDok === 'MODUL_AJAR');
+    const uniqueMapelsInDok = Array.from(new Set(dokList.map((d) => d.mapel).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'id'));
 
     stageSlot.innerHTML = `
       <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px;">
-        <div class="field" style="max-width:320px;flex:1 1 240px;">
-          <label for="adm-filter-jenis">Saring Jenis Dokumen</label>
-          <select id="adm-filter-jenis">
-            <option value="">Semua Jenis Perangkat (${dokList.length})</option>
-            ${JENIS_DOK_LIST.map(j => `<option value="${j.value}" ${filterJenisDok === j.value ? 'selected' : ''}>${escapeHtml(j.label)}</option>`).join('')}
-          </select>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;flex:1 1 320px;">
+          <div class="field" style="min-width:190px;flex:1 1 190px;">
+            <label for="adm-filter-jenis">Saring Jenis Dokumen</label>
+            <select id="adm-filter-jenis">
+              <option value="">Semua Jenis (${dokList.length})</option>
+              ${JENIS_DOK_LIST.map(j => `<option value="${j.value}" ${filterJenisDok === j.value ? 'selected' : ''}>${escapeHtml(j.label)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field" style="min-width:190px;flex:1 1 190px;">
+            <label for="adm-filter-mapel">Saring Mata Pelajaran</label>
+            <select id="adm-filter-mapel">
+              <option value="">Semua Mapel</option>
+              ${uniqueMapelsInDok.map(m => `<option value="${escapeHtml(m)}" ${filterMapelDok === m ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
+            </select>
+          </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${modulAjarList.length > 0 ? `
+            <button type="button" id="btn-print-bundel-ma" class="btn btn-secondary btn-sm">
+              ${iconSvg('print')}
+              <span>Cetak Bundel Modul (${modulAjarList.length})</span>
+            </button>
+          ` : ''}
           <button type="button" id="btn-goto-protapromes" class="btn btn-tertiary btn-sm">
             ${iconSvg('print')}
             <span>Prota &amp; Promes</span>
@@ -1039,6 +1060,25 @@ export function renderAdministrasiPage(container, appState) {
     stageSlot.querySelector('#adm-filter-jenis').addEventListener('change', (e) => {
       filterJenisDok = e.target.value;
       renderPerangkatTab();
+    });
+
+    stageSlot.querySelector('#adm-filter-mapel')?.addEventListener('change', (e) => {
+      filterMapelDok = e.target.value;
+      renderPerangkatTab();
+    });
+
+    stageSlot.querySelector('#btn-print-bundel-ma')?.addEventListener('click', () => {
+      printBundelModulAjar({
+        list: modulAjarList,
+        kelas: selectedKelas,
+        mapelFilter: filterMapelDok,
+        semester: sem,
+        tahunPelajaran: tp,
+        config: cfg,
+        namaGuru: user.nama || '.........................',
+        nipGuru: user.nip || '-',
+        kepsek: bootstrap.kepsek
+      });
     });
 
     stageSlot.querySelector('#btn-goto-protapromes')?.addEventListener('click', () => switchTab('protapromes'));
