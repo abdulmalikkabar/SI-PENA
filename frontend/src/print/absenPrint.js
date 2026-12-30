@@ -126,88 +126,6 @@ function printViaHiddenIframe(preparedHtml) {
   });
 }
 
-function downloadHtmlAsWord(preparedHtml, titleText = 'Dokumen_SI_PENA') {
-  const isLandscape = /size\s*:\s*A4\s+landscape/i.test(preparedHtml);
-  const safeName = String(titleText || 'Dokumen_SI_PENA')
-    .replace(/[^a-zA-Z0-9\s_-]+/g, '')
-    .replace(/\s+/g, '_')
-    .slice(0, 72) || 'Dokumen_SI_PENA';
-
-  const bodyMatch = String(preparedHtml || '').match(/<body[^>]*>([\s\S]*?)<\/body>/i);
-  const styleMatches = Array.from(String(preparedHtml || '').matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi))
-    .map((m) => m[1])
-    .filter((css) => !css.includes('sipena-clean-print'))
-    .join('\n');
-
-  let innerBody = bodyMatch ? bodyMatch[1] : preparedHtml;
-
-  // Lepaskan wrapper tabel margin print-page-shell agar Word tidak membuat tabel bersarang melebar
-  const shellMatch = innerBody.match(/<td class="print-page-body">([\s\S]*?)<\/td>\s*<\/tr>\s*<\/tbody>/i);
-  if (shellMatch) {
-    innerBody = shellMatch[1];
-  }
-
-  // Kunci ukuran piksel eksplisit pada gambar KOP Surat agar pas dengan lebar A4 di Microsoft Word
-  const kopWidthPx = isLandscape ? 940 : 650;
-  innerBody = innerBody.replace(
-    /<div class="sipena-kop-banner"[^>]*>\s*<img([^>]*?)src="([^"]+)"([^>]*?)>\s*<\/div>/gi,
-    `<p align="center" style="margin:0 0 6pt 0;text-align:center;"><img src="$2" width="${kopWidthPx}" style="width:${isLandscape ? '26.5cm' : '17.8cm'};height:auto;" alt="Kop Surat Sekolah"></p>`
-  );
-
-  // Ubah meta-bar flex menjadi tabel 3 kolom yang kompatibel penuh dengan Word
-  innerBody = innerBody.replace(
-    /<div class="meta-bar">([\s\S]*?)<\/div>/gi,
-    (_, spansHtml) => {
-      const spans = Array.from(spansHtml.matchAll(/<span[^>]*>([\s\S]*?)<\/span>/gi)).map((m) => m[1]);
-      if (spans.length === 0) return `<p style="background:#f4f6f9;border:0.5pt solid #94a3b8;padding:4pt 6pt;">${spansHtml}</p>`;
-      const wPct = Math.floor(100 / spans.length);
-      return `<table width="100%" cellspacing="0" cellpadding="4" style="width:100%;border-collapse:collapse;background:#f4f6f9;border:0.5pt solid #94a3b8;margin-bottom:8pt;font-size:8.8pt;"><tr>${spans.map((s) => `<td style="width:${wPct}%;border:0;">${s}</td>`).join('')}</tr></table>`;
-    }
-  );
-
-  // Sisipkan page break resmi Word sebelum setiap pertemuan/lampiran baru
-  innerBody = innerBody.replace(
-    /<div class="lampiran-break">/gi,
-    `<br clear="all" style="page-break-before:always;"><div class="lampiran-break">`
-  );
-
-  // Pastikan semua tabel utama memiliki atribut width="100%" eksplisit untuk Word
-  innerBody = innerBody.replace(/<table class="tbl/gi, '<table width="100%" class="tbl');
-
-  const wordHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
-<head>
-<meta charset="utf-8">
-<title>${escapeHtml(titleText)}</title>
-<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom><w:DoNotOptimizeForBrowser/></w:WordDocument></xml><![endif]-->
-<style>
-  @page WordSection1 {
-    size: ${isLandscape ? '29.7cm 21.0cm' : '21.0cm 29.7cm'};
-    mso-page-orientation: ${isLandscape ? 'landscape' : 'portrait'};
-    margin: 1.3cm 1.4cm 1.3cm 1.4cm;
-  }
-  div.WordSection1 { page: WordSection1; width: 100%; }
-  body { font-family: Arial, sans-serif; font-size: 9.5pt; color: #111; margin: 0; }
-  ${styleMatches}
-  .tbl { width: 100% !important; border-collapse: collapse; table-layout: fixed; }
-  .tbl th, .tbl td { border: 0.6pt solid #222; padding: 4pt 5pt; vertical-align: top; word-wrap: break-word; }
-  .tbl thead th, .tbl tr > th { background: #e8eef7; font-weight: 700; }
-  .ttd-table, .ttd-table td { border: 0 !important; }
-</style>
-</head>
-<body><div class="WordSection1">${innerBody}</div></body>
-</html>`;
-
-  const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${safeName}.doc`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-}
-
 function openPrintPreviewModal(preparedHtml, opts = {}) {
   const existing = document.getElementById('sipena-print-preview-dialog');
   if (existing && existing.parentNode) {
@@ -236,14 +154,12 @@ function openPrintPreviewModal(preparedHtml, opts = {}) {
     </div>
     <div class="carbon-dialog-foot">
       <button type="button" id="sipena-pp-close" class="btn btn-ghost">Tutup</button>
-      <button type="button" id="sipena-pp-word" class="btn btn-secondary">Unduh Word (.doc)</button>
       <button type="button" id="sipena-pp-print" class="btn btn-primary">Cetak / Simpan PDF</button>
     </div>
   `;
 
   document.body.appendChild(dlg);
   const iframe = dlg.querySelector('#sipena-pp-iframe');
-  const wordBtn = dlg.querySelector('#sipena-pp-word');
   const printBtn = dlg.querySelector('#sipena-pp-print');
   const closePreview = () => {
     if (dlg.open) dlg.close();
@@ -254,7 +170,6 @@ function openPrintPreviewModal(preparedHtml, opts = {}) {
   });
   dlg.querySelector('#sipena-pp-x')?.addEventListener('click', closePreview);
   dlg.querySelector('#sipena-pp-close')?.addEventListener('click', closePreview);
-  wordBtn?.addEventListener('click', () => downloadHtmlAsWord(preparedHtml, titleText));
 
   if (typeof dlg.showModal === 'function') {
     dlg.showModal();
