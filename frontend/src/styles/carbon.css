@@ -212,6 +212,7 @@ p {
   justify-content: center;
   gap: 8px;
   min-height: 44px;
+  max-width: 100%;
   padding: 9px 16px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--hairline-strong);
@@ -221,8 +222,20 @@ p {
   line-height: 1.29;
   letter-spacing: 0;
   text-decoration: none;
+  text-align: center;
   background: var(--surface-card);
   color: var(--ink);
+}
+
+.btn svg {
+  flex-shrink: 0;
+}
+
+.table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
 }
 
 .btn-lg {
@@ -1514,6 +1527,20 @@ dialog::backdrop {
   max-height: calc(100svh - 32px);
 }
 
+dialog[open].carbon-dialog {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+dialog[open].carbon-dialog > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
 .carbon-dialog-head {
   display: flex;
   align-items: center;
@@ -1522,6 +1549,7 @@ dialog::backdrop {
   padding: 14px 20px;
   background: var(--surface-card);
   border-bottom: 1px solid var(--hairline);
+  flex-shrink: 0;
 }
 
 .carbon-dialog-head h1 {
@@ -1535,6 +1563,8 @@ dialog::backdrop {
   flex-direction: column;
   gap: 16px;
   overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .carbon-dialog-foot {
@@ -1545,6 +1575,7 @@ dialog::backdrop {
   padding: 14px 20px;
   border-top: 1px solid var(--hairline);
   background: var(--surface-1);
+  flex-shrink: 0;
 }
 
 .dialog-btn-grid {
@@ -1701,6 +1732,97 @@ dialog::backdrop {
 
   .topbar > .topbar-right .topbar-action-btn span {
     display: none;
+  }
+
+  /* Cegah kolom judul sticky menutupi atau memotong tombol aksi di layar ponsel */
+  .data-table tbody th,
+  .data-table thead th.sticky-corner {
+    position: static;
+    white-space: normal;
+    word-break: break-word;
+  }
+
+  .data-table thead th,
+  .data-table tbody th,
+  .data-table tbody td {
+    padding: 8px 10px;
+    font-size: 0.8125rem;
+  }
+
+  /* Reflow tabel daftar perangkat menjadi kartu rapi di ponsel */
+  .table-wrapper.mobile-card-table {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    overflow: visible;
+    max-block-size: none;
+  }
+
+  .table-wrapper.mobile-card-table .data-table,
+  .table-wrapper.mobile-card-table .data-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .table-wrapper.mobile-card-table .data-table thead {
+    display: none;
+  }
+
+  .table-wrapper.mobile-card-table .data-table tbody tr {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px;
+    margin-bottom: 12px;
+    background: var(--surface-card);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--card-shadow);
+  }
+
+  .table-wrapper.mobile-card-table .data-table tbody th,
+  .table-wrapper.mobile-card-table .data-table tbody td {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: transparent !important;
+  }
+
+  .table-wrapper.mobile-card-table .data-table tbody th {
+    font-size: 0.9375rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .table-wrapper.mobile-card-table .table-actions {
+    margin-top: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--hairline);
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+    gap: 8px;
+  }
+
+  .table-wrapper.mobile-card-table .table-actions .btn {
+    width: 100%;
+  }
+
+  .carbon-dialog-head,
+  .carbon-dialog-body,
+  .carbon-dialog-foot {
+    padding: 14px;
+  }
+
+  .carbon-dialog-foot .btn {
+    flex: 1 1 auto;
+  }
+
+  .page-actions {
+    width: 100%;
+  }
+
+  .page-actions .btn {
+    flex: 1 1 auto;
   }
 }
 

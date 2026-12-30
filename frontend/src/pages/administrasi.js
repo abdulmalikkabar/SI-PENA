@@ -185,6 +185,10 @@ export function renderAdministrasiPage(container, appState) {
           <div id="dok-dynamic-fields"></div>
         </div>
         <div class="carbon-dialog-foot">
+          <button type="button" id="dok-print-modal-btn" class="btn btn-secondary btn-sm">
+            ${iconSvg('print')}
+            <span>Cetak A4</span>
+          </button>
           <button type="button" class="btn btn-ghost btn-close-dok">Batal</button>
           <button type="submit" id="dok-save-btn" class="btn btn-primary">Simpan Dokumen</button>
         </div>
@@ -770,7 +774,7 @@ export function renderAdministrasiPage(container, appState) {
           <p class="state-box-desc">Susun Modul Ajar, Remedial, atau Refleksi di sini. Prota &amp; Promes tersedia otomatis pada tab 3.</p>
         </div>
       ` : `
-        <div tabindex="0" role="region" aria-label="Tabel perangkat pembelajaran" class="table-wrapper">
+        <div tabindex="0" role="region" aria-label="Tabel perangkat pembelajaran" class="table-wrapper mobile-card-table">
           <table class="data-table">
             <thead>
               <tr>
@@ -789,9 +793,9 @@ export function renderAdministrasiPage(container, appState) {
                     <td><span class="tag tag-info">${escapeHtml(labelJenis)}</span></td>
                     <th scope="row">${escapeHtml(d.judul)}</th>
                     <td>${escapeHtml(d.mapel)}</td>
-                    <td class="mono" style="font-size:0.75rem;">${escapeHtml(d.updatedAt || '-')}</td>
+                    <td class="mono" style="font-size:0.75rem;color:var(--ink-muted);">${escapeHtml(d.updatedAt || '-')}</td>
                     <td>
-                      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <div class="table-actions">
                         <button type="button" class="btn btn-secondary btn-sm btn-print-dok" data-idx="${idx}">${iconSvg('print')}<span>Cetak A4</span></button>
                         ${canEditTeaching ? `
                           <button type="button" class="btn btn-ghost btn-sm btn-edit-dok" data-idx="${idx}">Ubah</button>
@@ -1220,6 +1224,27 @@ export function renderAdministrasiPage(container, appState) {
     loadAllAdministrasi();
   });
   container.querySelectorAll('.btn-close-dok').forEach(b => b.addEventListener('click', () => dokDialog.close()));
+
+  container.querySelector('#dok-print-modal-btn')?.addEventListener('click', () => {
+    const jenis = dokJenisSel.value;
+    const judul = container.querySelector('#dok-f-judul').value.trim() || 'Dokumen Pembelajaran';
+    printDokumenPembelajaran({
+      dok: {
+        id: container.querySelector('#dok-f-id').value.trim(),
+        jenisDok: jenis,
+        tahunPelajaran: tp,
+        semester: sem,
+        kelas: selectedKelas,
+        mapel: dokMapelSel.value,
+        judul,
+        payload: collectDokPayload(jenis)
+      },
+      config: cfg,
+      namaGuru: user.nama || '.........................',
+      nipGuru: user.nip || '-',
+      kepsek: bootstrap.kepsek
+    });
+  });
 
   dokJenisSel.addEventListener('change', () => {
     renderDynamicDokFields(dokJenisSel.value, {});
