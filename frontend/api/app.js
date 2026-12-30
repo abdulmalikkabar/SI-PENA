@@ -82,6 +82,7 @@ import {
   syncAtpToMasterTp
 } from '../lib/hybrid/atp.js';
 import { getAiKeyStatus, saveAiKey } from '../lib/hybrid/aiKeyStore.js';
+import { getProtaPromesData } from '../lib/hybrid/protaPromes.js';
 
 export default async function appHandler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
@@ -500,6 +501,11 @@ export default async function appHandler(req, res) {
     if (action === 'saveAiKey') {
       const user = await requireAuth(token);
       return ok(await saveAiKey(body, user), 'Pengaturan Gemini API Key berhasil diperbarui');
+    }
+
+    if (action === 'getProtaPromesData') {
+      const user = await requireAuth(token);
+      return ok(await getProtaPromesData(body, user));
     }
 
     if (action === 'getInventarisKelas') {

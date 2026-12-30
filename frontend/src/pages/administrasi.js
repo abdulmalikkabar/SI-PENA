@@ -3,6 +3,7 @@ import { escapeHtml, openModal, iconSvg, announcePolite } from '../lib/ui.js';
 import { printDokumenPembelajaran, printJadwalKelas, printInventarisKelas } from '../print/admPrint.js';
 import { renderJadwalPelajaranPanel } from './jadwalPelajaranPanel.js';
 import { renderAtpPanel } from './atpPanel.js';
+import { renderProtaPromesPanel } from './protaPromesPanel.js';
 
 const HARI_6 = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
@@ -110,11 +111,14 @@ export function renderAdministrasiPage(container, appState) {
       <button type="button" role="tab" class="carbon-tab" id="adm-tab-atp" data-tab="atp" aria-selected="false" aria-controls="adm-stage">
         2. Data ATP
       </button>
+      <button type="button" role="tab" class="carbon-tab" id="adm-tab-protapromes" data-tab="protapromes" aria-selected="false" aria-controls="adm-stage">
+        3. Prota &amp; Promes
+      </button>
       <button type="button" role="tab" class="carbon-tab" id="adm-tab-jadwal" data-tab="jadwal" aria-selected="false" aria-controls="adm-stage">
-        3. Jadwal 6 Hari
+        4. Jadwal 6 Hari
       </button>
       <button type="button" role="tab" class="carbon-tab" id="adm-tab-inv" data-tab="inventaris" aria-selected="false" aria-controls="adm-stage">
-        4. Inventaris Kelas
+        5. Inventaris Kelas
       </button>
     </div>
 
@@ -806,6 +810,16 @@ export function renderAdministrasiPage(container, appState) {
         user,
         rosterMeta,
         showBanner
+      });
+    } else if (activeTab === 'protapromes') {
+      renderProtaPromesPanel({
+        host: stageSlot,
+        kelas: selectedKelas,
+        tahunPelajaran: tp,
+        defaultSemester: sem,
+        mapelMeta,
+        user,
+        onOpenAtpTab: () => switchTab('atp')
       });
     } else if (activeTab === 'jadwal') renderJadwalTab();
     else if (activeTab === 'inventaris') renderInventarisTab();
