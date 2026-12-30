@@ -751,16 +751,16 @@ export function renderKalenderPage(container, appState) {
       const mTp = String(tp || '2026/2027').match(/(\d{4})/);
       const yAwal = mTp ? parseInt(mTp[1], 10) : new Date().getFullYear();
       const s1MonthsReq = [7, 8, 9, 10, 11, 12].map(b =>
-        callApi('getKalenderBulan', { tahun: yAwal, bulan: b, kelas: filterKelas })
+        callApi('hitungEfektifBulan', { tahunPelajaran: tp, tahun: yAwal, bulan: b, kelas: filterKelas })
       );
       const s2MonthsReq = [1, 2, 3, 4, 5, 6].map(b =>
-        callApi('getKalenderBulan', { tahun: yAwal + 1, bulan: b, kelas: filterKelas })
+        callApi('hitungEfektifBulan', { tahunPelajaran: tp, tahun: yAwal + 1, bulan: b, kelas: filterKelas })
       );
       const [s1Months, s2Months, s1Sum, s2Sum] = await Promise.all([
         Promise.all(s1MonthsReq),
         Promise.all(s2MonthsReq),
-        callApi('getKalenderSemester', { tahunPelajaran: tp, semester: 'I', kelas: filterKelas }),
-        callApi('getKalenderSemester', { tahunPelajaran: tp, semester: 'II', kelas: filterKelas })
+        callApi('hitungEfektifSemester', { tahunPelajaran: tp, semester: 'I', kelas: filterKelas, jpPerPekan }),
+        callApi('hitungEfektifSemester', { tahunPelajaran: tp, semester: 'II', kelas: filterKelas, jpPerPekan })
       ]);
       printMatriksKalenderTahunan({
         tahunPelajaran: tp,
