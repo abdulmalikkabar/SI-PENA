@@ -158,33 +158,33 @@ export function renderAbsenPage(container, appState) {
         </label>
 
         <div class="panel-muted" style="display:flex;flex-direction:column;gap:10px;">
-          <strong style="font-size:0.875rem;">Cetak PDF / Kertas (A4):</strong>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;">
-            <button type="button" id="btn-do-print-cover" class="btn btn-secondary btn-sm">
-              ${iconSvg('print')}
-              <span>Cover Daftar Hadir (A4 Portrait)</span>
-            </button>
-            <button type="button" id="btn-do-print-month" class="btn btn-primary btn-sm">
+          <strong style="font-size:0.875rem;">Cetak Kertas / PDF (A4)</strong>
+          <div class="dialog-btn-grid">
+            <button type="button" id="btn-do-print-month" class="btn btn-primary btn-sm" style="grid-column:1/-1;">
               ${iconSvg('print')}
               <span>Daftar Hadir Bulan Ini (A4 Landscape)</span>
             </button>
+            <button type="button" id="btn-do-print-cover" class="btn btn-secondary btn-sm">
+              ${iconSvg('print')}
+              <span>Cover (A4 Portrait)</span>
+            </button>
             <button type="button" id="btn-do-print-bundle" class="btn btn-tertiary btn-sm">
               ${iconSvg('print')}
-              <span>Bundel 1 Semester / 6 Bulan</span>
+              <span>Bundel 6 Bulan</span>
             </button>
           </div>
         </div>
 
         <div class="panel-muted" style="display:flex;flex-direction:column;gap:10px;">
-          <strong style="font-size:0.875rem;">Unduh Berkas Excel (ExcelJS, Landscape Fit-to-1-Page-Wide):</strong>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <strong style="font-size:0.875rem;">Unduh Excel (.xlsx)</strong>
+          <div class="dialog-btn-grid">
             <button type="button" id="btn-do-xlsx-month" class="btn btn-ghost btn-sm">
               ${iconSvg('download')}
-              <span>Unduh Excel Bulan Ini (.xlsx)</span>
+              <span>Excel Bulan Ini</span>
             </button>
             <button type="button" id="btn-do-xlsx-bundle" class="btn btn-ghost btn-sm">
               ${iconSvg('download')}
-              <span>Unduh Excel Bundel 6 Bulan (.xlsx)</span>
+              <span>Excel 6 Bulan</span>
             </button>
           </div>
         </div>

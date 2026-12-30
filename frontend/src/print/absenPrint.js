@@ -6,12 +6,60 @@ const NAMA_BULAN_INDO = [
 ];
 
 let activePrintIframe = null;
+let globalKopSuratDataUrl = '';
+
+export function setGlobalKopSurat(dataUrl) {
+  const s = String(dataUrl || '').trim();
+  globalKopSuratDataUrl = s.startsWith('data:image/') ? s : '';
+}
+
+export function getGlobalKopSurat() {
+  return globalKopSuratDataUrl;
+}
+
+function enhancePrintHtml(rawHtml, opts = {}) {
+  let html = String(rawHtml || '');
+  const isCover = html.includes('cover-outer') || html.includes('cover-sheet');
+  const isLandscape = /size\s*:\s*A4\s+landscape/i.test(html);
+  const orientation = isLandscape ? 'landscape' : 'portrait';
+  const pagePadding = isCover ? '10mm' : (isLandscape ? '8mm 10mm' : '10mm 12mm');
+
+  // Hilangkan header & footer browser (URL, tanggal, judul) dengan @page margin: 0 + padding pada body
+  const cleanPageStyle = `<style id="sipena-clean-print">
+    @page { size: A4 ${orientation} !important; margin: 0 !important; }
+    @media print {
+      html, body { margin: 0 !important; padding: ${pagePadding} !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    }
+    .sipena-kop-banner { width: 100%; text-align: center; margin: 0 0 8px 0; padding-bottom: 4px; border-bottom: 2px solid #111; }
+    .sipena-kop-banner img { width: 100%; max-height: ${isLandscape ? '28mm' : '34mm'}; object-fit: contain; display: block; margin: 0 auto; }
+  </style>`;
+
+  if (html.includes('</head>')) {
+    html = html.replace('</head>', `${cleanPageStyle}\n</head>`);
+  }
+
+  const skipKop = Boolean(opts && typeof opts === 'object' && opts.skipKop) || isCover;
+  if (globalKopSuratDataUrl && !skipKop && !html.includes('sipena-kop-banner')) {
+    const kopHtml = `<div class="sipena-kop-banner"><img src="${globalKopSuratDataUrl}" alt="Kop Surat Sekolah"></div>`;
+    if (html.includes('<section class="page-sheet">')) {
+      html = html.replace(/<section class="page-sheet">/g, `<section class="page-sheet">\n${kopHtml}`);
+    } else if (html.includes('<section class="absen-sheet">')) {
+      html = html.replace(/<section class="absen-sheet">/g, `<section class="absen-sheet">\n${kopHtml}`);
+    } else if (html.includes('<section class="rapor-page">')) {
+      html = html.replace(/<section class="rapor-page">/g, `<section class="rapor-page">\n${kopHtml}`);
+    } else if (/<body[^>]*>/i.test(html)) {
+      html = html.replace(/<body([^>]*)>/i, `<body$1>\n${kopHtml}`);
+    }
+  }
+  return html;
+}
 
 /**
  * Mencetak dokumen HTML terisolasi melalui iframe tersembunyi dan membersihkan DOM
  * menggunakan event window.onafterprint (tanpa setTimeout(300)).
  */
-export function printHtmlDocument(fullHtml) {
+export function printHtmlDocument(fullHtml, opts = {}) {
+  const preparedHtml = enhancePrintHtml(fullHtml, opts);
   if (activePrintIframe && activePrintIframe.parentNode) {
     activePrintIframe.parentNode.removeChild(activePrintIframe);
     activePrintIframe = null;
@@ -27,7 +75,7 @@ export function printHtmlDocument(fullHtml) {
   const win = iframe.contentWindow;
   const doc = win.document;
   doc.open();
-  doc.write(fullHtml);
+  doc.write(preparedHtml);
   doc.close();
 
   const cleanup = () => {
@@ -353,12 +401,13 @@ export function printDaftarHadirLandscape({
   const namaSekolah = config.nama_sekolah || 'SDN 15 BUNGA PASANG';
   const npsn = config.npsn || '10302160';
 
-  const colNo = tampilkanRekap ? '6.8mm' : '7.8mm';
-  const colNisn = tampilkanRekap ? '21.5mm' : '23.0mm';
-  const colNama = tampilkanRekap ? '57.6mm' : '54.0mm';
-  const colJk = tampilkanRekap ? '6.8mm' : '7.1mm';
-  const colDay = tampilkanRekap ? '5.26mm' : '6.10mm';
-  const colRek = '6.3mm';
+  const colNo = tampilkanRekap ? '6.5mm' : '7.0mm';
+  const colNisn = tampilkanRekap ? '16.5mm' : '18.0mm';
+  const colNis = tampilkanRekap ? '11.0mm' : '12.0mm';
+  const colNama = tampilkanRekap ? '50.0mm' : '55.0mm';
+  const colJk = tampilkanRekap ? '6.5mm' : '7.0mm';
+  const colDay = tampilkanRekap ? '5.22mm' : '5.80mm';
+  const colRek = '6.0mm';
 
   const pagesHtml = bulanDataList.map((bData) => {
     const kal = bData.kalender || {};
@@ -445,7 +494,8 @@ export function printDaftarHadirLandscape({
       return `
         <tr>
           <td class="td-center">${idx + 1}</td>
-          <td class="td-nisn">${escapeHtml(s.nisn || s.nis || '-')}</td>
+          <td class="td-nisn">${escapeHtml(s.nisn || '-')}</td>
+          <td class="td-nisn">${escapeHtml(s.nis || '-')}</td>
           <td class="td-nama">${escapeHtml(s.nama)}${nonDapodikMark}</td>
           <td class="td-center">${escapeHtml(s.jk || '-')}</td>
           ${dayCells}
@@ -454,25 +504,29 @@ export function printDaftarHadirLandscape({
       `;
     }).join('');
 
+    const bulanLabel = modeIsi === 'BLANKO'
+      ? `Bulan: ........................ ${bData.tahun}`
+      : `Bulan: ${escapeHtml(NAMA_BULAN_INDO[bData.bulan])} ${bData.tahun}`;
+    const tglTtdLabel = modeIsi === 'BLANKO'
+      ? `${escapeHtml(tempatKota)}, ........................ ${bData.tahun}`
+      : `${escapeHtml(tempatKota)}, ${escapeHtml(tglTtd)}`;
+
     return `
-      <section class="sheet-page">
-        <div class="doc-head">
-          <div>
-            <div class="doc-head-title">DAFTAR HADIR PESERTA DIDIK (${modeIsi === 'BLANKO' ? 'BLANKO' : 'REKAP'}) - ${escapeHtml(namaSekolah)}</div>
-            <div class="doc-head-sub">NPSN: ${escapeHtml(npsn)} | Skema 6 Hari Sekolah (Senin s.d. Sabtu Aktif, Minggu Libur)</div>
-          </div>
-          <div class="doc-head-meta">
-            <span><strong>Kelas:</strong> ${escapeHtml(bData.kelas)}</span>
-            <span><strong>Bulan:</strong> ${escapeHtml(NAMA_BULAN_INDO[bData.bulan])} ${bData.tahun}</span>
-            <span><strong>Sem / TP:</strong> ${escapeHtml(bData.semester)} / ${escapeHtml(bData.tahunPelajaran)}</span>
-            <span><strong>Hari Efektif:</strong> ${kal.hariEfektif || 0} hari</span>
-          </div>
+      <section class="absen-sheet">
+        <div class="doc-title-center">
+          <div class="doc-head-title">DAFTAR ABSENSI PESERTA DIDIK</div>
+          <div class="doc-head-sub">${escapeHtml(namaSekolah)} SEMESTER ${escapeHtml(bData.semester)} TP ${escapeHtml(bData.tahunPelajaran)}</div>
+        </div>
+        <div class="doc-meta-row">
+          <div><strong>${escapeHtml(bData.kelas)}</strong></div>
+          <div><strong>${bulanLabel}</strong></div>
         </div>
 
         <table class="absen-table">
           <colgroup>
             <col style="width:${colNo};">
             <col style="width:${colNisn};">
+            <col style="width:${colNis};">
             <col style="width:${colNama};">
             <col style="width:${colJk};">
             ${dayColsGroup}
@@ -480,46 +534,47 @@ export function printDaftarHadirLandscape({
           </colgroup>
           <thead>
             <tr>
-              <th rowspan="2">No</th>
-              <th rowspan="2">NISN / NIS</th>
-              <th rowspan="2">Nama Peserta Didik</th>
+              <th rowspan="2">NO</th>
+              <th colspan="2">NOMOR</th>
+              <th rowspan="2">NAMA SISWA</th>
               <th rowspan="2">L/P</th>
-              <th colspan="31">Tanggal (${escapeHtml(NAMA_BULAN_INDO[bData.bulan])} ${bData.tahun})</th>
+              <th colspan="31">Tanggal</th>
               ${tampilkanRekap ? `<th colspan="4">Rekap</th>` : ''}
             </tr>
             <tr>
+              <th>NISN</th>
+              <th>NIS</th>
               ${dayHeaders}
               ${tampilkanRekap ? `<th>S</th><th>I</th><th>A</th><th>Jml</th>` : ''}
             </tr>
           </thead>
           <tbody>
-            ${rowsHtml || `<tr><td colspan="${tampilkanRekap ? 39 : 35}" style="padding:8mm;text-align:center;">Belum ada peserta didik pada kelas ini.</td></tr>`}
+            ${rowsHtml || `<tr><td colspan="${tampilkanRekap ? 40 : 36}" style="padding:8mm;text-align:center;">Belum ada peserta didik pada kelas ini.</td></tr>`}
           </tbody>
         </table>
 
-        <div class="foot-grid">
-          <div class="rekap-box">
-            <div><strong>Rekapitulasi Peserta Didik:</strong> Laki-laki = <strong>${st.L}</strong> | Perempuan = <strong>${st.P}</strong> | Belum diisi = <strong>${st.belumDiisi}</strong> | Total = <strong>${st.total}</strong></div>
-            <div style="margin-top:1mm;color:#333;">
-              Keterangan: Arsir merah muda = Minggu | Arsir kuning = Libur Kalender | Arsir abu = Sebelum masuk / sesudah pindah keluar.
-              ${st.belumDapodik > 0 ? ` | <strong>(*) Belum Dapodik: ${st.belumDapodik} siswa</strong>.` : ''}
-            </div>
-            ${liburNotes.length > 0 ? `<div style="margin-top:0.8mm;color:#444;">Libur khusus bulan ini: ${escapeHtml(liburNotes.join('; '))}.</div>` : ''}
+        <div class="foot-3col">
+          <div class="ket-box">
+            <div class="ket-head"><strong>Keterangan:</strong></div>
+            <div>S : Sakit</div>
+            <div>I : Izin</div>
+            <div>A : Alpha</div>
+            <div class="ket-divider"></div>
+            <div><strong>L: ${st.L} | P: ${st.P} | Total: ${st.total}</strong></div>
           </div>
 
-          <div class="ttd-pair">
-            <div class="ttd-col">
-              <div>Mengetahui,<br>${escapeHtml(ks.jabatan || 'Plt. Kepala Sekolah')}</div>
-              <div class="ttd-gap"></div>
-              <div class="ttd-person">${escapeHtml(ks.nama || '.........................')}</div>
-              <div>NIP. ${escapeHtml(ks.nip || '-')}</div>
-            </div>
-            <div class="ttd-col">
-              <div>${escapeHtml(tempatKota)}, ${escapeHtml(tglTtd)}<br>${escapeHtml(labelGuru || 'Guru Kelas')}</div>
-              <div class="ttd-gap"></div>
-              <div class="ttd-person">${escapeHtml(ttdNama)}</div>
-              <div>NIP. ${escapeHtml(ttdNip)}</div>
-            </div>
+          <div class="ttd-col">
+            <div>Mengetahui<br>${escapeHtml(ks.jabatan || 'Plt. Kepala Sekolah')}</div>
+            <div class="ttd-gap"></div>
+            <div class="ttd-person">${escapeHtml(ks.nama || '.........................')}</div>
+            <div>NIP. ${escapeHtml(ks.nip || '-')}</div>
+          </div>
+
+          <div class="ttd-col">
+            <div>${tglTtdLabel}<br>${escapeHtml(labelGuru || 'Guru Kelas')}</div>
+            <div class="ttd-gap"></div>
+            <div class="ttd-person">${escapeHtml(ttdNama)}</div>
+            <div>NIP. ${escapeHtml(ttdNip)}</div>
           </div>
         </div>
       </section>
@@ -530,7 +585,7 @@ export function printDaftarHadirLandscape({
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <title>Daftar Hadir Peserta Didik</title>
+  <title>Daftar Absensi Peserta Didik</title>
   <style>
     @page {
       size: A4 landscape;
@@ -549,56 +604,86 @@ export function printDaftarHadirLandscape({
       font-family: Arial, Helvetica, sans-serif;
       font-size: 7.5pt;
     }
-    .sheet-page {
-      width: 281mm;
+    .absen-sheet {
+      width: 100%;
       margin: 0 auto;
       page-break-after: always;
       break-after: page;
     }
-    .sheet-page:last-child {
+    .absen-sheet:last-child {
       page-break-after: auto;
       break-after: auto;
     }
-    .doc-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
-      border-bottom: 1.2pt solid #16294d;
-      padding-bottom: 1.8mm;
-      margin-bottom: 2mm;
+    .doc-title-center {
+      text-align: center;
+      margin-bottom: 2.5mm;
     }
     .doc-head-title {
-      font-size: 10.5pt;
+      font-size: 11pt;
       font-weight: 700;
-      color: #16294d;
+      color: #111111;
+      letter-spacing: 0.2px;
     }
     .doc-head-sub {
-      font-size: 7.5pt;
-      color: #444444;
+      font-size: 9.5pt;
+      font-weight: 700;
+      color: #111111;
       margin-top: 0.5mm;
     }
-    .doc-head-meta {
+    .doc-meta-row {
       display: flex;
-      gap: 4mm;
-      font-size: 8pt;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 8.2pt;
+      margin-bottom: 1.5mm;
     }
     .absen-table {
-      width: 281mm;
+      width: 100%;
       table-layout: fixed;
       border-collapse: collapse;
     }
     .absen-table th,
     .absen-table td {
-      border: 0.5pt solid #222222;
+      border: 0.65pt solid #111111;
       padding: 0.7mm 0.8mm;
-      line-height: 1.15;
+      line-height: 1.18;
       overflow: hidden;
     }
     .absen-table thead th {
-      background: #e5ecf6;
+      background: #dce6f2;
       font-weight: 700;
       text-align: center;
       font-size: 7pt;
+    }
+    .foot-3col {
+      display: grid;
+      grid-template-columns: 44mm 1fr 1fr;
+      gap: 6mm;
+      align-items: start;
+      margin-top: 4mm;
+      page-break-inside: avoid;
+    }
+    .ket-box {
+      border: 0.8pt solid #111111;
+      padding: 2mm 2.5mm;
+      font-size: 7.4pt;
+      line-height: 1.35;
+    }
+    .ket-divider {
+      border-top: 0.6pt solid #111111;
+      margin: 1.5mm 0;
+    }
+    .ttd-col {
+      text-align: center;
+      font-size: 8pt;
+      line-height: 1.35;
+    }
+    .ttd-gap {
+      height: 13mm;
+    }
+    .ttd-person {
+      font-weight: 700;
+      text-decoration: underline;
     }
     .th-day, .td-day, .td-rek, .td-center {
       text-align: center;

@@ -4,6 +4,7 @@ import { printDokumenPembelajaran, printJadwalKelas, printInventarisKelas } from
 import { renderJadwalPelajaranPanel } from './jadwalPelajaranPanel.js';
 import { renderAtpPanel } from './atpPanel.js';
 import { renderProtaPromesPanel } from './protaPromesPanel.js';
+import { triggerPrintKalender1Tahun } from '../print/kalenderPrint.js';
 
 const HARI_6 = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
@@ -80,6 +81,12 @@ export function renderAdministrasiPage(container, appState) {
     <div class="page-header">
       <div>
         <h1 class="page-title">Administrasi Kelas</h1>
+      </div>
+      <div class="page-actions">
+        <button type="button" id="adm-print-kaldik-btn" class="btn btn-secondary btn-sm">
+          ${iconSvg('print')}
+          <span>Cetak Kalender 1 Tahun</span>
+        </button>
       </div>
     </div>
 
@@ -882,6 +889,11 @@ export function renderAdministrasiPage(container, appState) {
   kelasSel.addEventListener('change', () => {
     selectedKelas = kelasSel.value;
     loadAllAdministrasi();
+  });
+
+  container.querySelector('#adm-print-kaldik-btn')?.addEventListener('click', (e) => {
+    triggerPrintKalender1Tahun({ appState, kelas: selectedKelas, button: e.currentTarget })
+      .catch(err => showBanner('Gagal mencetak kalender: ' + err.message, 'is-error'));
   });
 
   container.querySelector('#adm-reload-btn').addEventListener('click', () => {

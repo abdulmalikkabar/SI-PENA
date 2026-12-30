@@ -3,6 +3,39 @@ import { callSisfo } from '../lib/sisfo.js';
 import { callMigration } from '../lib/migration.js';
 import { escapeHtml, openModal, iconSvg, announcePolite, formatRoleLabel } from '../lib/ui.js';
 import { openAiSettingsModal } from '../lib/aiSettingsModal.js';
+import { setGlobalKopSurat } from '../print/absenPrint.js';
+
+function resizeKopImageToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Gagal membaca berkas gambar KOP Surat.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Berkas bukan gambar PNG/JPG yang valid.'));
+      img.onload = () => {
+        const maxW = 1500;
+        const scale = img.width > maxW ? (maxW / img.width) : 1;
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+        if (dataUrl.length > 450000) {
+          resolve(canvas.toDataURL('image/jpeg', 0.72));
+        } else {
+          resolve(dataUrl);
+        }
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 const CONFIG_FIELDS = [
   { key: 'nama_sekolah', label: 'Nama Resmi Sekolah (Tanpa Awalan UPT)', type: 'text' },
@@ -209,12 +242,35 @@ export function renderOperatorPage(container, appState) {
 
   function renderConfigTab() {
     const cfg = appState.bootstrap.config || {};
+    const kopUrl = String(cfg.kop_surat_data_url || '').trim();
     panelSlot.innerHTML = `
+      <section class="panel" style="margin-bottom:20px;">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">KOP Surat Sekolah (Otomatis di Setiap Cetak)</h2>
+            <p class="section-desc">Unggah gambar KOP Surat (PNG/JPG). KOP ini otomatis tampil di bagian atas semua dokumen cetak A4.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <label class="btn btn-primary btn-sm" style="margin:0;cursor:pointer;">
+              <span>Upload Gambar KOP</span>
+              <input type="file" id="op-kop-input" accept="image/png,image/jpeg,image/webp" style="display:none;">
+            </label>
+            ${kopUrl ? `<button type="button" id="op-kop-del-btn" class="btn btn-danger btn-sm">Hapus KOP</button>` : ''}
+          </div>
+        </div>
+        <div style="margin-top:12px;">
+          ${kopUrl
+            ? `<div style="border:1px solid var(--hairline);border-radius:var(--radius-md);padding:10px;background:#ffffff;text-align:center;">
+                 <img src="${kopUrl}" alt="Pratinjau KOP Surat" style="max-width:100%;max-height:140px;object-fit:contain;">
+               </div>`
+            : `<div style="font-size:0.8125rem;color:var(--ink-muted);padding:12px;border:1px dashed var(--hairline-strong);border-radius:var(--radius-md);">Belum ada gambar KOP Surat. Dokumen cetak akan memakai kop teks bawaan.</div>`}
+        </div>
+      </section>
+
       <form id="op-config-form" class="panel">
         <div class="section-head">
           <div>
-            <h2 class="section-title">Pengaturan Identitas &amp; Parameter Sekolah (pn_config)</h2>
-            <p class="section-desc">Perubahan Tahun Pelajaran atau Status Masuk Diterima otomatis menyegarkan cache rekonsiliasi roster.</p>
+            <h2 class="section-title">Identitas &amp; Pengaturan Sekolah</h2>
           </div>
         </div>
         <div class="split-2col" style="margin-top:16px;">
@@ -243,6 +299,39 @@ export function renderOperatorPage(container, appState) {
         </div>
       </form>
     `;
+
+    panelSlot.querySelector('#op-kop-input')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const dataUrl = await resizeKopImageToDataUrl(file);
+        const updatedCfg = await callApi('saveConfigBatch', {
+          updates: [{ key: 'kop_surat_data_url', value: dataUrl }]
+        });
+        appState.bootstrap.config = updatedCfg;
+        setGlobalKopSurat(updatedCfg.kop_surat_data_url || '');
+        showBanner('KOP Surat berhasil diunggah dan aktif untuk seluruh dokumen cetak.', 'is-success');
+        renderConfigTab();
+      } catch (err) {
+        showBanner('Gagal mengunggah KOP Surat: ' + err.message, 'is-error');
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    panelSlot.querySelector('#op-kop-del-btn')?.addEventListener('click', async () => {
+      try {
+        const updatedCfg = await callApi('saveConfigBatch', {
+          updates: [{ key: 'kop_surat_data_url', value: '' }]
+        });
+        appState.bootstrap.config = updatedCfg;
+        setGlobalKopSurat('');
+        showBanner('KOP Surat telah dihapus.', 'is-success');
+        renderConfigTab();
+      } catch (err) {
+        showBanner('Gagal menghapus KOP Surat: ' + err.message, 'is-error');
+      }
+    });
 
     const cfgForm = panelSlot.querySelector('#op-config-form');
     const cfgBtn = panelSlot.querySelector('#cfg-submit-btn');

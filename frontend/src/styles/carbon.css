@@ -1540,10 +1540,28 @@ dialog::backdrop {
 .carbon-dialog-foot {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 14px 20px;
   border-top: 1px solid var(--hairline);
   background: var(--surface-1);
+}
+
+.dialog-btn-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dialog-btn-grid .btn {
+  width: 100%;
+  justify-content: center;
+}
+
+@media (max-width: 520px) {
+  .dialog-btn-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Mobile Drawer Dialog */

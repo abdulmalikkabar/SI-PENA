@@ -9,6 +9,7 @@ import {
   formatRoleLabel
 } from './lib/ui.js';
 import { openAiSettingsModal } from './lib/aiSettingsModal.js';
+import { setGlobalKopSurat } from './print/absenPrint.js';
 import { renderLoginPage } from './pages/login.js';
 import { renderDashboardPage } from './pages/dashboard.js';
 import { renderRosterPage } from './pages/roster.js';
@@ -444,6 +445,7 @@ async function bootAuthenticatedApp() {
   try {
     const data = await callApi('getBootstrap');
     appState.bootstrap = data;
+    setGlobalKopSurat(data?.config?.kop_surat_data_url || '');
     renderShellAndMount();
   } catch (err) {
     if (err.code === 'UNAUTHORIZED') {

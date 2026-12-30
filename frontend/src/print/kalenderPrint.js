@@ -1,4 +1,5 @@
 import { escapeHtml } from '../lib/ui.js';
+import { callApi } from '../lib/api.js';
 import { printHtmlDocument } from './absenPrint.js';
 
 const BULAN_SHORT = [
@@ -258,4 +259,53 @@ export function printMatriksKalenderTahunan({
 </html>`;
 
   printHtmlDocument(html, `Matriks_Kalender_${String(tahunPelajaran || '').replace('/', '-')}`);
+}
+
+export async function triggerPrintKalender1Tahun({ appState, kelas = '', button = null } = {}) {
+  const cfg = appState?.bootstrap?.config || {};
+  const user = appState?.bootstrap?.user || {};
+  const kepsek = appState?.bootstrap?.kepsek || {};
+  const tp = cfg.tahun_pelajaran || '2026/2027';
+  const mTp = String(tp).match(/(\d{4})/);
+  const yAwal = mTp ? parseInt(mTp[1], 10) : new Date().getFullYear();
+
+  const origHtml = button ? button.innerHTML : '';
+  if (button) {
+    button.disabled = true;
+    button.textContent = 'Menyiapkan...';
+  }
+  try {
+    const s1Req = [7, 8, 9, 10, 11, 12].map(b =>
+      callApi('hitungEfektifBulan', { tahunPelajaran: tp, tahun: yAwal, bulan: b, kelas })
+    );
+    const s2Req = [1, 2, 3, 4, 5, 6].map(b =>
+      callApi('hitungEfektifBulan', { tahunPelajaran: tp, tahun: yAwal + 1, bulan: b, kelas })
+    );
+    const [s1Months, s2Months, s1Sum, s2Sum] = await Promise.all([
+      Promise.all(s1Req),
+      Promise.all(s2Req),
+      callApi('hitungEfektifSemester', { tahunPelajaran: tp, semester: 'I', kelas, jpPerPekan: 4 }),
+      callApi('hitungEfektifSemester', { tahunPelajaran: tp, semester: 'II', kelas, jpPerPekan: 4 })
+    ]);
+    printMatriksKalenderTahunan({
+      tahunPelajaran: tp,
+      kelasLabel: kelas || 'SEMUA KELAS',
+      sekolah: {
+        nama: cfg.nama_sekolah || 'SDN 15 BUNGA PASANG',
+        alamat: cfg.alamat_sekolah || '',
+        npsn: cfg.npsn || ''
+      },
+      kepsek,
+      user,
+      sem1Months: s1Months,
+      sem2Months: s2Months,
+      sem1Summary: s1Sum,
+      sem2Summary: s2Sum
+    });
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.innerHTML = origHtml;
+    }
+  }
 }

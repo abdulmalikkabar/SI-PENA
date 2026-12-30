@@ -1,5 +1,6 @@
 import { callApi } from '../lib/api.js';
 import { escapeHtml, formatRoleLabel, iconSvg } from '../lib/ui.js';
+import { triggerPrintKalender1Tahun } from '../print/kalenderPrint.js';
 
 export function renderDashboardPage(container, appState) {
   const { bootstrap, navigate } = appState;
@@ -25,11 +26,15 @@ export function renderDashboardPage(container, appState) {
         </p>
       </div>
       <div class="page-actions">
+        <button type="button" id="dash-print-kaldik-btn" class="btn btn-secondary btn-sm">
+          ${iconSvg('print')}
+          <span>Kalender 1 Tahun</span>
+        </button>
         <button type="button" id="dash-refresh-btn" class="btn btn-ghost btn-sm">
           ${iconSvg('refresh')}
           <span>Segarkan</span>
         </button>
-        ${user.role === 'ADMIN' ? `<a href="#kalender" class="btn btn-tertiary btn-sm">Kalender Pendidikan</a>` : ''}
+        ${user.role === 'ADMIN' ? `<a href="#kalender" class="btn btn-tertiary btn-sm">Kelola Kalender</a>` : ''}
       </div>
     </div>
 
@@ -107,6 +112,9 @@ export function renderDashboardPage(container, appState) {
   const modePtsBtn = container.querySelector('#mode-pts-btn');
   const modeSasBtn = container.querySelector('#mode-sas-btn');
   const refreshBtn = container.querySelector('#dash-refresh-btn');
+  container.querySelector('#dash-print-kaldik-btn')?.addEventListener('click', (e) => {
+    triggerPrintKalender1Tahun({ appState, button: e.currentTarget }).catch(() => {});
+  });
 
   function renderAlpaPanel() {
     if (alpaAlerts.length === 0) {
