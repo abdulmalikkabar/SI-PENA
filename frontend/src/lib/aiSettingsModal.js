@@ -58,7 +58,7 @@ export function openAiSettingsModal({ user, onUpdated } = {}) {
             Status: ${status?.hasPersonalKey ? `<strong>Tersimpan (${escapeHtml(status.personalHint)})</strong>` : 'Belum diisi (menggunakan kunci sekolah bila tersedia)'}
           </span>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
-            <input type="password" id="ai-input-personal" autocomplete="off" spellcheck="false" placeholder="Tempel AIza... untuk kunci pribadi" style="flex:1;min-width:200px;">
+            <input type="password" id="ai-input-personal" autocomplete="off" spellcheck="false" placeholder="Tempel AIza... atau AQ.... untuk kunci pribadi" style="flex:1;min-width:200px;">
             <button type="button" id="ai-save-personal" class="btn btn-primary btn-sm">Simpan</button>
             ${status?.hasPersonalKey ? `<button type="button" id="ai-del-personal" class="btn btn-danger btn-sm">Hapus</button>` : ''}
           </div>
@@ -71,7 +71,7 @@ export function openAiSettingsModal({ user, onUpdated } = {}) {
               Status: ${status?.hasSchoolKey ? `<strong>Tersimpan (${escapeHtml(status.schoolHint)})</strong>` : 'Belum diisi'}. Dipakai otomatis oleh semua guru yang belum mengisi kunci pribadi.
             </span>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
-              <input type="password" id="ai-input-school" autocomplete="off" spellcheck="false" placeholder="Tempel AIza... untuk kunci sekolah" style="flex:1;min-width:200px;">
+              <input type="password" id="ai-input-school" autocomplete="off" spellcheck="false" placeholder="Tempel AIza... atau AQ.... untuk kunci sekolah" style="flex:1;min-width:200px;">
               <button type="button" id="ai-save-school" class="btn btn-primary btn-sm">Simpan Kunci Sekolah</button>
               ${status?.hasSchoolKey ? `<button type="button" id="ai-del-school" class="btn btn-danger btn-sm">Hapus</button>` : ''}
             </div>

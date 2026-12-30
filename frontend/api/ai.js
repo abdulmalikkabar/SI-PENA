@@ -3,16 +3,33 @@ import { ApiError } from '../lib/hybrid/db.js';
 import { resolveActiveGeminiKey } from '../lib/hybrid/aiKeyStore.js';
 import { applySafeTypoFix, normalizeNoAtp, normalizeSemesterRoman, validateAtpRecord } from '../lib/atpEngine.js';
 
-const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+
+export function buildGeminiEndpoint(model, apiKey) {
+  const isVertexExpress = String(apiKey || '').trim().startsWith('AQ.');
+  if (isVertexExpress) {
+    return {
+      provider: 'Vertex AI Express',
+      url: `https://aiplatform.googleapis.com/v1/publishers/google/models/${model}:generateContent`
+    };
+  }
+  return {
+    provider: 'Google AI Studio',
+    url: `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`
+  };
+}
 
 async function callGeminiJson(parts, apiKey, maxOutputTokens = 8192) {
   let lastErr = 'Gagal menghubungi layanan Gemini AI.';
   for (const model of GEMINI_MODELS) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const { url, provider } = buildGeminiEndpoint(model, apiKey);
     try {
-      const res = await fetch(endpoint, {
+      const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
         body: JSON.stringify({
           contents: [{ role: 'user', parts }],
           generationConfig: {
@@ -24,18 +41,26 @@ async function callGeminiJson(parts, apiKey, maxOutputTokens = 8192) {
         signal: AbortSignal.timeout(45000)
       });
       if (!res.ok) {
-        lastErr = `Gemini HTTP ${res.status}`;
+        let detail = '';
+        try {
+          const errJson = await res.json();
+          detail = String(errJson?.error?.message || '').trim().slice(0, 140);
+        } catch {
+          // Abaikan bila body error bukan JSON
+        }
+        lastErr = `${provider} HTTP ${res.status}${detail ? `: ${detail}` : ''}`;
+        if (res.status === 401 || res.status === 403) break;
         continue;
       }
       const json = await res.json();
       const text = json?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
       const clean = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-      if (clean) return { model, data: JSON.parse(clean) };
+      if (clean) return { model, provider, data: JSON.parse(clean) };
     } catch (err) {
       lastErr = String(err?.message || lastErr);
     }
   }
-  throw new ApiError(`Layanan AI belum berhasil memproses dokumen (${lastErr}).`, 'AI_ERROR', 502);
+  throw new ApiError(`Layanan AI belum berhasil memproses permintaan (${lastErr}).`, 'AI_ERROR', 502);
 }
 
 export default async function aiHandler(req, res) {
@@ -65,8 +90,11 @@ export default async function aiHandler(req, res) {
     }
 
     if (action === 'testAiKey') {
-      const { model } = await callGeminiJson([{ text: 'Kembalikan JSON {"ok":true}' }], apiKey, 64);
-      return ok({ model, source: resolved.source }, `Koneksi Gemini AI aktif (${model}, sumber kunci: ${resolved.source}).`);
+      const { model, provider } = await callGeminiJson([{ text: 'Kembalikan JSON {"ok":true}' }], apiKey, 512);
+      return ok(
+        { model, provider, source: resolved.source },
+        `Koneksi Gemini AI aktif (${provider} / ${model}, sumber kunci: ${resolved.source}).`
+      );
     }
 
     if (action === 'extractAtp') {

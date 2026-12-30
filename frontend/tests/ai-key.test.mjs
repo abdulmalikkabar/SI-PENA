@@ -8,6 +8,7 @@ import {
   saveAiKey
 } from '../lib/hybrid/aiKeyStore.js';
 import { getConfig, saveConfigBatch } from '../lib/hybrid/roster.js';
+import { buildGeminiEndpoint } from '../api/ai.js';
 
 function createMockSupabaseFetch(initialRows = []) {
   const rows = initialRows.map(r => ({ ...r }));
@@ -139,4 +140,14 @@ test('saveAiKey menegakkan RBAC, prioritas Pribadi > Sekolah > Server, dan getCo
       else process.env[k] = v;
     }
   }
+});
+
+test('buildGeminiEndpoint mengarahkan kunci AQ.* ke Vertex AI Express dan AIza* ke Google AI Studio', () => {
+  const vertex = buildGeminiEndpoint('gemini-2.5-flash', 'AQ.Ab8RN6ExampleKeyW96A');
+  assert.equal(vertex.provider, 'Vertex AI Express');
+  assert.equal(vertex.url, 'https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent');
+
+  const studio = buildGeminiEndpoint('gemini-2.5-flash', 'AIzaSyExampleStudioKey1234');
+  assert.equal(studio.provider, 'Google AI Studio');
+  assert.equal(studio.url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent');
 });
