@@ -49,8 +49,7 @@ function getNavGroups(role) {
       title: 'Ringkasan & Data',
       items: [
         { hash: '#dashboard', label: 'Dashboard Progres', icon: 'dashboard' },
-        { hash: '#roster', label: 'Roster Rekonsiliasi Kelas', icon: 'roster' },
-        { hash: '#kalender', label: 'Kalender Pendidikan (6 Hari)', icon: 'calendar' }
+        { hash: '#roster', label: 'Roster Rekonsiliasi Kelas', icon: 'roster' }
       ]
     },
     {
@@ -77,7 +76,10 @@ function getNavGroups(role) {
   if (role === 'ADMIN') {
     groups.push({
       title: 'Administrasi Sistem',
-      items: [{ hash: '#operator', label: 'Panel Operator Sekolah', icon: 'settings' }]
+      items: [
+        { hash: '#kalender', label: 'Kalender Pendidikan (6 Hari)', icon: 'calendar' },
+        { hash: '#operator', label: 'Panel Operator Sekolah', icon: 'settings' }
+      ]
     });
   }
   return groups;
@@ -296,7 +298,7 @@ function resolveValidHash(rawHash, role) {
   if (h === '#absen') return '#absen';
   if (h === '#jurnal') return '#jurnal';
   if (h === '#roster') return '#roster';
-  if (h === '#kalender') return '#kalender';
+  if (h === '#kalender' && role === 'ADMIN') return '#kalender';
   return '#dashboard';
 }
 

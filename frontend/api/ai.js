@@ -2,6 +2,7 @@ import { requireAuth } from '../lib/hybrid/authKalender.js';
 import { ApiError } from '../lib/hybrid/db.js';
 import { resolveActiveGeminiKey } from '../lib/hybrid/aiKeyStore.js';
 import { applySafeTypoFix, normalizeNoAtp, normalizeSemesterRoman, validateAtpRecord } from '../lib/atpEngine.js';
+import { defaultIsHariEfektif, normalizeIsoDate, normalizeKategoriKalender } from '../lib/kalenderEngine.js';
 
 const GEMINI_MODELS = [
   'gemini-3.5-flash-lite',
@@ -197,6 +198,57 @@ export default async function aiHandler(req, res) {
         if (clean.length >= 2) mapped[entry.id] = clean.join('\n');
       }
       return ok({ model, kktpById: mapped }, `Draf KKTP AI berhasil dibuat untuk ${Object.keys(mapped).length} TP.`);
+    }
+
+    if (action === 'extractKalender') {
+      if (user.role !== 'ADMIN') {
+        throw new ApiError('FORBIDDEN: Hanya Operator (ADMIN) yang dapat memindai Kalender Pendidikan.', 'FORBIDDEN', 403);
+      }
+      const textContent = String(body.textContent || '').trim().slice(0, 60000);
+      const base64Data = String(body.base64Data || '').replace(/^data:[^;]+;base64,/, '').trim();
+      const mimeType = String(body.mimeType || '').trim();
+      const tahunPelajaran = String(body.tahunPelajaran || '2026/2027').trim();
+
+      if (!textContent && !base64Data) {
+        return fail(400, 'INVALID_INPUT', 'Teks atau berkas surat Kalender Pendidikan wajib dikirim.');
+      }
+      if (base64Data && base64Data.length > 5_500_000) {
+        return fail(413, 'TOO_LARGE', 'Ukuran berkas melebihi batas 4 MB untuk pemindaian AI.');
+      }
+
+      const prompt = [
+        'Anda adalah asisten ekstraksi Kalender Pendidikan SD Indonesia.',
+        `Ekstrak seluruh tanggal penting, hari libur nasional/keagamaan, libur semester, MPLS, PTS/STS, SAS/PAS, class meeting, pengolahan nilai, pembagian rapor, dan kegiatan sekolah untuk Tahun Pelajaran ${tahunPelajaran}.`,
+        'Abaikan hari pembelajaran rutin biasa.',
+        'Gunakan format tanggal YYYY-MM-DD.',
+        'Pilih kategori HANYA dari: LIBUR_NASIONAL, LIBUR_KEAGAMAAN, LIBUR_SEMESTER, MPLS, PTS, SAS, ASESMEN, PENGOLAHAN_NILAI, RAPOR, RAMADAN, KEGIATAN_SEKOLAH, INFORMASI.',
+        'Set isHariEfektif = true HANYA untuk PTS, SAS, ASESMEN, KEGIATAN_SEKOLAH, INFORMASI; set isHariEfektif = false untuk semua LIBUR_*, MPLS, PENGOLAHAN_NILAI, RAPOR, RAMADAN.',
+        'Kembalikan HANYA array JSON murni: [{"mulai":"2026-08-17","selesai":"2026-08-17","namaKegiatan":"HUT Kemerdekaan RI","kategori":"LIBUR_NASIONAL","isHariEfektif":false}]'
+      ].join('\n');
+
+      const parts = [{ text: prompt }];
+      if (textContent) {
+        parts.push({ text: `ISI DOKUMEN KALENDER:\n${textContent}` });
+      } else {
+        parts.push({ inlineData: { mimeType: mimeType || 'application/pdf', data: base64Data } });
+      }
+
+      const { model, data } = await callGeminiJson(parts, apiKey, 8192);
+      const list = Array.isArray(data) ? data : (Array.isArray(data?.events) ? data.events : []);
+      const events = list.map(ev => {
+        const mulai = normalizeIsoDate(ev?.mulai);
+        const selesaiRaw = normalizeIsoDate(ev?.selesai);
+        const selesai = selesaiRaw && selesaiRaw >= mulai ? selesaiRaw : mulai;
+        const namaKegiatan = String(ev?.namaKegiatan || ev?.keterangan || '').trim();
+        const kategori = normalizeKategoriKalender(ev?.kategori, namaKegiatan);
+        const isHariEfektif = typeof ev?.isHariEfektif === 'boolean'
+          ? ev.isHariEfektif
+          : defaultIsHariEfektif(kategori, '');
+        return { mulai, selesai, namaKegiatan, kategori, isHariEfektif, berlakuUntuk: 'SEMUA' };
+      }).filter(ev => ev.mulai && ev.namaKegiatan);
+
+      events.sort((a, b) => a.mulai.localeCompare(b.mulai));
+      return ok({ model, events }, `AI mendeteksi ${events.length} agenda Kalender Pendidikan. Silakan periksa sebelum diterapkan.`);
     }
 
     return fail(400, 'UNKNOWN_ACTION', `Action AI tidak dikenal: "${action}".`);

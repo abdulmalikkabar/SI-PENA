@@ -1,6 +1,13 @@
-import { callApi } from '../lib/api.js';
+import { callApi, getSession } from '../lib/api.js';
 import { escapeHtml, openModal, iconSvg, announcePolite } from '../lib/ui.js';
 import { printHtmlDocument } from '../print/absenPrint.js';
+import {
+  KALENDER_TEMPLATE_HEADERS,
+  expandKalenderEventsToEntries,
+  getPresetKalenderPessel20262027,
+  parseKalenderExcelRows
+} from '../../lib/kalenderEngine.js';
+import { extractDocxFromBuffer } from '../../lib/docxParser.js';
 
 const NAMA_BULAN = [
   '', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -61,10 +68,82 @@ function enumerateDatesInclusive(startIso, endIso, skipSunday = false) {
   return dates.length > 0 ? dates : [startIso];
 }
 
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Gagal membaca berkas.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function downloadKalenderTemplateExcel(tp) {
+  const { default: ExcelJS } = await import('exceljs');
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Kalender_Pendidikan');
+  ws.addRow([...KALENDER_TEMPLATE_HEADERS]);
+  const sample = getPresetKalenderPessel20262027().slice(0, 6);
+  sample.forEach(ev => {
+    ws.addRow([
+      ev.mulai,
+      ev.selesai,
+      ev.namaKegiatan,
+      ev.kategori,
+      ev.isHariEfektif ? 'YA' : 'TIDAK',
+      ev.berlakuUntuk || 'SEMUA'
+    ]);
+  });
+  ws.getRow(1).font = { bold: true };
+  ws.columns.forEach((col, i) => { col.width = i === 2 ? 42 : 18; });
+  const buf = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Template_Kalender_Pendidikan_${String(tp || '2026_2027').replace(/\//g, '_')}.xlsx`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function readKalenderExcelRows(file) {
+  const name = String(file.name || '').toLowerCase();
+  if (name.endsWith('.csv')) {
+    const text = await file.text();
+    return text.split(/\r?\n/).filter(l => l.trim()).map(line => line.split(/[,;]/).map(c => c.replace(/^"|"$/g, '').trim()));
+  }
+  const { default: ExcelJS } = await import('exceljs');
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await file.arrayBuffer());
+  const ws = wb.worksheets[0];
+  if (!ws) throw new Error('Sheet pertama tidak ditemukan.');
+  const rows = [];
+  ws.eachRow({ includeEmpty: false }, row => {
+    const vals = [];
+    for (let c = 1; c <= Math.max(row.cellCount, 6); c++) {
+      const v = row.getCell(c).value;
+      if (v instanceof Date) vals.push(v);
+      else if (v && typeof v === 'object' && v.text) vals.push(String(v.text));
+      else if (v && typeof v === 'object' && Array.isArray(v.richText)) vals.push(v.richText.map(r => r.text).join(''));
+      else vals.push(String(v ?? ''));
+    }
+    rows.push(vals);
+  });
+  return rows;
+}
+
 export function renderKalenderPage(container, appState) {
   const { bootstrap } = appState;
   const user = bootstrap.user || {};
   const isAdmin = user.role === 'ADMIN';
+  if (!isAdmin) {
+    container.innerHTML = `
+      <div class="state-box">
+        <div class="state-box-title" style="color:var(--status-err-fg);">Akses Khusus Operator Sekolah (Admin)</div>
+        <p class="state-box-desc">Pengaturan Kalender Pendidikan dikelola terpusat oleh Operator (Admin) dan otomatis digunakan pada Jadwal Pelajaran, Data ATP, Prota/Promes, dan Absensi seluruh guru.</p>
+      </div>
+    `;
+    return;
+  }
   const cfg = bootstrap.config || {};
   const tp = cfg.tahun_pelajaran || '2026/2027';
   const allKelas = bootstrap.allKelasList || bootstrap.kelasList || [];
@@ -79,6 +158,7 @@ export function renderKalenderPage(container, appState) {
   let bulanData = null;
   let semesterData = null;
   let flashBanner = '';
+  let stagingEvents = [];
 
   container.innerHTML = `
     <div class="page-header">
@@ -104,6 +184,28 @@ export function renderKalenderPage(container, appState) {
     </div>
 
     <div id="cal-flash-slot" aria-live="polite"></div>
+
+    <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+        <button type="button" id="cal-preset-pessel-btn" class="btn btn-secondary btn-sm">
+          Muat Preset Pessel 2026/2027
+        </button>
+        <button type="button" id="cal-tpl-excel-btn" class="btn btn-ghost btn-sm">
+          Unduh Template Excel
+        </button>
+        <label class="btn btn-tertiary btn-sm" style="margin:0;cursor:pointer;">
+          <span>Impor Excel / CSV</span>
+          <input type="file" id="cal-excel-input" accept=".xlsx,.csv" style="display:none;">
+        </label>
+        <label class="btn btn-ghost btn-sm" style="margin:0;cursor:pointer;">
+          <span>Upload Surat Kalender dengan AI (PDF / Word / Gambar)</span>
+          <input type="file" id="cal-ai-input" accept=".pdf,.docx,.xlsx,.csv,.txt,.png,.jpg,.jpeg" style="display:none;">
+        </label>
+      </div>
+      <span style="font-size:0.75rem;color:var(--ink-muted);">Impor otomatis melewati hari Minggu dan menyimpan Semester I &amp; II sekaligus.</span>
+    </div>
+
+    <div id="cal-staging-slot"></div>
 
     <div class="toolbar-row" aria-label="Pengaturan Kalkulator Kalender">
       <div class="field">
@@ -693,6 +795,169 @@ export function renderKalenderPage(container, appState) {
     } finally {
       deleteBtn.disabled = false;
       deleteBtn.textContent = 'Hapus Tanggal Ini';
+    }
+  });
+
+  const stagingSlot = container.querySelector('#cal-staging-slot');
+
+  function renderStaging() {
+    if (!stagingSlot) return;
+    if (stagingEvents.length === 0) {
+      stagingSlot.innerHTML = '';
+      return;
+    }
+    const expandedCount = expandKalenderEventsToEntries(stagingEvents).length;
+    stagingSlot.innerHTML = `
+      <section class="panel" style="margin-bottom:20px;border:1px solid var(--accent-primary);">
+        <div class="section-head" style="margin-bottom:10px;">
+          <div>
+            <h2 class="section-title">Pratinjau Staging Kalender (${stagingEvents.length} agenda | ${expandedCount} tanggal efektif/libur)</h2>
+            <p class="section-desc">Periksa daftar agenda sebelum disimpan ke kalender sekolah. Klik Hapus jika ada baris yang tidak diperlukan.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="cal-stg-cancel" class="btn btn-ghost btn-sm">Batalkan</button>
+            <button type="button" id="cal-stg-apply" class="btn btn-primary btn-sm">Terapkan &amp; Simpan ke Kalender Sekolah</button>
+          </div>
+        </div>
+        <div tabindex="0" role="region" aria-label="Tabel Pratinjau Staging Kalender" class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Mulai</th>
+                <th scope="col">Selesai</th>
+                <th scope="col">Nama Kegiatan / Libur</th>
+                <th scope="col">Kategori</th>
+                <th scope="col">Status KBM</th>
+                <th scope="col" style="width:80px;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${stagingEvents.map((ev, idx) => `
+                <tr>
+                  <td class="mono">${escapeHtml(ev.mulai)}</td>
+                  <td class="mono">${escapeHtml(ev.selesai || ev.mulai)}</td>
+                  <td>${escapeHtml(ev.namaKegiatan)}</td>
+                  <td><span class="tag tag-info">${escapeHtml(ev.kategori)}</span></td>
+                  <td>${ev.isHariEfektif ? '<span class="tag tag-ok">Efektif / Asesmen</span>' : '<span class="tag tag-err">Libur / Non-KBM</span>'}</td>
+                  <td><button type="button" class="btn btn-danger btn-sm btn-cal-stg-del" data-idx="${idx}">Hapus</button></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+
+    stagingSlot.querySelectorAll('.btn-cal-stg-del').forEach(btn => {
+      btn.addEventListener('click', () => {
+        stagingEvents.splice(Number(btn.dataset.idx), 1);
+        renderStaging();
+      });
+    });
+
+    stagingSlot.querySelector('#cal-stg-cancel')?.addEventListener('click', () => {
+      stagingEvents = [];
+      renderStaging();
+    });
+
+    stagingSlot.querySelector('#cal-stg-apply')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan ke Supabase...';
+      try {
+        const expanded = expandKalenderEventsToEntries(stagingEvents);
+        const items = expanded.map(en => {
+          const monthNum = parseInt(en.tanggal.slice(5, 7), 10) || 7;
+          return {
+            tanggal: en.tanggal,
+            tahunPelajaran: tp,
+            semester: monthNum >= 7 ? 'I' : 'II',
+            kategori: en.kategori,
+            keterangan: en.keterangan,
+            berlakuKelas: en.berlakuUntuk || 'SEMUA',
+            masukEfektif: en.isHariEfektif === 'YA'
+          };
+        });
+        await callApi('saveKalenderBatch', { items });
+        stagingEvents = [];
+        renderStaging();
+        flashBanner = `Berhasil menerapkan ${items.length} tanggal Kalender Pendidikan ke Supabase. Seluruh Target JP Jadwal & ATP kini otomatis terbarui.`;
+        announcePolite(flashBanner);
+        await loadAllKalender();
+      } catch (err) {
+        flashSlot.innerHTML = `<div class="notice-banner is-error">${escapeHtml(err.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Terapkan & Simpan ke Kalender Sekolah';
+      }
+    });
+  }
+
+  container.querySelector('#cal-preset-pessel-btn')?.addEventListener('click', () => {
+    stagingEvents = getPresetKalenderPessel20262027();
+    flashSlot.innerHTML = `<div class="notice-banner is-info">Preset resmi Kalender Pendidikan Kabupaten Pesisir Selatan 2026/2027 (${stagingEvents.length} agenda) dimuat ke pratinjau. Klik "Terapkan &amp; Simpan ke Kalender Sekolah" untuk menyimpan.</div>`;
+    renderStaging();
+  });
+
+  container.querySelector('#cal-tpl-excel-btn')?.addEventListener('click', () => {
+    downloadKalenderTemplateExcel(tp).catch(err => {
+      flashSlot.innerHTML = `<div class="notice-banner is-error">${escapeHtml(err.message)}</div>`;
+    });
+  });
+
+  container.querySelector('#cal-excel-input')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const rows = await readKalenderExcelRows(file);
+      stagingEvents = parseKalenderExcelRows(rows);
+      flashSlot.innerHTML = `<div class="notice-banner is-success">Excel/CSV terbaca: ${stagingEvents.length} agenda masuk pratinjau. Periksa lalu klik Terapkan &amp; Simpan.</div>`;
+      renderStaging();
+    } catch (err) {
+      flashSlot.innerHTML = `<div class="notice-banner is-error">${escapeHtml(err.message)}</div>`;
+    } finally {
+      e.target.value = '';
+    }
+  });
+
+  container.querySelector('#cal-ai-input')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    flashSlot.innerHTML = `<div class="notice-banner is-info">Mengirim dokumen surat Kalender Pendidikan ke Gemini AI...</div>`;
+    try {
+      const name = String(file.name || '').toLowerCase();
+      const sess = getSession();
+      let payload = { action: 'extractKalender', token: sess?.token || '', tahunPelajaran: tp };
+      if (name.endsWith('.docx')) {
+        const doc = await extractDocxFromBuffer(await file.arrayBuffer());
+        payload.textContent = doc.plainText;
+      } else if (name.endsWith('.xlsx') || name.endsWith('.csv')) {
+        const rows = await readKalenderExcelRows(file);
+        payload.textContent = rows.map(r => r.join('\t')).join('\n');
+      } else if (name.endsWith('.txt')) {
+        payload.textContent = await file.text();
+      } else {
+        payload.base64Data = await fileToBase64(file);
+        payload.mimeType = file.type || 'application/pdf';
+      }
+      const res = await fetch('/api/ai', {
+        method: 'POST',
+        mode: 'same-origin',
+        redirect: 'error',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(55000)
+      });
+      const json = await res.json();
+      if (!json || json.ok !== true) throw new Error(json?.error || 'Pemindaian AI gagal.');
+      stagingEvents = json.data?.events || [];
+      flashSlot.innerHTML = `<div class="notice-banner is-success">${escapeHtml(json.message || `AI mendeteksi ${stagingEvents.length} agenda.`)}</div>`;
+      renderStaging();
+    } catch (err) {
+      flashSlot.innerHTML = `<div class="notice-banner is-error">${escapeHtml(err.message)}</div>`;
+    } finally {
+      e.target.value = '';
     }
   });
 
