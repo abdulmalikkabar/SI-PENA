@@ -424,10 +424,19 @@ async function bootAuthenticatedApp() {
   }
 
   appRoot.innerHTML = `
-    <main id="main-content" style="min-height:100svh;display:grid;place-items:center;padding:24px;">
-      <div class="state-box" style="max-width:480px;width:100%;" aria-busy="true">
-        <div class="state-box-title">Menyiapkan ruang kerja SDN 15 Bunga Pasang...</div>
-        <p class="state-box-desc">Memuat konfigurasi sekolah, daftar kelas, metadata mata pelajaran, dan kalender 6 hari.</p>
+    <main id="main-content" class="boot-splash-stage">
+      <div class="boot-splash-card" role="status" aria-busy="true" aria-live="polite">
+        <div class="boot-splash-head">
+          <div class="school-monogram" aria-hidden="true">SD15</div>
+          <div>
+            <div class="boot-splash-title">SI-PENA</div>
+            <div class="boot-splash-sub">SDN 15 Bunga Pasang</div>
+          </div>
+        </div>
+        <div class="boot-progress-track" aria-hidden="true">
+          <div class="boot-progress-bar"></div>
+        </div>
+        <div class="boot-splash-hint">Menyiapkan ruang kerja...</div>
       </div>
     </main>
   `;
