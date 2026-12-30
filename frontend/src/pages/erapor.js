@@ -1,3 +1,4 @@
+import { renderTpErapor } from './tpErapor.js';
 import { callApi } from '../lib/api.js';
 import { escapeHtml, iconSvg, announcePolite } from '../lib/ui.js';
 import {
@@ -62,7 +63,8 @@ export function renderEraporPage(container, appState) {
     ? appState.selectedKelas
     : kelasList[0];
   let selectedMapel = mapelMeta[0].mapel_db_gtk || mapelMeta[0].nama_cetak_pts;
-  let activeTab = 'feeder';
+  let activeTab = 'tp';
+  const tpDrafts = new Map();
 
   let rekapBundle = null;
   let templateBuffer = null;
@@ -78,24 +80,25 @@ export function renderEraporPage(container, appState) {
     <div class="page-header">
       <div>
         <h1 class="page-title">Feeder e-Rapor</h1>
-        <p class="page-subtitle">Unggah template asli e-Rapor, cek validasi T/R, lalu unduh siap impor.</p>
+        <p class="page-subtitle">Siapkan tujuan pembelajaran dan nilai untuk diimpor ke e-Rapor.</p>
       </div>
     </div>
 
     <div id="erp-banner-slot" aria-live="polite"></div>
 
     <div class="carbon-tabs" role="tablist" aria-label="Menu Feeder e-Rapor dan Rekap Nilai Akademik">
-      <button type="button" role="tab" class="carbon-tab" id="erp-tab-feeder" data-tab="feeder" aria-selected="true" aria-controls="erp-stage">
-        1. Injeksi Template Excel e-Rapor
+      <button type="button" role="tab" class="carbon-tab" id="erp-tab-tp" data-tab="tp" aria-selected="true" aria-controls="erp-stage">1. Siapkan TP</button>
+      <button type="button" role="tab" class="carbon-tab" id="erp-tab-feeder" data-tab="feeder" aria-selected="false" aria-controls="erp-stage">
+        2. Isi Nilai e-Rapor
       </button>
       ${canViewAkademikAll ? `
         <button type="button" role="tab" class="carbon-tab" id="erp-tab-akademik" data-tab="akademik" aria-selected="false" aria-controls="erp-stage">
-          2. Rekap Akhir Semester (Format Nilai_Akademik)
+          3. Rekap Akhir Semester
         </button>
       ` : ''}
     </div>
 
-    <div id="erp-stage" role="tabpanel" aria-labelledby="erp-tab-feeder"></div>
+    <div id="erp-stage" role="tabpanel" aria-labelledby="erp-tab-tp"></div>
   `;
 
   const bannerSlot = container.querySelector('#erp-banner-slot');
@@ -818,7 +821,9 @@ export function renderEraporPage(container, appState) {
       b.setAttribute('aria-selected', sel ? 'true' : 'false');
       if (sel) stageSlot.setAttribute('aria-labelledby', b.id);
     });
-    if (tabName === 'akademik') renderAkademikTab();
+    showBanner('');
+    if (tabName === 'tp') renderTpErapor(stageSlot, { kelasList, mapelMeta, selectedKelas, selectedMapel, tp, sem, tpDrafts });
+    else if (tabName === 'akademik') renderAkademikTab();
     else loadFeederData();
   }
 
@@ -835,5 +840,5 @@ export function renderEraporPage(container, appState) {
     });
   });
 
-  loadFeederData();
+  switchTab(activeTab);
 }

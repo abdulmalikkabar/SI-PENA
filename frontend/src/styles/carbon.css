@@ -2195,3 +2195,18 @@ dialog[open].mobile-drawer {
     transition: background-color 120ms ease, border-color 120ms ease;
   }
 }
+
+.et-group { margin-bottom: 16px; }
+.et-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 6px 12px; padding-block: 10px; border-top: 1px solid var(--hairline); }
+.et-row label { display: flex; gap: 8px; align-items: center; min-height: 48px; overflow-wrap: anywhere; }
+.et-row input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--primary); }
+.et-row .field { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
+.et-row textarea { min-height: 4rem; resize: vertical; }
+.et-row textarea[aria-invalid=true] + span { color: var(--status-err-fg); }
+#et-body .toolbar-row > * { min-width: 0; max-width: 100%; }
+#et-body input[type=file] { max-width: 100%; }
+@media (min-width: 672px) {
+  .et-row { grid-template-columns: 10rem minmax(0,1fr) auto; }
+  .et-row .field { grid-column: 2; grid-row: 1; }
+}
+@media (min-width: 1056px) { .et-row { grid-template-columns: 13rem minmax(0,1fr) auto; } }
