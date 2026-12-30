@@ -202,17 +202,43 @@ export function getEffectiveUserMapels(user) {
   return [];
 }
 
-export function canEditMapelForUser(user, kelasRaw, mapelRaw, mapelMeta = []) {
+export function getSpecialistsForKelas(guruMapelByKelas, kelasRaw) {
+  if (!guruMapelByKelas || typeof guruMapelByKelas !== 'object') return [];
+  const target = normalizeKelasAccess(kelasRaw);
+  if (!target) return [];
+  const list = [];
+  for (const [klsKey, entries] of Object.entries(guruMapelByKelas)) {
+    if (!Array.isArray(entries) || entries.length === 0) continue;
+    if (matchesUserKelas({ role: 'GURU_MAPEL', kelasList: [klsKey] }, target)) {
+      list.push(...entries);
+    }
+  }
+  return list;
+}
+
+export function isMapelHandledByOtherSpecialist(user, kelasRaw, mapelRaw, mapelMeta = [], guruMapelByKelas = null) {
+  if (!user || !guruMapelByKelas) return false;
+  const specialists = getSpecialistsForKelas(guruMapelByKelas, kelasRaw);
+  return specialists.some(sp =>
+    sp &&
+    sp.idGtk !== user.idGtk &&
+    isSameMapelAccess(sp.mapel, mapelRaw, mapelMeta)
+  );
+}
+
+export function canEditMapelForUser(user, kelasRaw, mapelRaw, mapelMeta = [], guruMapelByKelas = null) {
   if (!user) return false;
   if (user.role === 'ADMIN') return true;
   if (user.role === 'KEPSEK') return false;
   if (!matchesUserKelas(user, kelasRaw)) return false;
 
-  const userMapels = getEffectiveUserMapels(user);
-  if (userMapels.some(um => isSameMapelAccess(um, mapelRaw, mapelMeta))) {
+  if (user.role === 'WALI') {
+    if (isMapelHandledByOtherSpecialist(user, kelasRaw, mapelRaw, mapelMeta, guruMapelByKelas)) {
+      return false;
+    }
     return true;
   }
 
-  if (user.role === 'WALI') return true;
-  return false;
+  const userMapels = getEffectiveUserMapels(user);
+  return userMapels.some(um => isSameMapelAccess(um, mapelRaw, mapelMeta));
 }

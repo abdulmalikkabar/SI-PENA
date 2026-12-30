@@ -94,8 +94,8 @@ function fileToBase64(file) {
   });
 }
 
-function canEditMapelAtp(user, kelas, mapel, mapelMetaList) {
-  return canEditMapelForUser(user, kelas, mapel, mapelMetaList);
+function canEditMapelAtp(user, kelas, mapel, mapelMetaList, guruMapelByKelas = null) {
+  return canEditMapelForUser(user, kelas, mapel, mapelMetaList, guruMapelByKelas);
 }
 
 export function renderAtpPanel({
@@ -104,6 +104,7 @@ export function renderAtpPanel({
   tahunPelajaran,
   defaultSemester,
   mapelMeta,
+  guruMapelByKelas = {},
   config,
   kepsek,
   user,
@@ -114,7 +115,7 @@ export function renderAtpPanel({
     .filter(m => isMapelApplicableForKelas(m, kelas))
     .map(m => m.mapel_db_gtk || m.nama_cetak_pts)
     .filter(Boolean);
-  const firstEditableMapel = mapelOptions.find(m => canEditMapelAtp(user, kelas, m, mapelMeta));
+  const firstEditableMapel = mapelOptions.find(m => canEditMapelAtp(user, kelas, m, mapelMeta, guruMapelByKelas));
   let selectedMapel = firstEditableMapel || mapelOptions[0] || 'Matematika';
   let selectedSem = String(defaultSemester || 'I').toUpperCase() === 'II' ? 'II' : 'I';
   let atpData = null;
@@ -140,7 +141,7 @@ export function renderAtpPanel({
     const items = atpData?.items || [];
     const audit = atpData?.audit || null;
     const totalJp = items.reduce((s, r) => s + (parseInt(r.alokasiJp || 0, 10) || 0), 0);
-    const canEdit = canEditMapelAtp(user, kelas, selectedMapel, mapelMeta);
+    const canEdit = canEditMapelAtp(user, kelas, selectedMapel, mapelMeta, guruMapelByKelas);
 
     host.innerHTML = `
       <div class="toolbar-row" style="margin-bottom:16px;">

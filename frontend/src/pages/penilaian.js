@@ -78,8 +78,8 @@ function todayIso() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function canEditMapelClient(user, kelas, mapel, mapelMetaList) {
-  return canEditMapelForUser(user, kelas, mapel, mapelMetaList);
+function canEditMapelClient(user, kelas, mapel, mapelMetaList, guruMapelByKelas = null) {
+  return canEditMapelForUser(user, kelas, mapel, mapelMetaList, guruMapelByKelas);
 }
 
 // Mengikat navigasi panah/Enter dan tempel blok angka dari Excel/Google Sheets pada grid input nilai.
@@ -221,6 +221,7 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
   const sem = String(cfg.semester_aktif || 'I').toUpperCase();
   const kelasList = bootstrap.kelasList || [];
   const mapelMeta = bootstrap.mapelMeta || [];
+  const guruMapelByKelas = bootstrap.guruMapelByKelas || {};
 
   if (kelasList.length === 0 || mapelMeta.length === 0) {
     container.innerHTML = `
@@ -245,7 +246,7 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
   const getMapelForKelas = (kls) => mapelMeta.filter(m => isMapelApplicableForKelas(m, kls));
   const initialMapelList = getMapelForKelas(selectedKelas);
   const defaultMapelObj = initialMapelList.find(m =>
-    canEditMapelClient(user, selectedKelas, m.mapel_db_gtk || m.nama_cetak_pts, mapelMeta)
+    canEditMapelClient(user, selectedKelas, m.mapel_db_gtk || m.nama_cetak_pts, mapelMeta, guruMapelByKelas)
   ) || initialMapelList[0] || mapelMeta[0];
   let selectedMapel = defaultMapelObj.mapel_db_gtk || defaultMapelObj.nama_cetak_pts;
 
@@ -454,7 +455,7 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
 
   function isEditableNow() {
     if (!rekapBundle) return false;
-    const roleOk = canEditMapelClient(user, selectedKelas, selectedMapel, mapelMeta);
+    const roleOk = canEditMapelClient(user, selectedKelas, selectedMapel, mapelMeta, guruMapelByKelas);
     if (!roleOk) return false;
     if (rekapBundle.setting?.dikunciAdmin && user.role !== 'ADMIN') return false;
     return true;
@@ -466,7 +467,7 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
       return;
     }
     const locked = Boolean(rekapBundle.setting?.dikunciAdmin);
-    const canEditRole = canEditMapelClient(user, selectedKelas, selectedMapel, mapelMeta);
+    const canEditRole = canEditMapelClient(user, selectedKelas, selectedMapel, mapelMeta, guruMapelByKelas);
     if (locked && user.role !== 'ADMIN') {
       accessBadgeSlot.innerHTML = `<span class="tag tag-warn">Dikunci Operator (Baca Saja)</span>`;
     } else if (!canEditRole) {
@@ -622,7 +623,7 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
   // Tab 2: Asesmen Formatif & 6 Kemampuan Fondasi Fase A (pn_formatif)
   function renderFormatifTab() {
     const isFaseA = String(rekapBundle.fase || '').toUpperCase() === 'A';
-    const editable = canEditMapelClient(user, selectedKelas, selectedMapel, mapelMeta);
+    const editable = canEditMapelClient(user, selectedKelas, selectedMapel, mapelMeta, guruMapelByKelas);
     const tps = rekapBundle.masterTp || [];
     const siswaList = rekapBundle.siswa || [];
 
@@ -1988,7 +1989,7 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
     const avail = getMapelForKelas(selectedKelas);
     const stillValid = avail.some(m => (m.mapel_db_gtk || m.nama_cetak_pts) === selectedMapel);
     if (!stillValid && avail.length > 0) {
-      const nextDefault = avail.find(m => canEditMapelClient(user, selectedKelas, m.mapel_db_gtk || m.nama_cetak_pts, mapelMeta)) || avail[0];
+      const nextDefault = avail.find(m => canEditMapelClient(user, selectedKelas, m.mapel_db_gtk || m.nama_cetak_pts, mapelMeta, guruMapelByKelas)) || avail[0];
       selectedMapel = nextDefault.mapel_db_gtk || nextDefault.nama_cetak_pts;
     }
     mapelSel.innerHTML = avail.map(m => {

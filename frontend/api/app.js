@@ -133,6 +133,7 @@ export default async function appHandler(req, res) {
         kelasList: visibleKelas,
         allKelasList: roster.kelasList,
         mapelMeta,
+        guruMapelByKelas: refGtk.guruMapelByKelas || {},
         kepsek: refGtk.kepsek,
         kalender,
         peringatanAlpa,

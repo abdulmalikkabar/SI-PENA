@@ -1857,6 +1857,7 @@ export function renderAdministrasiPage(container, appState) {
         tahunPelajaran: tp,
         defaultSemester: sem,
         mapelMeta,
+        guruMapelByKelas: bootstrap.guruMapelByKelas || {},
         config: cfg,
         kepsek: bootstrap.kepsek,
         user,

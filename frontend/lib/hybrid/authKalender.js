@@ -1,7 +1,12 @@
 import { callGasBridge } from './bridge.js';
 import { ApiError, dbDelete, dbInsert, dbSelect, dbSelectOne, dbUpdate, dbUpsert, eq } from './db.js';
 import { getConfig, getMapelMeta, getReferensiGtk } from './roster.js';
-import { getEffectiveUserMapels, isSameMapelAccess, matchesUserKelas } from '../mapelAccess.js';
+import {
+  getEffectiveUserMapels,
+  isMapelHandledByOtherSpecialist,
+  isSameMapelAccess,
+  matchesUserKelas
+} from '../mapelAccess.js';
 import {
   ALLOWED_ROLES,
   SESSION_TTL_MS,
@@ -193,21 +198,16 @@ async function canEditMapelKelas(user, kelasRaw, mapelRaw) {
   if (!canViewKelas(user, kelas)) return false;
 
   const mapelMeta = await getMapelMeta();
-  const userMapels = getEffectiveUserMapels(user);
-
-  if (userMapels.length > 0 && userMapels.some(m => isSameMapelAccess(m, mapel, mapelMeta) || isSameMapel(m, mapel, mapelMeta))) {
-    return true;
-  }
-
   // Di jenjang SD, Wali Kelas mengampu seluruh mapel kelas binaannya
   // kecuali mapel yang secara eksplisit diampu Guru Mapel spesialis lain (mis. PAI/PJOK).
   if (user.role === 'WALI' && canManageWaliKelas(user, kelas)) {
     const refGtk = await getReferensiGtk();
-    const specialistList = refGtk.guruMapelByKelas[kelas] || [];
-    const handledByOtherSpecialist = specialistList.some(sp =>
-      sp.idGtk !== user.idGtk && (isSameMapelAccess(sp.mapel, mapel, mapelMeta) || isSameMapel(sp.mapel, mapel, mapelMeta))
-    );
-    return !handledByOtherSpecialist;
+    return !isMapelHandledByOtherSpecialist(user, kelas, mapel, mapelMeta, refGtk.guruMapelByKelas);
+  }
+
+  const userMapels = getEffectiveUserMapels(user);
+  if (userMapels.length > 0 && userMapels.some(m => isSameMapelAccess(m, mapel, mapelMeta) || isSameMapel(m, mapel, mapelMeta))) {
+    return true;
   }
 
   return false;

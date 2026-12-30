@@ -82,3 +82,30 @@ test('PAI tidak tertukar dengan Pendidikan Al-Quran dan peran lain tetap sesuai'
   const admin = { role: 'ADMIN', kelasList: [], mapelList: [] };
   assert.equal(canEditMapelForUser(admin, 'Kelas 6 A', 'PJOK', MAPEL_META), true);
 });
+
+test('Wali Kelas tidak bisa mengedit mapel yang diampu Guru Mapel spesialis', () => {
+  const walas = {
+    idGtk: 'GTK_WALAS_6A',
+    role: 'WALI',
+    kelasList: ['Kelas 6 A'],
+    waliKelasOf: 'Kelas 6 A',
+    mapelList: ['Guru Kelas']
+  };
+  const guruMapelByKelas = {
+    'Kelas 6 A': [{ idGtk: 'GTK_PAI', mapel: 'PAI' }],
+    'Kelas 6': [{ idGtk: 'GTK_PJOK', mapel: 'PJOK' }]
+  };
+
+  assert.equal(
+    canEditMapelForUser(walas, 'Kelas 6 A', 'Pendidikan Agama dan Budi Pekerti', MAPEL_META, guruMapelByKelas),
+    false
+  );
+  assert.equal(
+    canEditMapelForUser(walas, 'Kelas 6 A', 'Pendidikan Jasmani, Olahraga, dan Kesehatan', MAPEL_META, guruMapelByKelas),
+    false
+  );
+  assert.equal(
+    canEditMapelForUser(walas, 'Kelas 6 A', 'Matematika', MAPEL_META, guruMapelByKelas),
+    true
+  );
+});
