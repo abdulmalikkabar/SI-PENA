@@ -8,6 +8,7 @@ import {
   iconSvg,
   formatRoleLabel
 } from './lib/ui.js';
+import { openAiSettingsModal } from './lib/aiSettingsModal.js';
 import { renderLoginPage } from './pages/login.js';
 import { renderDashboardPage } from './pages/dashboard.js';
 import { renderRosterPage } from './pages/roster.js';
@@ -184,6 +185,10 @@ function renderShellAndMount() {
             <div class="sidebar-user-name">${escapeHtml(user.nama || '-')}</div>
             <div class="sidebar-user-role">${escapeHtml(formatRoleLabel(user.role))}</div>
             ${user.nip && user.nip !== '-' ? `<div class="sidebar-user-role mono">NIP: ${escapeHtml(user.nip)}</div>` : ''}
+            <button type="button" class="btn btn-tertiary btn-sm btn-sidebar-ai-key" style="margin-top:10px;width:100%;justify-content:flex-start;">
+              ${iconSvg('settings')}
+              <span>Pengaturan API Key AI</span>
+            </button>
           </div>
         </nav>
 
@@ -209,6 +214,11 @@ function renderShellAndMount() {
         <div class="sidebar-user-card">
           <div class="sidebar-user-name">${escapeHtml(user.nama || '-')}</div>
           <div class="sidebar-user-role">${escapeHtml(formatRoleLabel(user.role))}</div>
+          ${user.nip && user.nip !== '-' ? `<div class="sidebar-user-role mono">NIP: ${escapeHtml(user.nip)}</div>` : ''}
+          <button type="button" class="btn btn-tertiary btn-sm btn-sidebar-ai-key" style="margin-top:10px;width:100%;justify-content:flex-start;">
+            ${iconSvg('settings')}
+            <span>Pengaturan API Key AI</span>
+          </button>
         </div>
       </nav>
     </dialog>
@@ -243,6 +253,13 @@ function renderShellAndMount() {
   });
   mobileDrawer.querySelectorAll('a.nav-link').forEach((link) => {
     link.addEventListener('click', () => mobileDrawer.close());
+  });
+
+  appRoot.querySelectorAll('.btn-sidebar-ai-key').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (mobileDrawer.open) mobileDrawer.close();
+      openAiSettingsModal({ user });
+    });
   });
 
   const themeBtn = appRoot.querySelector('#btn-theme-toggle');
