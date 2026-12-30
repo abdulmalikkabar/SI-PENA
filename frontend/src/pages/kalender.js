@@ -1,6 +1,7 @@
 import { callApi, getSession } from '../lib/api.js';
 import { escapeHtml, openModal, iconSvg, announcePolite } from '../lib/ui.js';
 import { printHtmlDocument } from '../print/absenPrint.js';
+import { printMatriksKalenderTahunan } from '../print/kalenderPrint.js';
 import {
   KALENDER_TEMPLATE_HEADERS,
   expandKalenderEventsToEntries,
@@ -169,7 +170,11 @@ export function renderKalenderPage(container, appState) {
           Dasar perhitungan arsir otomatis cetak Daftar Hadir A4 Landscape serta alokasi Pekan &amp; Jam Pelajaran (JP) Efektif Prota/Promes.
         </p>
       </div>
-      <div class="page-actions">
+      <div class="page-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="cal-print-matrix-btn" class="btn btn-secondary">
+          ${iconSvg('print')}
+          <span>Cetak Matriks 1 Tahun (A4)</span>
+        </button>
         <button type="button" id="cal-print-btn" class="btn btn-tertiary">
           ${iconSvg('print')}
           <span>Cetak Pekan Efektif (A4)</span>
@@ -735,6 +740,49 @@ export function renderKalenderPage(container, appState) {
   fKategori.addEventListener('change', () => {
     const found = KATEGORI_KALENDER.find(k => k.value === fKategori.value);
     if (found) fEfektif.checked = found.defaultEfektif;
+  });
+
+  container.querySelector('#cal-print-matrix-btn')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    const orig = btn.innerHTML;
+    btn.textContent = 'Menyiapkan 12 bulan...';
+    try {
+      const mTp = String(tp || '2026/2027').match(/(\d{4})/);
+      const yAwal = mTp ? parseInt(mTp[1], 10) : new Date().getFullYear();
+      const s1MonthsReq = [7, 8, 9, 10, 11, 12].map(b =>
+        callApi('getKalenderBulan', { tahun: yAwal, bulan: b, kelas: filterKelas })
+      );
+      const s2MonthsReq = [1, 2, 3, 4, 5, 6].map(b =>
+        callApi('getKalenderBulan', { tahun: yAwal + 1, bulan: b, kelas: filterKelas })
+      );
+      const [s1Months, s2Months, s1Sum, s2Sum] = await Promise.all([
+        Promise.all(s1MonthsReq),
+        Promise.all(s2MonthsReq),
+        callApi('getKalenderSemester', { tahunPelajaran: tp, semester: 'I', kelas: filterKelas }),
+        callApi('getKalenderSemester', { tahunPelajaran: tp, semester: 'II', kelas: filterKelas })
+      ]);
+      printMatriksKalenderTahunan({
+        tahunPelajaran: tp,
+        kelasLabel: filterKelas || 'SEMUA KELAS',
+        sekolah: {
+          nama: cfg.nama_sekolah || 'SDN 15 BUNGA PASANG',
+          alamat: cfg.alamat_sekolah || '',
+          npsn: cfg.npsn || ''
+        },
+        kepsek: bootstrap.kepsek || {},
+        user,
+        sem1Months: s1Months,
+        sem2Months: s2Months,
+        sem1Summary: s1Sum,
+        sem2Summary: s2Sum
+      });
+    } catch (err) {
+      flashSlot.innerHTML = `<div class="notice-banner is-error">Gagal menyiapkan cetak matriks kalender: ${escapeHtml(err.message)}</div>`;
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = orig;
+    }
   });
 
   container.querySelector('#cal-print-btn')?.addEventListener('click', printKalenderSemester);
