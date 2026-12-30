@@ -77,16 +77,12 @@ export function renderAbsenPage(container, appState) {
   container.innerHTML = `
     <div class="page-header">
       <div>
-        <div class="page-eyebrow">Skema 6 Hari Sekolah (Senin s.d. Sabtu Aktif, Minggu Libur)</div>
-        <h1 class="page-title">Absensi Digital &amp; Cetak Daftar Hadir</h1>
-        <p class="page-subtitle">
-          Penyimpanan ramping (hanya mencatat S/I/A/T, status H otomatis), cetak Cover Portrait &amp; Daftar Hadir A4 Landscape, serta ekspor ExcelJS.
-        </p>
+        <h1 class="page-title">Absensi &amp; Daftar Hadir</h1>
       </div>
       <div class="page-actions">
-        <button type="button" id="absen-open-print-btn" class="btn btn-primary">
+        <button type="button" id="absen-open-print-btn" class="btn btn-primary btn-sm">
           ${iconSvg('print')}
-          <span>Cetak &amp; Ekspor Excel</span>
+          <span>Cetak &amp; Excel</span>
         </button>
       </div>
     </div>

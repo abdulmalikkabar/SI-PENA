@@ -196,43 +196,42 @@ export function renderAtpPanel({
 
       ${!canEdit && !isKepsek ? `
         <div class="notice-banner is-info" style="margin-bottom:16px;">
-          Mode baca: akun Anda tidak mengampu mata pelajaran <strong>${escapeHtml(selectedMapel)}</strong> di ${escapeHtml(kelas)}. Pilih mata pelajaran yang Anda ampu pada dropdown di atas untuk menambah atau mengimpor ATP.
+          Mode baca untuk <strong>${escapeHtml(selectedMapel)}</strong> (${escapeHtml(kelas)}).
         </div>
       ` : ''}
 
       ${audit?.hasSchedule && audit.selisih !== 0 && items.length > 0 && canEdit ? `
         <div class="notice-banner is-warning" style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
           <div>
-            <strong>Alokasi JP ATP (${totalJp} JP) belum sama dengan Target JP Jadwal (${audit.targetJp} JP).</strong>
-            Klik tombol di samping untuk menyesuaikan alokasi JP secara proporsional.
+            JP ATP (<strong>${totalJp} JP</strong>) belum sama dengan target Jadwal (<strong>${audit.targetJp} JP</strong>).
           </div>
-          <button type="button" id="btn-atp-rebalance" class="btn btn-primary btn-sm">Sesuaikan JP ATP ke Jadwal</button>
+          <button type="button" id="btn-atp-rebalance" class="btn btn-primary btn-sm">Sesuaikan JP</button>
         </div>
       ` : ''}
 
       <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
           ${canEdit ? `
-            <button type="button" id="btn-atp-add" class="btn btn-primary btn-sm">${iconSvg('plus')}<span>Tambah ATP Manual</span></button>
-            <button type="button" id="btn-atp-tpl" class="btn btn-ghost btn-sm">Unduh Template Excel</button>
+            <button type="button" id="btn-atp-add" class="btn btn-primary btn-sm">${iconSvg('plus')}<span>Tambah ATP</span></button>
+            <button type="button" id="btn-atp-tpl" class="btn btn-ghost btn-sm">Template Excel</button>
             <label class="btn btn-tertiary btn-sm" style="margin:0;cursor:pointer;">
-              <span>Impor Langsung (Excel / Word)</span>
+              <span>Impor Excel / Word</span>
               <input type="file" id="atp-excel-input" accept=".xlsx,.csv,.docx" style="display:none;">
             </label>
             <label class="btn btn-ghost btn-sm" style="margin:0;cursor:pointer;">
-              <span>Upload dengan AI (PDF / Word / Excel)</span>
+              <span>Upload AI</span>
               <input type="file" id="atp-ai-input" accept=".pdf,.docx,.txt,.csv,.xlsx,.png,.jpg,.jpeg" style="display:none;">
             </label>
-            <button type="button" id="btn-atp-ai-key" class="btn btn-ghost btn-sm">${iconSvg('settings')}<span>Pengaturan AI</span></button>
-            <button type="button" id="btn-atp-sync-tp" class="btn btn-secondary btn-sm" ${items.length === 0 ? 'disabled' : ''}>Sinkron ke Master TP Penilaian</button>
+            <button type="button" id="btn-atp-ai-key" class="btn btn-ghost btn-sm">${iconSvg('settings')}<span>API Key</span></button>
+            <button type="button" id="btn-atp-sync-tp" class="btn btn-secondary btn-sm" ${items.length === 0 ? 'disabled' : ''}>Sinkron ke TP</button>
           ` : ''}
           ${!isKepsek && !canEdit ? `
-            <button type="button" id="btn-atp-ai-key" class="btn btn-ghost btn-sm">${iconSvg('settings')}<span>Pengaturan AI</span></button>
+            <button type="button" id="btn-atp-ai-key" class="btn btn-ghost btn-sm">${iconSvg('settings')}<span>API Key</span></button>
           ` : ''}
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
-          <button type="button" id="btn-atp-print" class="btn btn-secondary btn-sm" ${items.length === 0 ? 'disabled' : ''}>${iconSvg('print')}<span>Cetak ATP (A4)</span></button>
-          <button type="button" id="btn-kktp-print" class="btn btn-ghost btn-sm" ${items.length === 0 ? 'disabled' : ''}>${iconSvg('print')}<span>Cetak KKTP (A4)</span></button>
+          <button type="button" id="btn-atp-print" class="btn btn-secondary btn-sm" ${items.length === 0 ? 'disabled' : ''}>${iconSvg('print')}<span>Cetak ATP</span></button>
+          <button type="button" id="btn-kktp-print" class="btn btn-ghost btn-sm" ${items.length === 0 ? 'disabled' : ''}>${iconSvg('print')}<span>Cetak KKTP</span></button>
         </div>
       </div>
 

@@ -51,21 +51,17 @@ export function renderJurnalPage(container, appState) {
   container.innerHTML = `
     <div class="page-header">
       <div>
-        <div class="page-eyebrow">Terhubung Otomatis dengan Log Kehadiran Harian</div>
-        <h1 class="page-title">Jurnal Harian Mengajar</h1>
-        <p class="page-subtitle">
-          Catat pelaksanaan pembelajaran harian per mata pelajaran dengan penarikan jumlah siswa hadir dan daftar tidak hadir otomatis.
-        </p>
+        <h1 class="page-title">Jurnal Mengajar</h1>
       </div>
       <div class="page-actions">
-        <button type="button" id="jrn-print-btn" class="btn btn-ghost">
+        <button type="button" id="jrn-print-btn" class="btn btn-ghost btn-sm">
           ${iconSvg('print')}
-          <span>Cetak Jurnal (A4)</span>
+          <span>Cetak</span>
         </button>
         ${canCreate ? `
-          <button type="button" id="jrn-add-btn" class="btn btn-primary">
+          <button type="button" id="jrn-add-btn" class="btn btn-primary btn-sm">
             ${iconSvg('plus')}
-            <span>Catat Jurnal Baru</span>
+            <span>Catat Jurnal</span>
           </button>
         ` : ''}
       </div>

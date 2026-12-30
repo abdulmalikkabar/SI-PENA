@@ -22,21 +22,19 @@ export function renderLoginPage(rootEl, { onLoginSuccess, flashError = '' }) {
             </div>
           </div>
 
-          <h1 class="login-brand-title">Sistem Penilaian &amp; Administrasi Kelas</h1>
+          <h1 class="login-brand-title">SI-PENA</h1>
           <p class="login-brand-desc">
-            Aplikasi pengolahan nilai harian, cetak Rapor PTS, daftar hadir 6 hari sekolah,
-            serta persiapan berkas impor nilai e-Rapor Kemendikdasmen.
+            Penilaian harian, Rapor PTS, administrasi kelas, dan feeder e-Rapor.
           </p>
 
           <ul class="login-spec-list">
             <li><span>NPSN</span><strong class="mono">10302160</strong></li>
-            <li><span>Skema Hari Belajar</span><strong>6 Hari (Senin s.d. Sabtu)</strong></li>
-            <li><span>Basis Data</span><strong>SISFO SDN 15 Bunga Pasang</strong></li>
+            <li><span>Hari Belajar</span><strong>6 Hari (Senin s.d. Sabtu)</strong></li>
           </ul>
         </div>
 
-        <div style="padding-top:24px;font-size:0.75rem;color:#a8a8a8;">
-          Akses dibatasi sesuai peran pada data kepegawaian sekolah (Operator, Kepala Sekolah, Wali Kelas, dan Guru Mata Pelajaran).
+        <div style="padding-top:24px;font-size:0.75rem;color:#c5d4ec;">
+          UPT SDN 15 Bunga Pasang
         </div>
       </section>
 
@@ -49,8 +47,8 @@ export function renderLoginPage(rootEl, { onLoginSuccess, flashError = '' }) {
         </div>
 
         <div class="login-form-header">
-          <h2>Masuk ke Aplikasi</h2>
-          <p>Gunakan akun Operator atau NIP/ID GTK beserta PIN yang telah diaktifkan.</p>
+          <h2>Masuk</h2>
+          <p>Gunakan akun Operator atau NIP/ID GTK dan PIN.</p>
         </div>
 
         <div id="login-alert-slot" aria-live="polite">

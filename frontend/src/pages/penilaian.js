@@ -274,25 +274,21 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
   let editingColHeader = null;
 
   const tabDefs = [
-    { id: 'tp', label: '1. Tujuan Pembelajaran (TP)' },
-    { id: 'formatif', label: '2. Asesmen Formatif & Fondasi' },
-    { id: 'sumatif', label: '3. Sumatif Harian (Sticky-Grid)' },
-    { id: 'pts', label: '4. Input Nilai PTS (Mid)' },
-    { id: 'sas', label: '5. Input Nilai SAS (Semester)' }
+    { id: 'tp', label: '1. Daftar TP' },
+    { id: 'formatif', label: '2. Formatif' },
+    { id: 'sumatif', label: '3. Sumatif Harian' },
+    { id: 'pts', label: '4. Nilai PTS' },
+    { id: 'sas', label: '5. Nilai SAS' }
   ];
 
   container.innerHTML = `
     <div class="page-header">
       <div>
-        <div class="page-eyebrow">Panduan Pembelajaran &amp; Asesmen (PPA) Edisi Revisi 2025</div>
-        <h1 class="page-title">Penilaian Harian, Input PTS, &amp; Input SAS</h1>
-        <p class="page-subtitle">
-          Input nilai harian, ujian tengah semester (PTS), dan sumatif akhir semester (SAS) secara terpisah, dilengkapi navigasi tombol panah, tempel dari Excel, serta cetak A4 di tiap menu.
-        </p>
+        <h1 class="page-title">Penilaian &amp; Asesmen</h1>
       </div>
       <div class="page-actions">
-        <a href="#rapor-pts" class="btn btn-tertiary">Buka Leger &amp; Cetak Rapor PTS</a>
-        <a href="#erapor" class="btn btn-ghost">Buka Feeder e-Rapor</a>
+        <a href="#rapor-pts" class="btn btn-tertiary btn-sm">Rapor PTS</a>
+        <a href="#erapor" class="btn btn-ghost btn-sm">Feeder e-Rapor</a>
       </div>
     </div>
 

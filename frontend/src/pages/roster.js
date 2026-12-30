@@ -57,16 +57,12 @@ export function renderRosterPage(container, appState) {
   container.innerHTML = `
     <div class="page-header">
       <div>
-        <div class="page-eyebrow">Gabungan db_siswa, rekap_siswa_masuk, dan rekap_siswa_keluar</div>
-        <h1 class="page-title">Roster Rekonsiliasi Kelas</h1>
-        <p class="page-subtitle">
-          Memeriksa daftar peserta didik aktif Dapodik, siswa masuk non-Dapodik, serta batas arsiran tanggal mutasi tengah bulan.
-        </p>
+        <h1 class="page-title">Roster Kelas</h1>
       </div>
       <div class="page-actions">
-        <button type="button" id="roster-reload-btn" class="btn btn-ghost">
+        <button type="button" id="roster-reload-btn" class="btn btn-ghost btn-sm">
           ${iconSvg('refresh')}
-          <span>Muat Ulang Kelas</span>
+          <span>Segarkan</span>
         </button>
       </div>
     </div>

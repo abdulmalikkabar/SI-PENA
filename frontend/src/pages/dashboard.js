@@ -19,51 +19,47 @@ export function renderDashboardPage(container, appState) {
   container.innerHTML = `
     <div class="page-header">
       <div>
-        <div class="page-eyebrow">
-          ${escapeHtml(cfg.nama_sekolah || 'SDN 15 BUNGA PASANG')} | TP ${escapeHtml(cfg.tahun_pelajaran || '2026/2027')} Semester ${escapeHtml(cfg.semester_aktif || 'I')}
-        </div>
-        <h1 class="page-title">Ringkasan Operasional &amp; Progres Nilai</h1>
+        <h1 class="page-title">Dashboard</h1>
         <p class="page-subtitle">
-          Masuk sebagai <strong>${escapeHtml(user.nama || '-')}</strong> (${escapeHtml(formatRoleLabel(user.role))}).
-          Skema belajar aktif: 6 hari sekolah (Senin s.d. Sabtu).
+          ${escapeHtml(user.nama || '-')} · ${escapeHtml(formatRoleLabel(user.role))}
         </p>
       </div>
       <div class="page-actions">
-        <button type="button" id="dash-refresh-btn" class="btn btn-ghost">
+        <button type="button" id="dash-refresh-btn" class="btn btn-ghost btn-sm">
           ${iconSvg('refresh')}
-          <span>Segarkan Data</span>
+          <span>Segarkan</span>
         </button>
-        <a href="#kalender" class="btn btn-tertiary">Lihat Kalender 6 Hari</a>
+        ${user.role === 'ADMIN' ? `<a href="#kalender" class="btn btn-tertiary btn-sm">Kalender Pendidikan</a>` : ''}
       </div>
     </div>
 
-    <section class="summary-strip" aria-label="Indikator Utama Sekolah">
+    <section class="summary-strip" aria-label="Indikator Utama">
       <div class="summary-cell">
-        <div class="summary-label">Periode Aktif</div>
+        <div class="summary-label">Periode</div>
         <div class="summary-value">${escapeHtml(cfg.tahun_pelajaran || '2026/2027')}</div>
-        <div class="summary-note">Semester ${escapeHtml(cfg.semester_aktif || 'I')} (6 Hari Sekolah)</div>
+        <div class="summary-note">Semester ${escapeHtml(cfg.semester_aktif || 'I')}</div>
       </div>
       <div class="summary-cell">
-        <div class="summary-label">Rombel Terhubung</div>
+        <div class="summary-label">Rombel</div>
         <div class="summary-value">${(bootstrap.kelasList || []).length}</div>
-        <div class="summary-note">${isSupervisor ? 'Seluruh rombel sekolah' : 'Sesuai penugasan db_gtk'}</div>
+        <div class="summary-note">${isSupervisor ? 'Semua kelas' : 'Kelas diampu'}</div>
       </div>
       ${isSupervisor ? `
         <div class="summary-cell">
-          <div class="summary-label">Peserta Didik Aktif</div>
+          <div class="summary-label">Siswa Aktif</div>
           <div class="summary-value">${bootstrap.totalSiswaAktif ?? 0}</div>
-          <div class="summary-note">${bootstrap.jumlahGuru ?? 0} GTK aktif di db_gtk</div>
+          <div class="summary-note">${bootstrap.jumlahGuru ?? 0} GTK aktif</div>
         </div>
         <div class="summary-cell">
-          <div class="summary-label">Antrean Rekonsiliasi Dapodik</div>
+          <div class="summary-label">Antrean Mutasi</div>
           <div class="summary-value">${(ringkasanMutasi.belumDapodik || 0) + (ringkasanMutasi.perluUpdateDapodik || 0)}</div>
-          <div class="summary-note">${ringkasanMutasi.belumDapodik || 0} belum masuk, ${ringkasanMutasi.perluUpdateDapodik || 0} perlu update keluar</div>
+          <div class="summary-note">${ringkasanMutasi.belumDapodik || 0} masuk · ${ringkasanMutasi.perluUpdateDapodik || 0} keluar</div>
         </div>
       ` : `
         <div class="summary-cell">
-          <div class="summary-label">Peringatan Dini Alpa</div>
+          <div class="summary-label">Peringatan Alpa</div>
           <div class="summary-value">${alpaAlerts.length}</div>
-          <div class="summary-note">Ambang minimal ${escapeHtml(cfg.ambang_alpa_peringatan || '3')} hari alpa</div>
+          <div class="summary-note">Min. ${escapeHtml(cfg.ambang_alpa_peringatan || '3')} hari alpa</div>
         </div>
       `}
     </section>
@@ -71,12 +67,11 @@ export function renderDashboardPage(container, appState) {
     <section class="section-block" aria-labelledby="sec-progres-heading">
       <div class="section-head">
         <div>
-          <h2 id="sec-progres-heading" class="section-title">Matriks Progres Setor Nilai (Kelas x Mata Pelajaran)</h2>
-          <p class="section-desc">Persentase keterisian nilai siswa aktif per rombel dan status penguncian periode.</p>
+          <h2 id="sec-progres-heading" class="section-title">Progres Setor Nilai</h2>
         </div>
-        <div style="display:flex;gap:6px;" role="group" aria-label="Pilih jenis nilai matriks">
-          <button type="button" id="mode-pts-btn" class="btn btn-sm btn-primary" aria-pressed="true">Nilai PTS (Mid)</button>
-          <button type="button" id="mode-sas-btn" class="btn btn-sm btn-ghost" aria-pressed="false">Nilai SAS (Semester)</button>
+        <div style="display:flex;gap:6px;" role="group" aria-label="Pilih jenis nilai">
+          <button type="button" id="mode-pts-btn" class="btn btn-sm btn-primary" aria-pressed="true">PTS</button>
+          <button type="button" id="mode-sas-btn" class="btn btn-sm btn-ghost" aria-pressed="false">SAS</button>
         </div>
       </div>
       <div id="progres-matrix-slot"></div>
@@ -87,15 +82,10 @@ export function renderDashboardPage(container, appState) {
         <div class="section-head">
           <div>
             <h2 id="sec-mutasi-heading" class="section-title">
-              ${isSupervisor ? 'Rekonsiliasi Mutasi Dapodik (3 Tab Siswa)' : 'Akses Cepat Kelas &amp; Jadwal'}
+              ${isSupervisor ? 'Rekonsiliasi Mutasi' : 'Kelas Anda'}
             </h2>
-            <p class="section-desc">
-              ${isSupervisor
-                ? 'Perbandingan otomatis db_siswa terhadap rekap_siswa_masuk dan rekap_siswa_keluar.'
-                : 'Pilih kelas binaan atau kelas ajar Anda untuk memeriksa daftar siswa dan mutasi bulan berjalan.'}
-            </p>
           </div>
-          ${user.role === 'ADMIN' ? `<a href="#operator" class="btn btn-tertiary btn-sm">Kelola Override di Panel Operator</a>` : ''}
+          ${user.role === 'ADMIN' ? `<a href="#operator" class="btn btn-tertiary btn-sm">Kelola Override</a>` : ''}
         </div>
         <div id="mutasi-or-kelas-slot"></div>
       </section>
@@ -103,8 +93,7 @@ export function renderDashboardPage(container, appState) {
       <section class="section-block" aria-labelledby="sec-alpa-heading">
         <div class="section-head">
           <div>
-            <h2 id="sec-alpa-heading" class="section-title">Peringatan Dini Ketidakhadiran</h2>
-            <p class="section-desc">Siswa aktif dengan akumulasi Alpa &gt;= ${escapeHtml(cfg.ambang_alpa_peringatan || '3')} hari pada semester ini.</p>
+            <h2 id="sec-alpa-heading" class="section-title">Peringatan Alpa</h2>
           </div>
         </div>
         <div id="alpa-alert-slot"></div>

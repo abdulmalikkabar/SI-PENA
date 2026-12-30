@@ -55,21 +55,17 @@ export function renderPortofolioPage(container, appState) {
   container.innerHTML = `
     <div class="page-header">
       <div>
-        <div class="page-eyebrow">Dokumentasi Bukti Karya Autentik ke Google Drive</div>
-        <h1 class="page-title">Portofolio Karya Peserta Didik</h1>
-        <p class="page-subtitle">
-          Unggah foto atau dokumen PDF hasil karya siswa langsung ke folder Google Drive sekolah beserta refleksi perkembangan kompetensi.
-        </p>
+        <h1 class="page-title">Portofolio Siswa</h1>
       </div>
       <div class="page-actions">
-        <button type="button" id="btn-print-porto" class="btn btn-ghost">
+        <button type="button" id="btn-print-porto" class="btn btn-ghost btn-sm">
           ${iconSvg('print')}
-          <span>Cetak Portofolio (A4)</span>
+          <span>Cetak</span>
         </button>
         ${canWrite ? `
-          <button type="button" id="btn-add-porto" class="btn btn-primary">
+          <button type="button" id="btn-add-porto" class="btn btn-primary btn-sm">
             ${iconSvg('plus')}
-            <span>Tambah Karya Portofolio</span>
+            <span>Tambah Karya</span>
           </button>
         ` : ''}
       </div>

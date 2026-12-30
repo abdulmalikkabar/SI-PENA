@@ -77,11 +77,8 @@ export function renderEraporPage(container, appState) {
   container.innerHTML = `
     <div class="page-header">
       <div>
-        <div class="page-eyebrow">Injeksi Berbasis Template Asli (Mempertahankan Sheet Terproteksi &amp; UUID)</div>
-        <h1 class="page-title">Feeder Excel e-Rapor Kemendikdasmen</h1>
-        <p class="page-subtitle">
-          Unggah berkas <code>f_nilai_...xlsx</code> asli dari e-Rapor, periksa kesesuaian rumus validasi kolom L (capaian T/R), lalu unduh berkas siap impor.
-        </p>
+        <h1 class="page-title">Feeder e-Rapor</h1>
+        <p class="page-subtitle">Unggah template asli e-Rapor, cek validasi T/R, lalu unduh siap impor.</p>
       </div>
     </div>
 

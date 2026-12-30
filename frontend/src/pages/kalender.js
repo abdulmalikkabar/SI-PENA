@@ -164,25 +164,21 @@ export function renderKalenderPage(container, appState) {
   container.innerHTML = `
     <div class="page-header">
       <div>
-        <div class="page-eyebrow">Skema 6 Hari Sekolah (Senin s.d. Sabtu Aktif, Minggu Libur Rutin)</div>
-        <h1 class="page-title">Kalender Pendidikan &amp; Kalkulator Pekan Efektif</h1>
-        <p class="page-subtitle">
-          Dasar perhitungan arsir otomatis cetak Daftar Hadir A4 Landscape serta alokasi Pekan &amp; Jam Pelajaran (JP) Efektif Prota/Promes.
-        </p>
+        <h1 class="page-title">Kalender Pendidikan</h1>
       </div>
       <div class="page-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" id="cal-print-matrix-btn" class="btn btn-secondary">
+        <button type="button" id="cal-print-matrix-btn" class="btn btn-secondary btn-sm">
           ${iconSvg('print')}
-          <span>Cetak Matriks 1 Tahun (A4)</span>
+          <span>Cetak Matriks 1 Tahun</span>
         </button>
-        <button type="button" id="cal-print-btn" class="btn btn-tertiary">
+        <button type="button" id="cal-print-btn" class="btn btn-tertiary btn-sm">
           ${iconSvg('print')}
-          <span>Cetak Pekan Efektif (A4)</span>
+          <span>Cetak Pekan Efektif</span>
         </button>
         ${isAdmin ? `
-          <button type="button" id="cal-add-btn" class="btn btn-primary">
+          <button type="button" id="cal-add-btn" class="btn btn-primary btn-sm">
             ${iconSvg('plus')}
-            <span>Tambah Libur / Agenda</span>
+            <span>Tambah Agenda</span>
           </button>
         ` : ''}
       </div>
@@ -190,24 +186,21 @@ export function renderKalenderPage(container, appState) {
 
     <div id="cal-flash-slot" aria-live="polite"></div>
 
-    <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
-      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-        <button type="button" id="cal-preset-pessel-btn" class="btn btn-secondary btn-sm">
-          Muat Preset Pessel 2026/2027
-        </button>
-        <button type="button" id="cal-tpl-excel-btn" class="btn btn-ghost btn-sm">
-          Unduh Template Excel
-        </button>
-        <label class="btn btn-tertiary btn-sm" style="margin:0;cursor:pointer;">
-          <span>Impor Excel / CSV</span>
-          <input type="file" id="cal-excel-input" accept=".xlsx,.csv" style="display:none;">
-        </label>
-        <label class="btn btn-ghost btn-sm" style="margin:0;cursor:pointer;">
-          <span>Upload Surat Kalender dengan AI (PDF / Word / Gambar)</span>
-          <input type="file" id="cal-ai-input" accept=".pdf,.docx,.xlsx,.csv,.txt,.png,.jpg,.jpeg" style="display:none;">
-        </label>
-      </div>
-      <span style="font-size:0.75rem;color:var(--ink-muted);">Impor otomatis melewati hari Minggu dan menyimpan Semester I &amp; II sekaligus.</span>
+    <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+      <button type="button" id="cal-preset-pessel-btn" class="btn btn-secondary btn-sm">
+        Preset Pessel 2026/2027
+      </button>
+      <button type="button" id="cal-tpl-excel-btn" class="btn btn-ghost btn-sm">
+        Template Excel
+      </button>
+      <label class="btn btn-tertiary btn-sm" style="margin:0;cursor:pointer;">
+        <span>Impor Excel</span>
+        <input type="file" id="cal-excel-input" accept=".xlsx,.csv" style="display:none;">
+      </label>
+      <label class="btn btn-ghost btn-sm" style="margin:0;cursor:pointer;">
+        <span>Scan AI</span>
+        <input type="file" id="cal-ai-input" accept=".pdf,.docx,.xlsx,.csv,.txt,.png,.jpg,.jpeg" style="display:none;">
+      </label>
     </div>
 
     <div id="cal-staging-slot"></div>

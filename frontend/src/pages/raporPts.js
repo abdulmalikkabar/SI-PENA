@@ -109,28 +109,24 @@ export function renderRaporPtsPage(container, appState) {
   container.innerHTML = `
     <div class="page-header">
       <div>
-        <div class="page-eyebrow">8 Muatan Wajib + 2 Muatan Lokal (Budaya Alam Minangkabau &amp; Pendidikan Al-Qur'an)</div>
-        <h1 class="page-title">Leger Nilai &amp; Cetak Rapor PTS (A4 Portrait)</h1>
-        <p class="page-subtitle">
-          Rekapitulasi nilai tengah semester seluruh muatan pelajaran, baris Total Nilai, catatan wali kelas, dan cetak massal Cover + Rapor PTS.
-        </p>
+        <h1 class="page-title">Leger &amp; Rapor PTS</h1>
       </div>
       <div class="page-actions">
-        <button type="button" id="pts-print-leger-btn" class="btn btn-ghost">
+        <button type="button" id="pts-print-leger-btn" class="btn btn-ghost btn-sm">
           ${iconSvg('print')}
-          <span>Cetak Leger (A4)</span>
+          <span>Cetak Leger</span>
         </button>
-        <button type="button" id="pts-xlsx-btn" class="btn btn-ghost">
+        <button type="button" id="pts-xlsx-btn" class="btn btn-ghost btn-sm">
           ${iconSvg('download')}
-          <span>Unduh Leger (.xlsx)</span>
+          <span>Excel</span>
         </button>
-        <button type="button" id="pts-print-cover-all" class="btn btn-secondary">
+        <button type="button" id="pts-print-cover-all" class="btn btn-secondary btn-sm">
           ${iconSvg('print')}
-          <span>Cetak Semua Cover</span>
+          <span>Cover</span>
         </button>
-        <button type="button" id="pts-print-rapor-all" class="btn btn-primary">
+        <button type="button" id="pts-print-rapor-all" class="btn btn-primary btn-sm">
           ${iconSvg('print')}
-          <span>Cetak Semua Rapor PTS</span>
+          <span>Cetak Rapor PTS</span>
         </button>
       </div>
     </div>

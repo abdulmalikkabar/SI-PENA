@@ -228,20 +228,15 @@ export function renderProtaPromesPanel({
         ` : ''}
       </div>
 
-      <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
-        <div style="font-size:0.8125rem;color:var(--ink-muted);">
-          Disusun otomatis tanpa input ulang dari <strong>Data ATP</strong> + <strong>Jadwal Pelajaran</strong> x <strong>Kalender Pendidikan</strong>.
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;">
-          <button type="button" id="btn-print-prota" class="btn btn-primary btn-sm" ${data.prota.allRows.length === 0 ? 'disabled' : ''}>
-            ${iconSvg('print')}
-            <span>Cetak Prota (A4 Landscape)</span>
-          </button>
-          <button type="button" id="btn-print-promes" class="btn btn-secondary btn-sm" ${data.promes.rows.length === 0 ? 'disabled' : ''}>
-            ${iconSvg('print')}
-            <span>Cetak Promes Sem ${escapeHtml(selectedSem)} (A4 Landscape)</span>
-          </button>
-        </div>
+      <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;">
+        <button type="button" id="btn-print-prota" class="btn btn-primary btn-sm" ${data.prota.allRows.length === 0 ? 'disabled' : ''}>
+          ${iconSvg('print')}
+          <span>Cetak Prota</span>
+        </button>
+        <button type="button" id="btn-print-promes" class="btn btn-secondary btn-sm" ${data.promes.rows.length === 0 ? 'disabled' : ''}>
+          ${iconSvg('print')}
+          <span>Cetak Promes Sem ${escapeHtml(selectedSem)}</span>
+        </button>
       </div>
 
       ${activeMode === 'prota' ? renderProtaSection() : renderPromesSection()}

@@ -45,20 +45,16 @@ export function renderOperatorPage(container, appState) {
   container.innerHTML = `
     <div class="page-header">
       <div>
-        <div class="page-eyebrow">Administrasi Sistem &amp; Kontrol Akses</div>
-        <h1 class="page-title">Panel Operator Sekolah</h1>
-        <p class="page-subtitle">
-          Kelola konfigurasi <code>pn_config</code>, PIN guru <code>pn_auth</code>, metadata 10 muatan pelajaran <code>pn_mapel_meta</code>, dan override mutasi non-Dapodik.
-        </p>
+        <h1 class="page-title">Panel Operator</h1>
       </div>
       <div class="page-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" id="op-ai-key-btn" class="btn btn-tertiary">
+        <button type="button" id="op-ai-key-btn" class="btn btn-tertiary btn-sm">
           ${iconSvg('settings')}
-          <span>Pengaturan API Key Gemini</span>
+          <span>API Key AI</span>
         </button>
-        <button type="button" id="op-clear-cache-btn" class="btn btn-ghost">
+        <button type="button" id="op-clear-cache-btn" class="btn btn-ghost btn-sm">
           ${iconSvg('refresh')}
-          <span>Bersihkan Cache Server</span>
+          <span>Bersihkan Cache</span>
         </button>
       </div>
     </div>
@@ -67,22 +63,22 @@ export function renderOperatorPage(container, appState) {
 
     <div class="carbon-tabs" role="tablist" aria-label="Menu Panel Operator">
       <button type="button" role="tab" class="carbon-tab" id="tab-btn-config" data-tab="config" aria-selected="true" aria-controls="op-tabpanel">
-        1. Konfigurasi Sekolah
+        1. Sekolah
       </button>
       <button type="button" role="tab" class="carbon-tab" id="tab-btn-auth" data-tab="auth" aria-selected="false" aria-controls="op-tabpanel">
-        2. Akun &amp; PIN Guru
+        2. Akun &amp; PIN
       </button>
       <button type="button" role="tab" class="carbon-tab" id="tab-btn-mapel" data-tab="mapel" aria-selected="false" aria-controls="op-tabpanel">
-        3. Mata Pelajaran &amp; Kunci Periode
+        3. Mapel &amp; Kunci
       </button>
       <button type="button" role="tab" class="carbon-tab" id="tab-btn-mutasi" data-tab="mutasi" aria-selected="false" aria-controls="op-tabpanel">
-        4. Override Siswa Non-Dapodik
+        4. Mutasi
       </button>
       <button type="button" role="tab" class="carbon-tab" id="tab-btn-sisfo" data-tab="sisfo" aria-selected="false" aria-controls="op-tabpanel">
-        5. Sinkronisasi SISFO
+        5. Sinkron SISFO
       </button>
       <button type="button" role="tab" class="carbon-tab" id="tab-btn-migration" data-tab="migration" aria-selected="false" aria-controls="op-tabpanel">
-        6. Migrasi Data Lama ke Supabase
+        6. Migrasi
       </button>
     </div>
 

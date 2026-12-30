@@ -46,43 +46,43 @@ const appState = {
 function getNavGroups(role) {
   const groups = [
     {
-      title: 'Ringkasan & Data',
+      title: 'Ringkasan',
       dot: 'tone-blue',
       items: [
-        { hash: '#dashboard', label: 'Dashboard Progres', icon: 'dashboard' },
-        { hash: '#roster', label: 'Roster Rekonsiliasi Kelas', icon: 'roster' }
+        { hash: '#dashboard', label: 'Dashboard', icon: 'dashboard' },
+        { hash: '#roster', label: 'Roster Kelas', icon: 'roster' }
       ]
     },
     {
-      title: 'Penilaian & e-Rapor',
+      title: 'Penilaian',
       dot: 'tone-mint',
       items: [
-        { hash: '#penilaian', label: 'Nilai Harian, TP & Formatif', icon: 'grade' },
-        { hash: '#penilaian-pts', label: 'Input Nilai PTS (Mid)', icon: 'grade' },
-        { hash: '#penilaian-sas', label: 'Input Nilai SAS (Semester)', icon: 'grade' },
-        { hash: '#rapor-pts', label: 'Leger & Cetak Rapor PTS', icon: 'report' },
-        { hash: '#erapor', label: 'Feeder Excel e-Rapor', icon: 'erapor' },
-        { hash: '#portofolio', label: 'Portofolio Karya Siswa', icon: 'pelengkap' }
+        { hash: '#penilaian', label: 'Nilai Harian & TP', icon: 'grade' },
+        { hash: '#penilaian-pts', label: 'Nilai PTS', icon: 'grade' },
+        { hash: '#penilaian-sas', label: 'Nilai SAS', icon: 'grade' },
+        { hash: '#rapor-pts', label: 'Rapor PTS', icon: 'report' },
+        { hash: '#erapor', label: 'Feeder e-Rapor', icon: 'erapor' },
+        { hash: '#portofolio', label: 'Portofolio', icon: 'pelengkap' }
       ]
     },
     {
-      title: 'Kehadiran & Administrasi',
+      title: 'Administrasi',
       dot: 'tone-amber',
       items: [
-        { hash: '#absen', label: 'Absensi & Cetak Daftar Hadir', icon: 'absen' },
-        { hash: '#jurnal', label: 'Jurnal Harian Mengajar', icon: 'jurnal' },
-        { hash: '#administrasi', label: 'Rak Administrasi & Kelas', icon: 'folder' }
+        { hash: '#absen', label: 'Absensi', icon: 'absen' },
+        { hash: '#jurnal', label: 'Jurnal Mengajar', icon: 'jurnal' },
+        { hash: '#administrasi', label: 'Administrasi Kelas', icon: 'folder' }
       ]
     }
   ];
 
   if (role === 'ADMIN') {
     groups.push({
-      title: 'Administrasi Sistem',
+      title: 'Sistem',
       dot: 'tone-neutral',
       items: [
-        { hash: '#kalender', label: 'Kalender Pendidikan (6 Hari)', icon: 'calendar' },
-        { hash: '#operator', label: 'Panel Operator Sekolah', icon: 'settings' }
+        { hash: '#kalender', label: 'Kalender Pendidikan', icon: 'calendar' },
+        { hash: '#operator', label: 'Panel Operator', icon: 'settings' }
       ]
     });
   }
@@ -150,14 +150,14 @@ function renderShellAndMount() {
           </button>
 
           <a href="#dashboard" class="topbar-brand">
-            <span class="topbar-brand-prefix">Penilaian &amp; Administrasi</span>
+            <span class="topbar-brand-prefix">SI-PENA</span>
             <span class="topbar-brand-name">${escapeHtml(cfg.nama_sekolah || 'SDN 15 BUNGA PASANG')}</span>
           </a>
         </div>
 
         <div class="topbar-right">
           <span class="topbar-meta-pill">
-            TP ${escapeHtml(cfg.tahun_pelajaran || '2026/2027')} | Sem. ${escapeHtml(cfg.semester_aktif || 'I')} | 6 Hari
+            TP ${escapeHtml(cfg.tahun_pelajaran || '2026/2027')} · Sem. ${escapeHtml(cfg.semester_aktif || 'I')}
           </span>
 
           <button
@@ -193,7 +193,7 @@ function renderShellAndMount() {
             ${user.nip && user.nip !== '-' ? `<div class="sidebar-user-role mono">NIP: ${escapeHtml(user.nip)}</div>` : ''}
             <button type="button" class="btn btn-tertiary btn-sm btn-sidebar-ai-key" style="margin-top:10px;width:100%;justify-content:flex-start;">
               ${iconSvg('settings')}
-              <span>Pengaturan API Key AI</span>
+              <span>API Key AI</span>
             </button>
           </div>
         </nav>
@@ -202,8 +202,8 @@ function renderShellAndMount() {
       </div>
 
       <footer class="app-footer">
-        <div>${escapeHtml(cfg.nama_sekolah || 'SDN 15 BUNGA PASANG')} | ${escapeHtml(cfg.alamat_sekolah || 'JL. BUNGA PASANG I')} | NPSN <span class="mono">${escapeHtml(cfg.npsn || '10302160')}</span></div>
-        <div>Pendamping Nilai Harian, Rapor PTS, &amp; Feeder e-Rapor Kemendikdasmen</div>
+        <div>${escapeHtml(cfg.nama_sekolah || 'SDN 15 BUNGA PASANG')} · NPSN <span class="mono">${escapeHtml(cfg.npsn || '10302160')}</span></div>
+        <div>SI-PENA · Pendamping e-Rapor</div>
       </footer>
     </div>
 
@@ -223,7 +223,7 @@ function renderShellAndMount() {
           ${user.nip && user.nip !== '-' ? `<div class="sidebar-user-role mono">NIP: ${escapeHtml(user.nip)}</div>` : ''}
           <button type="button" class="btn btn-tertiary btn-sm btn-sidebar-ai-key" style="margin-top:10px;width:100%;justify-content:flex-start;">
             ${iconSvg('settings')}
-            <span>Pengaturan API Key AI</span>
+            <span>API Key AI</span>
           </button>
         </div>
       </nav>

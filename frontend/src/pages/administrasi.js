@@ -79,11 +79,7 @@ export function renderAdministrasiPage(container, appState) {
   container.innerHTML = `
     <div class="page-header">
       <div>
-        <div class="page-eyebrow">Prota/Promes 6 Hari, Modul Ajar Pembelajaran Mendalam, Jadwal, &amp; Inventaris</div>
-        <h1 class="page-title">Rak Administrasi Kelas &amp; Pembelajaran</h1>
-        <p class="page-subtitle">
-          Penyusunan perangkat ajar terintegrasi pekan efektif Kalender 6 hari, jadwal pelajaran &amp; piket Senin s.d. Sabtu, serta inventaris ruang kelas siap cetak A4.
-        </p>
+        <h1 class="page-title">Administrasi Kelas</h1>
       </div>
     </div>
 
@@ -431,12 +427,12 @@ export function renderAdministrasiPage(container, appState) {
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" id="btn-goto-protapromes" class="btn btn-tertiary btn-sm">
             ${iconSvg('print')}
-            <span>Buka &amp; Cetak Prota / Promes Otomatis</span>
+            <span>Prota &amp; Promes</span>
           </button>
           ${canEditTeaching ? `
             <button type="button" id="btn-new-dok" class="btn btn-primary btn-sm">
               ${iconSvg('plus')}
-              <span>Buat Modul / Remedial / Refleksi</span>
+              <span>Buat Dokumen</span>
             </button>
           ` : ''}
         </div>
@@ -444,8 +440,8 @@ export function renderAdministrasiPage(container, appState) {
 
       ${filtered.length === 0 ? `
         <div class="state-box">
-          <div class="state-box-title">Belum ada Modul Ajar, Remedial, atau Refleksi tersimpan di ${escapeHtml(selectedKelas)}</div>
-          <p class="state-box-desc">Prota dan Promes sudah otomatis tersedia siap cetak pada tab <strong>3. Prota &amp; Promes</strong>. Gunakan tombol di atas untuk menyusun Modul Ajar, Program Remedial &amp; Pengayaan, atau Refleksi Semester.</p>
+          <div class="state-box-title">Belum ada perangkat ajar di ${escapeHtml(selectedKelas)}</div>
+          <p class="state-box-desc">Susun Modul Ajar, Remedial, atau Refleksi di sini. Prota &amp; Promes tersedia otomatis pada tab 3.</p>
         </div>
       ` : `
         <div tabindex="0" role="region" aria-label="Tabel perangkat pembelajaran" class="table-wrapper">
