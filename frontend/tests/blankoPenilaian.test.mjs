@@ -51,7 +51,12 @@ test('Blanko Sumatif Harian memuat baris Tgl kosong, tanpa kop, dan membagi hala
   assert.match(html, /table-layout:\s*auto/);
   assert.doesNotMatch(html, /sipena-kop-banner|kop-wrap|PEMERINTAH KABUPATEN/);
   assert.match(html, /BLANKO NILAI SUMATIF HARIAN/);
+  assert.match(html, /Teknik Asesmen:/);
+  assert.match(html, /Tes Tulis \(TT\)/);
+  assert.match(html, /Praktik \/ Kinerja \(PK\)/);
   assert.match(html, /Tgl: \.\.\.\.\/\.\.\.\./);
+  assert.match(html, /Teknik: \.\.\.\.\.\./);
+  assert.doesNotMatch(html, /\(Master TP\)|\(Data ATP\)|\(Kolom Kosong\)|Sumber TP:|SI-PENA/);
   assert.match(html, /TP 1\.1/);
   assert.match(html, /Mempraktikkan gerak lokomotor/);
   assert.match(html, /Halaman 1 dari 2/);

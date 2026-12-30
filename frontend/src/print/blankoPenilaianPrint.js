@@ -37,7 +37,7 @@ function renderTpLegend(tpInfo, title = 'Keterangan Tujuan Pembelajaran (TP)') {
   if (withDesc.length === 0) return '';
   return `
     <div class="tp-legend">
-      <div class="tp-legend-title">${escapeHtml(title)} (${escapeHtml(tpInfo.label)})</div>
+      <div class="tp-legend-title">${escapeHtml(title)}</div>
       <div class="tp-legend-grid">
         ${withDesc.map(t => `<div><strong>${escapeHtml(t.kodeTp)}:</strong> ${escapeHtml(t.deskripsiTp)}</div>`).join('')}
       </div>
@@ -95,7 +95,28 @@ function buildBlankoShell(title, sectionsHtml) {
     .tp-legend { margin-top: 2mm; padding: 1.4mm 2mm; border: 0.5pt solid #cbd5e1; background: #f8fafc; font-size: 7.3pt; line-height: 1.25; }
     .tp-legend-title { font-weight: 700; color: #16294d; margin-bottom: 0.6mm; }
     .tp-legend-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5mm 4mm; }
-    .note-line { margin: 1.5mm 0 0; font-size: 7.4pt; color: #334155; }
+    .teknik-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 1.5mm 4mm;
+      margin: 0 0 1.8mm;
+      padding: 1.1mm 2mm;
+      border: 0.5pt solid #cbd5e1;
+      background: #f8fafc;
+      font-size: 7.5pt;
+      color: #1e293b;
+    }
+    .teknik-strip strong { color: #16294d; }
+    .chk-box {
+      display: inline-block;
+      width: 2.7mm;
+      height: 2.7mm;
+      border: 0.55pt solid #334155;
+      background: #ffffff;
+      vertical-align: -0.4mm;
+      margin-right: 0.8mm;
+    }
     .ttd-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16mm; margin-top: 4mm; text-align: center; font-size: 8.2pt; page-break-inside: avoid; }
     .ttd-space { height: 11mm; }
     .ttd-name { font-weight: 700; text-decoration: underline; }
@@ -145,7 +166,6 @@ function buildBlankoTpSections({ tpInfo, kelas, mapel, kktpMin, tahunPelajaran, 
           `).join('')}
         </tbody>
       </table>
-      <p class="note-line">Sumber TP: ${escapeHtml(tpInfo.label)}. Isi tanggal pelaksanaan dan catatan sebelum input ke SI-PENA.</p>
       ${renderTtdBlanko({ kepsek, user, labelKanan: `Guru ${mapel}` })}
     </section>
   `;
@@ -186,7 +206,6 @@ function buildBlankoFormatifSections({ siswaList, tpInfo, kelas, mapel, tahunPel
             `).join('')}
         </tbody>
       </table>
-      <p class="note-line">Isi tiap kolom TP dengan tanda centang (Tuntas/Belum) atau level KKTP (BB / MB / BSH / SB). Asesmen formatif tidak masuk pembagi nilai rapor.</p>
       ${idx === pages.length - 1 ? renderTpLegend(tpInfo) : ''}
       ${idx === pages.length - 1 ? renderTtdBlanko({ kepsek, user, labelKanan: `Guru ${mapel}` }) : ''}
     </section>
@@ -198,24 +217,39 @@ function buildBlankoSumatifSections({ siswaList, tpInfo, kelas, mapel, kktpMin, 
   const pages = halamanRekap(siswaList);
   const baseSub = `${cleanKelasLabel(kelas)} | ${mapel} | Semester ${semester} Tahun Pelajaran ${tahunPelajaran} | KKTP: ${Number(kktpMin || 70)}`;
 
+  const teknikOpts = [
+    ['Tes Tulis', 'TT'],
+    ['Tes Lisan', 'TL'],
+    ['Praktik / Kinerja', 'PK'],
+    ['Proyek', 'PY'],
+    ['Produk', 'PR']
+  ];
+
   return pages.map(({ awal, siswa }, idx) => `
     <section class="page-sheet">
       <header class="doc-head">
         <div class="doc-title">BLANKO NILAI SUMATIF HARIAN (LINGKUP MATERI)</div>
         <div class="doc-sub">${escapeHtml(baseSub + (pages.length > 1 ? ` | Halaman ${idx + 1} dari ${pages.length}` : ''))}</div>
       </header>
+      <div class="teknik-strip">
+        <strong>Teknik Asesmen:</strong>
+        ${teknikOpts.map(([label, kode]) => `<span><span class="chk-box"></span>${label} (${kode})</span>`).join('')}
+      </div>
       <table class="b-tbl">
         <thead>
           <tr>
-            <th scope="col" rowspan="2">No.</th>
-            <th scope="col" rowspan="2">NISN</th>
-            <th scope="col" rowspan="2">Nama Peserta Didik</th>
+            <th scope="col" rowspan="3">No.</th>
+            <th scope="col" rowspan="3">NISN</th>
+            <th scope="col" rowspan="3">Nama Peserta Didik</th>
             ${tpCols.map(t => `<th scope="col">${escapeHtml(t.kodeTp)}</th>`).join('')}
-            <th scope="col" rowspan="2">Rata-rata</th>
-            <th scope="col" rowspan="2">Ket.</th>
+            <th scope="col" rowspan="3">Rata-rata</th>
+            <th scope="col" rowspan="3">Ket.</th>
           </tr>
           <tr class="tgl-row">
             ${tpCols.map(() => '<th scope="col">Tgl: ..../....</th>').join('')}
+          </tr>
+          <tr class="tgl-row">
+            ${tpCols.map(() => '<th scope="col">Teknik: ......</th>').join('')}
           </tr>
         </thead>
         <tbody>
