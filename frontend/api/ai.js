@@ -3,16 +3,14 @@ import { ApiError } from '../lib/hybrid/db.js';
 import { resolveActiveGeminiKey } from '../lib/hybrid/aiKeyStore.js';
 import { applySafeTypoFix, normalizeNoAtp, normalizeSemesterRoman, validateAtpRecord } from '../lib/atpEngine.js';
 
-const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+const GEMINI_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-2.5-flash'
+];
 
-export function buildGeminiEndpoint(model, apiKey) {
-  const isVertexExpress = String(apiKey || '').trim().startsWith('AQ.');
-  if (isVertexExpress) {
-    return {
-      provider: 'Vertex AI Express',
-      url: `https://aiplatform.googleapis.com/v1/publishers/google/models/${model}:generateContent`
-    };
-  }
+export function buildGeminiEndpoint(model) {
   return {
     provider: 'Google AI Studio',
     url: `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`
@@ -22,7 +20,7 @@ export function buildGeminiEndpoint(model, apiKey) {
 async function callGeminiJson(parts, apiKey, maxOutputTokens = 8192) {
   let lastErr = 'Gagal menghubungi layanan Gemini AI.';
   for (const model of GEMINI_MODELS) {
-    const { url, provider } = buildGeminiEndpoint(model, apiKey);
+    const { url, provider } = buildGeminiEndpoint(model);
     try {
       const res = await fetch(url, {
         method: 'POST',
@@ -33,7 +31,6 @@ async function callGeminiJson(parts, apiKey, maxOutputTokens = 8192) {
         body: JSON.stringify({
           contents: [{ role: 'user', parts }],
           generationConfig: {
-            temperature: 0.1,
             maxOutputTokens,
             responseMimeType: 'application/json'
           }
@@ -44,11 +41,11 @@ async function callGeminiJson(parts, apiKey, maxOutputTokens = 8192) {
         let detail = '';
         try {
           const errJson = await res.json();
-          detail = String(errJson?.error?.message || '').trim().slice(0, 140);
+          detail = String(errJson?.error?.message || '').trim().slice(0, 160);
         } catch {
           // Abaikan bila body error bukan JSON
         }
-        lastErr = `${provider} HTTP ${res.status}${detail ? `: ${detail}` : ''}`;
+        lastErr = `${model} HTTP ${res.status}${detail ? `: ${detail}` : ''}`;
         if (res.status === 401 || res.status === 403) break;
         continue;
       }
