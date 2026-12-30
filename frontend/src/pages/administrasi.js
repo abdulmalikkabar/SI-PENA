@@ -37,7 +37,9 @@ async function callAiApi(action, payload = {}) {
   }
   const json = await res.json();
   if (!json || json.ok !== true) {
-    throw new Error(json?.error || 'Permintaan AI gagal diproses.');
+    const err = new Error(json?.error || 'Permintaan AI gagal diproses.');
+    err.code = json?.code || 'AI_ERROR';
+    throw err;
   }
   return json;
 }
@@ -838,6 +840,7 @@ export function renderAdministrasiPage(container, appState) {
         const catatanDipilih = dokDynamicSlot.querySelector('#ma-catatan-ai')?.value.trim() || '';
         let suksesAi = 0;
         let fallbackAtp = 0;
+        let quotaExhausted = false;
         let ringkasanSebelumnya = '';
 
         try {
@@ -845,29 +848,42 @@ export function renderAdministrasiPage(container, appState) {
             const slot = sch.meetings[i] || { pertemuanKe: i + 1, jpPertemuan: 2, jadwalLabel: '' };
             const ptnKe = slot.pertemuanKe;
             btn.textContent = `Menyusun Pertemuan ${ptnKe} dari ${totalPtn}...`;
-            setAiStatus(`Menyusun & menyimpan Pertemuan ${ptnKe} dari ${totalPtn} (${slot.jpPertemuan} JP${slot.jadwalLabel ? ', ' + slot.jadwalLabel : ''})... Mohon tunggu hingga selesai.`, 'is-info');
+            setAiStatus(
+              quotaExhausted
+                ? `Kuota API Key AI habis. Melanjutkan Pertemuan ${ptnKe} dari ${totalPtn} dengan draf lengkap Data ATP...`
+                : `Menyusun & menyimpan Pertemuan ${ptnKe} dari ${totalPtn} (${slot.jpPertemuan} JP${slot.jadwalLabel ? ', ' + slot.jadwalLabel : ''})... Mohon tunggu hingga selesai.`,
+              quotaExhausted ? 'is-warning' : 'is-info'
+            );
 
             let judulFinal = '';
             let payloadFinal = null;
-            try {
-              const res = await callAiApi('generateModulAjar', {
-                kelas: selectedKelas,
-                mapel: dokMapelSel.value,
-                tahunPelajaran: tp,
-                semester: filterSemDok,
-                atpItem: picked,
-                acuanJadwal: acuanJadwalCache,
-                promesSchedule: sch,
-                modelPembelajaran: modelDipilih,
-                pertemuanKe: ptnKe,
-                jpPertemuan: slot.jpPertemuan,
-                ringkasanSebelumnya,
-                catatanGuru: catatanDipilih
-              });
-              judulFinal = res.data?.judul || '';
-              payloadFinal = res.data?.payload || null;
-              suksesAi += 1;
-            } catch (_) {
+            if (!quotaExhausted) {
+              try {
+                const res = await callAiApi('generateModulAjar', {
+                  kelas: selectedKelas,
+                  mapel: dokMapelSel.value,
+                  tahunPelajaran: tp,
+                  semester: filterSemDok,
+                  atpItem: picked,
+                  acuanJadwal: acuanJadwalCache,
+                  promesSchedule: sch,
+                  modelPembelajaran: modelDipilih,
+                  pertemuanKe: ptnKe,
+                  jpPertemuan: slot.jpPertemuan,
+                  ringkasanSebelumnya,
+                  catatanGuru: catatanDipilih
+                });
+                judulFinal = res.data?.judul || '';
+                payloadFinal = res.data?.payload || null;
+                suksesAi += 1;
+              } catch (aiErr) {
+                if (aiErr?.code === 'AI_QUOTA_EXCEEDED' || aiErr?.code === 'AI_KEY_INVALID') {
+                  quotaExhausted = true;
+                }
+              }
+            }
+
+            if (!payloadFinal) {
               const fallbackDraft = buildModulAjarDraftFromAtp({
                 atpItem: picked,
                 kelas: selectedKelas,
@@ -909,8 +925,12 @@ export function renderAdministrasiPage(container, appState) {
           }
 
           dokDialog.close();
-          const noteFallback = fallbackAtp > 0 ? ` (${fallbackAtp} pertemuan memakai draf otomatis ATP karena AI sibuk)` : '';
-          showBanner(`Selesai! ${totalPtn} Modul Ajar (${suksesAi} dari AI${noteFallback}) otomatis tersimpan. Bapak dapat langsung klik "Cetak Semua Modul".`, 'is-success');
+          if (quotaExhausted) {
+            showBanner(`Perhatian: Kuota API Key AI sudah habis. ${suksesAi} pertemuan disusun AI dan ${fallbackAtp} pertemuan sisanya otomatis diisi draf Data ATP. Silakan ganti API Key di "Pengaturan API Key AI" atau cetak langsung.`, 'is-warning');
+          } else {
+            const noteFallback = fallbackAtp > 0 ? ` (${fallbackAtp} pertemuan memakai draf otomatis ATP karena AI sibuk)` : '';
+            showBanner(`Selesai! ${totalPtn} Modul Ajar (${suksesAi} dari AI${noteFallback}) otomatis tersimpan. Bapak dapat langsung klik "Cetak Semua Modul".`, 'is-success');
+          }
           await loadAllAdministrasi();
         } catch (err) {
           setAiStatus(`Berhenti di tengah proses: ${err.message}`, 'is-error');

@@ -25,8 +25,18 @@ export function buildGeminiEndpoint(model) {
   };
 }
 
-async function callGeminiJson(parts, apiKey, maxOutputTokens = 6144, perModelTimeoutMs = 26000) {
+function labelSumberKey(source) {
+  if (source === 'USER') return 'Kunci Pribadi Anda';
+  if (source === 'SCHOOL') return 'Kunci Bersama Sekolah';
+  return 'Kunci Server';
+}
+
+async function callGeminiJson(parts, apiKey, maxOutputTokens = 6144, perModelTimeoutMs = 26000, keySource = '') {
   let lastErr = 'Gagal menghubungi layanan Gemini AI.';
+  let sawQuota = false;
+  let sawAuth = false;
+  const srcLabel = labelSumberKey(keySource);
+
   for (const model of GEMINI_MODELS) {
     const { url, provider } = buildGeminiEndpoint(model);
     try {
@@ -54,7 +64,14 @@ async function callGeminiJson(parts, apiKey, maxOutputTokens = 6144, perModelTim
           // Abaikan bila body error bukan JSON
         }
         lastErr = `${model} HTTP ${res.status}${detail ? `: ${detail}` : ''}`;
-        if (res.status === 401 || res.status === 403) break;
+        if (res.status === 429 || /quota|resource.?exhausted|rate.?limit/i.test(detail)) {
+          sawQuota = true;
+          continue;
+        }
+        if (res.status === 401 || res.status === 403) {
+          sawAuth = true;
+          break;
+        }
         continue;
       }
       const json = await res.json();
@@ -64,6 +81,21 @@ async function callGeminiJson(parts, apiKey, maxOutputTokens = 6144, perModelTim
     } catch (err) {
       lastErr = String(err?.message || lastErr);
     }
+  }
+
+  if (sawAuth) {
+    throw new ApiError(
+      `API Key AI (${srcLabel}) tidak valid atau sudah dinonaktifkan. Silakan periksa atau ganti di menu "Pengaturan API Key AI".`,
+      'AI_KEY_INVALID',
+      401
+    );
+  }
+  if (sawQuota) {
+    throw new ApiError(
+      `Kuota API Key AI (${srcLabel}) saat ini sudah habis atau mencapai batas permintaan harian/menit. Silakan tunggu beberapa menit, masukkan API Key pribadi lain di menu "Pengaturan API Key AI", atau gunakan tombol "Isi dari Data ATP" tanpa AI.`,
+      'AI_QUOTA_EXCEEDED',
+      429
+    );
   }
   throw new ApiError(`Layanan AI belum berhasil memproses permintaan (${lastErr}).`, 'AI_ERROR', 502);
 }
@@ -95,7 +127,7 @@ export default async function aiHandler(req, res) {
     }
 
     if (action === 'testAiKey') {
-      const { model, provider } = await callGeminiJson([{ text: 'Kembalikan JSON {"ok":true}' }], apiKey, 512);
+      const { model, provider } = await callGeminiJson([{ text: 'Kembalikan JSON {"ok":true}' }], apiKey, 512, 26000, resolved.source);
       return ok(
         { model, provider, source: resolved.source },
         `Koneksi Gemini AI aktif (${provider} / ${model}, sumber kunci: ${resolved.source}).`
@@ -139,7 +171,7 @@ export default async function aiHandler(req, res) {
         parts.push({ inlineData: { mimeType: mimeType || 'application/pdf', data: base64Data } });
       }
 
-      const { model, data } = await callGeminiJson(parts, apiKey, 8192);
+      const { model, data } = await callGeminiJson(parts, apiKey, 8192, 26000, resolved.source);
       const list = Array.isArray(data) ? data : (Array.isArray(data?.records) ? data.records : []);
       const records = list.map((r, idx) => {
         const rec = {
@@ -193,7 +225,7 @@ export default async function aiHandler(req, res) {
         JSON.stringify(input)
       ].join('\n');
 
-      const { model, data } = await callGeminiJson([{ text: prompt }], apiKey, 4096);
+      const { model, data } = await callGeminiJson([{ text: prompt }], apiKey, 4096, 26000, resolved.source);
       const out = Array.isArray(data) ? data : [];
       const mapped = {};
       for (const entry of out) {
@@ -240,7 +272,7 @@ export default async function aiHandler(req, res) {
         parts.push({ inlineData: { mimeType: mimeType || 'application/pdf', data: base64Data } });
       }
 
-      const { model, data } = await callGeminiJson(parts, apiKey, 8192);
+      const { model, data } = await callGeminiJson(parts, apiKey, 8192, 26000, resolved.source);
       const list = Array.isArray(data) ? data : (Array.isArray(data?.events) ? data.events : []);
       const events = list.map(ev => {
         const mulai = normalizeIsoDate(ev?.mulai);
@@ -356,7 +388,7 @@ export default async function aiHandler(req, res) {
         '{"judul":"...","karakteristik":"...","capaianPembelajaran":"...","kompetensiAwal":"...","dimensiProfil":"...","materi":"...","subMateri":"...","tujuanPembelajaran":"...","peranPertemuan":"...","kktp":"...","pemahamanBermakna":"...","pertanyaanPemantik":"...","modelPembelajaran":"...","kemitraanPembelajaran":"...","saranaPrasarana":"...","pemanfaatanDigital":"...","tahapMemahami":"...","tahapMengaplikasi":"...","tahapMerefleksi":"...","asesmenAwal":"...","asesmenFormatif":"...","asesmenSumatif":"...","rubrikPenilaian":["Aspek 1 | ... | ... | ... | ...","Aspek 2 | ... | ... | ... | ...","Aspek 3 | ... | ... | ... | ..."],"lkpdPetunjuk":"...","lkpdAktivitas":"...","lkpdPertanyaan":"...","lkpdProduk":"...","pengayaan":"...","penyederhanaan":"...","refleksiGuru":"...","refleksiMurid":"...","bahanBacaan":"...","glosarium":"...","daftarPustaka":"..."}'
       ].join('\n');
 
-      const { model, data } = await callGeminiJson([{ text: prompt }], apiKey, 6144, 26000);
+      const { model, data } = await callGeminiJson([{ text: prompt }], apiKey, 6144, 26000, resolved.source);
       const judul = String(data?.judul || baseDraft.judul).replace(/\u2014|\u2013/g, '-').trim();
       const payload = normalizeModulAjarPayload(
         {
