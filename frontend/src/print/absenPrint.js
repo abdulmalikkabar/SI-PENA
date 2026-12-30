@@ -136,9 +136,44 @@ function downloadHtmlAsWord(preparedHtml, titleText = 'Dokumen_SI_PENA') {
   const bodyMatch = String(preparedHtml || '').match(/<body[^>]*>([\s\S]*?)<\/body>/i);
   const styleMatches = Array.from(String(preparedHtml || '').matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi))
     .map((m) => m[1])
+    .filter((css) => !css.includes('sipena-clean-print'))
     .join('\n');
 
-  const innerBody = bodyMatch ? bodyMatch[1] : preparedHtml;
+  let innerBody = bodyMatch ? bodyMatch[1] : preparedHtml;
+
+  // Lepaskan wrapper tabel margin print-page-shell agar Word tidak membuat tabel bersarang melebar
+  const shellMatch = innerBody.match(/<td class="print-page-body">([\s\S]*?)<\/td>\s*<\/tr>\s*<\/tbody>/i);
+  if (shellMatch) {
+    innerBody = shellMatch[1];
+  }
+
+  // Kunci ukuran piksel eksplisit pada gambar KOP Surat agar pas dengan lebar A4 di Microsoft Word
+  const kopWidthPx = isLandscape ? 940 : 650;
+  innerBody = innerBody.replace(
+    /<div class="sipena-kop-banner"[^>]*>\s*<img([^>]*?)src="([^"]+)"([^>]*?)>\s*<\/div>/gi,
+    `<p align="center" style="margin:0 0 6pt 0;text-align:center;"><img src="$2" width="${kopWidthPx}" style="width:${isLandscape ? '26.5cm' : '17.8cm'};height:auto;" alt="Kop Surat Sekolah"></p>`
+  );
+
+  // Ubah meta-bar flex menjadi tabel 3 kolom yang kompatibel penuh dengan Word
+  innerBody = innerBody.replace(
+    /<div class="meta-bar">([\s\S]*?)<\/div>/gi,
+    (_, spansHtml) => {
+      const spans = Array.from(spansHtml.matchAll(/<span[^>]*>([\s\S]*?)<\/span>/gi)).map((m) => m[1]);
+      if (spans.length === 0) return `<p style="background:#f4f6f9;border:0.5pt solid #94a3b8;padding:4pt 6pt;">${spansHtml}</p>`;
+      const wPct = Math.floor(100 / spans.length);
+      return `<table width="100%" cellspacing="0" cellpadding="4" style="width:100%;border-collapse:collapse;background:#f4f6f9;border:0.5pt solid #94a3b8;margin-bottom:8pt;font-size:8.8pt;"><tr>${spans.map((s) => `<td style="width:${wPct}%;border:0;">${s}</td>`).join('')}</tr></table>`;
+    }
+  );
+
+  // Sisipkan page break resmi Word sebelum setiap pertemuan/lampiran baru
+  innerBody = innerBody.replace(
+    /<div class="lampiran-break">/gi,
+    `<br clear="all" style="page-break-before:always;"><div class="lampiran-break">`
+  );
+
+  // Pastikan semua tabel utama memiliki atribut width="100%" eksplisit untuk Word
+  innerBody = innerBody.replace(/<table class="tbl/gi, '<table width="100%" class="tbl');
+
   const wordHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
 <head>
 <meta charset="utf-8">
@@ -148,13 +183,15 @@ function downloadHtmlAsWord(preparedHtml, titleText = 'Dokumen_SI_PENA') {
   @page WordSection1 {
     size: ${isLandscape ? '29.7cm 21.0cm' : '21.0cm 29.7cm'};
     mso-page-orientation: ${isLandscape ? 'landscape' : 'portrait'};
-    margin: 1.4cm 1.5cm 1.4cm 1.5cm;
+    margin: 1.3cm 1.4cm 1.3cm 1.4cm;
   }
-  div.WordSection1 { page: WordSection1; }
-  body { font-family: Arial, sans-serif; font-size: 9.5pt; color: #111; }
+  div.WordSection1 { page: WordSection1; width: 100%; }
+  body { font-family: Arial, sans-serif; font-size: 9.5pt; color: #111; margin: 0; }
   ${styleMatches}
-  .print-margin-top, .print-margin-bottom { display: none !important; height: 0 !important; }
-  .print-page-body { padding: 0 !important; }
+  .tbl { width: 100% !important; border-collapse: collapse; table-layout: fixed; }
+  .tbl th, .tbl td { border: 0.6pt solid #222; padding: 4pt 5pt; vertical-align: top; word-wrap: break-word; }
+  .tbl thead th, .tbl tr > th { background: #e8eef7; font-weight: 700; }
+  .ttd-table, .ttd-table td { border: 0 !important; }
 </style>
 </head>
 <body><div class="WordSection1">${innerBody}</div></body>

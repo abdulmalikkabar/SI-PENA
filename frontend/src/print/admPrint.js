@@ -75,20 +75,22 @@ function kopSekolahHtml(config = {}, subTitle = '') {
 function ttdPasanganHtml(kepsek, labelKanan, namaKanan, nipKanan, tanggalKota = 'Bunga Pasang, ........................') {
   const ks = kepsek || { jabatan: 'Plt. Kepala Sekolah', nama: '.........................', nip: '-' };
   return `
-    <div style="display:grid;grid-template-columns:1fr 1fr;margin-top:8mm;text-align:center;font-size:9.5pt;page-break-inside:avoid;">
-      <div>
-        <div>Mengetahui,<br>${escapeHtml(ks.jabatan || 'Plt. Kepala Sekolah')}</div>
-        <div style="height:16mm;"></div>
-        <div style="font-weight:700;text-decoration:underline;">${escapeHtml(ks.nama || '.........................')}</div>
-        <div>NIP. ${escapeHtml(ks.nip || '-')}</div>
-      </div>
-      <div>
-        <div>${escapeHtml(tanggalKota)}<br>${escapeHtml(labelKanan)}</div>
-        <div style="height:16mm;"></div>
-        <div style="font-weight:700;text-decoration:underline;">${escapeHtml(namaKanan || '.........................')}</div>
-        <div>NIP. ${escapeHtml(nipKanan || '-')}</div>
-      </div>
-    </div>
+    <table class="ttd-table" width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;border:0;margin-top:8mm;text-align:center;font-size:9.5pt;page-break-inside:avoid;">
+      <tr>
+        <td style="width:50%;border:0 !important;text-align:center;vertical-align:top;padding:0 4mm;">
+          <div>Mengetahui,<br>${escapeHtml(ks.jabatan || 'Plt. Kepala Sekolah')}</div>
+          <div style="height:16mm;">&nbsp;</div>
+          <div style="font-weight:700;text-decoration:underline;">${escapeHtml(ks.nama || '.........................')}</div>
+          <div>NIP. ${escapeHtml(ks.nip || '-')}</div>
+        </td>
+        <td style="width:50%;border:0 !important;text-align:center;vertical-align:top;padding:0 4mm;">
+          <div>${escapeHtml(tanggalKota)}<br>${escapeHtml(labelKanan)}</div>
+          <div style="height:16mm;">&nbsp;</div>
+          <div style="font-weight:700;text-decoration:underline;">${escapeHtml(namaKanan || '.........................')}</div>
+          <div>NIP. ${escapeHtml(nipKanan || '-')}</div>
+        </td>
+      </tr>
+    </table>
   `;
 }
 
