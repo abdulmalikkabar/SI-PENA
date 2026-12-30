@@ -1,8 +1,17 @@
 /**
- * Engine Modul Ajar Pembelajaran Mendalam (browser-safe & Node-safe).
- * Menggabungkan Data ATP + Jadwal Pelajaran (JJM/pola pertemuan) + kontrak mutu
- * Pembelajaran Mendalam (Identifikasi, Desain, Memahami, Mengaplikasi, Merefleksi,
- * Asesmen, Rubrik, dan LKPD ringkas).
+ * Engine Modul Ajar Pembelajaran Mendalam Lengkap (33 Bidang Standar ATS SD).
+ * Browser-safe & Node-safe (tanpa dependensi Node).
+ *
+ * Struktur 6 Bagian:
+ * I.   IDENTIFIKASI (Karakteristik, CP, Kompetensi Awal, Dimensi Profil Lulusan)
+ * II.  DESAIN PEMBELAJARAN (Materi, Submateri, TP, Peran Pertemuan, KKTP,
+ *      Pemahaman Bermakna, Pertanyaan Pemantik, Model, Sarana, Digital)
+ * III. PENGALAMAN BELAJAR (Memahami, Mengaplikasi + Diferensiasi 3 Jalur, Merefleksi)
+ * IV.  ASESMEN PEMBELAJARAN (Awal, Formatif + Kunci/Acuan, Sumatif)
+ * V.   RUBRIK PENILAIAN (3 Aspek x 4 Tingkat Kinerja)
+ * VI.  LKPD SIAP CETAK & LAMPIRAN (Petunjuk, Aktivitas, Pertanyaan, Produk,
+ *      Pengayaan, Penyederhanaan, Refleksi Guru, Refleksi Murid,
+ *      Bahan Bacaan/Stimulus, Glosarium, Daftar Pustaka)
  */
 
 export const MODEL_PEMBELAJARAN_OPTIONS = [
@@ -34,41 +43,188 @@ export function extractFaseFromKelas(kelas) {
 }
 
 /**
- * Menghitung estimasi pertemuan dan total menit (1 JP SD = 35 menit)
- * berdasarkan JP ATP dan pola pertemuan dari Jadwal Pelajaran.
+ * Aturan pedagogis khusus per mata pelajaran SD (diadopsi dari ATS Subject Intelligence).
  */
-export function hitungEstimasiPertemuan(alokasiJp, jpPerMinggu = 0, polaPertemuan = '') {
-  const jp = Math.max(1, Number.parseInt(String(alokasiJp || '2'), 10) || 2);
-  const totalMenit = jp * 35;
+export function getAturanKhususMapel(mapel) {
+  const nama = String(mapel || '').toLowerCase();
 
-  const polaNums = String(polaPertemuan || '')
-    .split('+')
-    .map(x => Number.parseInt(x.trim(), 10))
-    .filter(n => Number.isFinite(n) && n > 0);
-
-  let jpPerPertemuan = 2;
-  if (polaNums.length > 0) {
-    const avg = polaNums.reduce((a, b) => a + b, 0) / polaNums.length;
-    jpPerPertemuan = Math.max(1, Math.round(avg));
-  } else if (Number(jpPerMinggu) > 0) {
-    jpPerPertemuan = Number(jpPerMinggu) <= 3 ? Number(jpPerMinggu) : 2;
+  if (/bahasa indonesia|b\.?\s*indonesia/.test(nama)) {
+    return {
+      nama: 'Bahasa Indonesia',
+      aturan: [
+        '- Fokuskan keterampilan berbahasa sesuai TP: menyimak, membaca/memirsa, berbicara/mempresentasikan, atau menulis.',
+        '- Sediakan teks bacaan/stimulus utuh ramah anak di bahanBacaan agar seluruh pertanyaan LKPD dan formatif dapat dijawab langsung dari teks.',
+        '- Rubrik menilai pemahaman isi teks, ketepatan bukti dari bacaan, struktur/bahasa, dan komunikasi.'
+      ].join('\n')
+    };
   }
-
-  const jumlahPertemuan = Math.max(1, Math.round(jp / jpPerPertemuan));
-  const label = `${jp} JP (${jumlahPertemuan} Pertemuan, ${totalMenit} menit)`;
-
+  if (/matematika|\bmtk\b/.test(nama)) {
+    return {
+      nama: 'Matematika',
+      aturan: [
+        '- Gunakan alur konkret -> visual/representasi -> simbolik -> pemecahan masalah kontekstual sesuai fase SD.',
+        '- Sertakan contoh data, bilangan, atau skenario hitungan konkret di bahanBacaan dan kunci jawaban langkah demi langkah di asesmenFormatif.',
+        '- Rubrik menilai ketepatan konsep/prosedur, penalaran strategi, dan kemampuan menjelaskan langkah penyelesaian.'
+      ].join('\n')
+    };
+  }
+  if (/\bipas\b|ilmu pengetahuan alam|ipa|ips/.test(nama)) {
+    return {
+      nama: 'IPAS',
+      aturan: [
+        '- Gunakan alur mengamati/menanya -> menyelidiki atau mengumpulkan informasi -> mencatat data -> menafsirkan -> menyimpulkan.',
+        '- Praktik/pengamatan harus aman untuk SD, memakai alat realistis, memiliki langkah keselamatan, dan alternatif tanpa alat khusus.',
+        '- Untuk topik sosial-budaya, gunakan pengamatan sosial, wawancara terarah, dan dokumentasi; untuk sains, gunakan tabel pengamatan/data contoh simulasi.'
+      ].join('\n')
+    };
+  }
+  if (/pancasila|ppkn|\bpkn\b/.test(nama)) {
+    return {
+      nama: 'Pendidikan Pancasila',
+      aturan: [
+        '- Gunakan studi kasus/dilema kehidupan sehari-hari anak SD (di rumah, sekolah, masyarakat) yang konkret dan tidak menggurui.',
+        '- Arahkan siswa pada pengambilan keputusan beralasan dan pembiasaan sikap nyata, bukan sekadar hafalan bunyi sila/pasal.',
+        '- Rubrik menilai pemahaman nilai, kualitas alasan/argumen, dan rencana penerapan sikap nyata.'
+      ].join('\n')
+    };
+  }
+  if (/agama|pai|al-?qur'?an|pq/.test(nama)) {
+    return {
+      nama: 'Pendidikan Agama & Budi Pekerti',
+      aturan: [
+        '- Tekankan pemahaman makna, keteladanan akhlak, dan pembiasaan ibadah/sikap dalam kehidupan sehari-hari.',
+        '- Jangan mengarang dalil, terjemahan ayat, atau urutan ibadah sendiri; gunakan pemahaman umum yang baku dan beri catatan verifikasi guru bila diperlukan.',
+        '- Rubrik menilai pemahaman konsep, ketepatan praktik/sikap teladan, dan refleksi pembiasaan.'
+      ].join('\n')
+    };
+  }
+  if (/pjok|jasmani|olahraga/.test(nama)) {
+    return {
+      nama: 'PJOK',
+      aturan: [
+        '- Kegiatan wajib memuat pemanasan, latihan gerak inti bertahap, pendinginan, aturan keselamatan, serta modifikasi gerak sesuai kesiapan fisik.',
+        '- Sediakan alternatif alat sederhana dan opsi bila cuaca/lapangan terbatas.',
+        '- Asesmen menilai proses teknik gerak, sportivitas/partisipasi, dan pemahaman keselamatan.'
+      ].join('\n')
+    };
+  }
+  if (/seni/.test(nama)) {
+    return {
+      nama: 'Seni Budaya',
+      aturan: [
+        '- Gunakan alur mengamati karya/objek -> mengeksplorasi unsur seni -> merancang/mencoba -> berkarya/menampilkan -> mengapresiasi dan merefleksi.',
+        '- Bahan dan alat harus aman, terjangkau, dengan alternatif dari lingkungan sekitar.',
+        '- Rubrik menilai gagasan, proses eksplorasi, penerapan unsur seni, dan kemampuan menjelaskan karya.'
+      ].join('\n')
+    };
+  }
+  if (/inggris|english/.test(nama)) {
+    return {
+      nama: 'Bahasa Inggris',
+      aturan: [
+        '- Tentukan fungsi komunikatif dan kosakata/pola kalimat inti sesuai fase SD.',
+        '- Aktivitas bersifat komunikatif (dialog berpasangan, mendengar-merespons, membaca teks pendek) dengan contoh keluaran Bahasa Inggris yang jelas.',
+        '- Rubrik menilai ketepatan makna, kosakata/pola target, dan keberanian berkomunikasi.'
+      ].join('\n')
+    };
+  }
+  if (/koding|coding|kecerdasan artifisial|\bkka\b|informatika/.test(nama)) {
+    return {
+      nama: 'Koding dan Kecerdasan Artifisial',
+      aturan: [
+        '- Utamakan berpikir komputasional: dekomposisi, pengenalan pola, abstraksi, algoritma, pengujian, dan debugging sesuai fase C.',
+        '- Setiap aktivitas digital wajib memiliki alternatif unplugged (tanpa komputer/internet) yang siap dijalankan di kelas.',
+        '- Untuk topik AI, sertakan etika penggunaan bertanggung jawab, privasi data, dan verifikasi hasil dengan bahasa ramah anak.'
+      ].join('\n')
+    };
+  }
+  if (/minangkabau|\bbam\b|mulok|muatan lokal/.test(nama)) {
+    return {
+      nama: 'Budaya Alam Minangkabau (BAM)',
+      aturan: [
+        '- Gunakan konteks Kenagarian Bunga Pasang Salido, Kecamatan IV Jurai, Kabupaten Pesisir Selatan, dan budaya Minangkabau bila relevan dengan TP.',
+        '- Sertakan arti Bahasa Indonesia untuk setiap istilah Minangkabau; jangan mengarang pepatah-petitih, sejarah, atau tata cara adat.',
+        '- Rubrik menilai pemahaman nilai budaya, ketepatan informasi, dan sikap pelestarian.'
+      ].join('\n')
+    };
+  }
   return {
-    alokasiJp: jp,
-    totalMenit,
-    jpPerPertemuan,
-    jumlahPertemuan,
-    label
+    nama: cleanStr(mapel, 'Mata Pelajaran SD'),
+    aturan: [
+      '- Pastikan aktivitas, stimulus, LKPD, asesmen, dan rubrik selaras langsung dengan kata kerja kognitif pada TP dan KKTP.',
+      '- Gunakan sarana realistis untuk SD dan bahasa Indonesia baku yang ramah anak.'
+    ].join('\n')
   };
 }
 
 /**
- * Menyusun draf Modul Ajar langsung dari 1 baris Data ATP (tanpa AI, instan).
- * Guru dapat langsung menyimpan, mengedit manual, atau memperkaya dengan AI.
+ * Menghitung pembagian pertemuan (maksimal 4 JP per pertemuan, 1 JP = 35 menit)
+ * dan durasi terkunci Memahami (22%), Mengaplikasi (64%), Merefleksi (14%).
+ */
+export function hitungRencanaPertemuan(alokasiJp, jpPerMinggu = 0, polaPertemuan = '', pertemuanKe = 1, jpPertemuanOverride = 0) {
+  const totalJpAtp = Math.max(1, Number.parseInt(String(alokasiJp || '2'), 10) || 2);
+  const polaNums = String(polaPertemuan || '')
+    .split('+')
+    .map(x => Number.parseInt(x.trim(), 10))
+    .filter(n => Number.isFinite(n) && n > 0 && n <= 4);
+
+  let defaultJpPerPertemuan = 2;
+  if (polaNums.length > 0) {
+    const avg = polaNums.reduce((a, b) => a + b, 0) / polaNums.length;
+    defaultJpPerPertemuan = Math.max(1, Math.min(4, Math.round(avg)));
+  } else if (Number(jpPerMinggu) > 0) {
+    defaultJpPerPertemuan = Number(jpPerMinggu) <= 3 ? Number(jpPerMinggu) : 2;
+  }
+
+  const jumlahPertemuan = Math.max(1, Math.ceil(totalJpAtp / defaultJpPerPertemuan));
+  const ptnKe = Math.max(1, Math.min(jumlahPertemuan, Number.parseInt(String(pertemuanKe || '1'), 10) || 1));
+
+  let jpPertemuan = Number.parseInt(String(jpPertemuanOverride || '0'), 10) || 0;
+  if (jpPertemuan < 1 || jpPertemuan > 4) {
+    if (jumlahPertemuan === 1) {
+      jpPertemuan = Math.min(4, totalJpAtp);
+    } else if (ptnKe === jumlahPertemuan) {
+      const sisa = totalJpAtp - defaultJpPerPertemuan * (jumlahPertemuan - 1);
+      jpPertemuan = Math.max(1, Math.min(4, sisa > 0 ? sisa : defaultJpPerPertemuan));
+    } else {
+      jpPertemuan = defaultJpPerPertemuan;
+    }
+  }
+
+  const totalMenit = jpPertemuan * 35;
+  const menitMemahami = Math.max(10, Math.round(totalMenit * 0.22));
+  const menitMengaplikasi = Math.max(20, Math.round(totalMenit * 0.64));
+  const menitMerefleksi = Math.max(5, totalMenit - menitMemahami - menitMengaplikasi);
+
+  return {
+    totalJpAtp,
+    jumlahPertemuan,
+    pertemuanKe: ptnKe,
+    jpPertemuan,
+    totalMenit,
+    menitMemahami,
+    menitMengaplikasi,
+    menitMerefleksi,
+    label: `Pertemuan ${ptnKe} dari ${jumlahPertemuan} (${jpPertemuan} JP = ${totalMenit} menit | Total ATP: ${totalJpAtp} JP)`
+  };
+}
+
+/**
+ * Alias kompatibel untuk estimasi pertemuan (tetap dipakai unit test).
+ */
+export function hitungEstimasiPertemuan(alokasiJp, jpPerMinggu = 0, polaPertemuan = '') {
+  const r = hitungRencanaPertemuan(alokasiJp, jpPerMinggu, polaPertemuan, 1);
+  return {
+    alokasiJp: r.totalJpAtp,
+    totalMenit: r.totalJpAtp * 35,
+    jpPerPertemuan: r.jpPertemuan,
+    jumlahPertemuan: r.jumlahPertemuan,
+    label: `${r.totalJpAtp} JP (${r.jumlahPertemuan} Pertemuan, ${r.totalJpAtp * 35} menit)`
+  };
+}
+
+/**
+ * Menyusun draf Modul Ajar 33 bidang lengkap langsung dari 1 baris Data ATP (tanpa AI, instan).
  */
 export function buildModulAjarDraftFromAtp({
   atpItem = {},
@@ -76,99 +232,145 @@ export function buildModulAjarDraftFromAtp({
   mapel = '',
   semester = 'I',
   acuanJadwal = null,
-  modelPembelajaran = MODEL_PEMBELAJARAN_OPTIONS[0]
+  modelPembelajaran = MODEL_PEMBELAJARAN_OPTIONS[0],
+  pertemuanKe = 1,
+  jpPertemuan = 0,
+  fokusPertemuan = ''
 } = {}) {
   const noAtp = cleanStr(atpItem.noAtp);
   const materi = cleanStr(atpItem.materi);
-  const subMateri = cleanStr(atpItem.subMateri);
+  const subMateri = cleanStr(fokusPertemuan || atpItem.subMateri || materi);
   const tp = cleanStr(atpItem.tp || atpItem.tujuanPembelajaran);
   const kktp = cleanStr(atpItem.kktp);
   const cp = cleanStr(atpItem.capaianPembelajaran);
+  const fase = extractFaseFromKelas(kelas);
   const dimensi = cleanStr(atpItem.dimensiProfil, DEFAULT_DIMENSI_PROFIL);
-  const sumber = cleanStr(atpItem.sumberBelajar, 'Buku teks siswa, papan tulis, kartu aktivitas, dan benda konkret di lingkungan sekolah.');
+  const sumber = cleanStr(atpItem.sumberBelajar, 'Buku Siswa dan Buku Guru Kurikulum Merdeka Kemendikdasmen, papan tulis, kartu aktivitas, dan benda konkret di lingkungan sekolah.');
 
-  const est = hitungEstimasiPertemuan(
+  const r = hitungRencanaPertemuan(
     atpItem.alokasiJp,
     acuanJadwal?.jpPerMinggu || 0,
-    acuanJadwal?.polaPertemuan || ''
+    acuanJadwal?.polaPertemuan || '',
+    pertemuanKe,
+    jpPertemuan
   );
 
-  const menitAwal = Math.max(5, Math.round(est.totalMenit * 0.12));
-  const menitMemahami = Math.max(10, Math.round(est.totalMenit * 0.28));
-  const menitMengaplikasi = Math.max(15, Math.round(est.totalMenit * 0.42));
-  const menitMerefleksi = Math.max(5, est.totalMenit - menitAwal - menitMemahami - menitMengaplikasi);
-
   const judulTopik = materi
-    ? (noAtp ? `Modul Ajar ${noAtp}: ${materi}` : `Modul Ajar: ${materi}`)
-    : (noAtp ? `Modul Ajar ${noAtp} (${mapel || kelas})` : `Modul Ajar ${mapel || kelas}`);
+    ? (noAtp
+      ? `Modul Ajar ${noAtp} (Ptn ${r.pertemuanKe}/${r.jumlahPertemuan}): ${materi}`
+      : `Modul Ajar (Ptn ${r.pertemuanKe}/${r.jumlahPertemuan}): ${materi}`)
+    : `Modul Ajar ${mapel || kelas} (Pertemuan ${r.pertemuanKe}/${r.jumlahPertemuan})`;
 
-  const asesmenParts = [];
-  if (atpItem.asesmenAwal) asesmenParts.push(`Asesmen Awal:\n${cleanStr(atpItem.asesmenAwal)}`);
-  if (atpItem.asesmenFormatif) asesmenParts.push(`Asesmen Formatif:\n${cleanStr(atpItem.asesmenFormatif)}`);
-  if (atpItem.asesmenSumatif) asesmenParts.push(`Asesmen Sumatif:\n${cleanStr(atpItem.asesmenSumatif)}`);
-
-  const rencanaAsesmen = asesmenParts.length > 0
-    ? asesmenParts.join('\n\n')
-    : [
-        'Asesmen Awal: Pertanyaan lisan singkat untuk memetakan kesiapan belajar siswa terkait materi prasyarat.',
-        'Asesmen Formatif: Observasi keaktifan diskusi, latihan terbimbing, dan umpan balik langsung saat pengerjaan LKPD.',
-        'Asesmen Sumatif: Penilaian unjuk kerja atau tes tertulis singkat yang selaras dengan KKTP.'
-      ].join('\n\n');
+  const peranPertemuan = r.jumlahPertemuan === 1
+    ? `Mencapai tujuan pembelajaran secara utuh melalui eksplorasi konsep, penerapan kontekstual, dan refleksi pada topik ${subMateri || 'utama'}.`
+    : (r.pertemuanKe === 1
+      ? `Membangun pemahaman konsep awal dan bukti dasar pada fokus ${subMateri || materi} sebagai fondasi pertemuan berikutnya.`
+      : (r.pertemuanKe === r.jumlahPertemuan
+        ? `Mengintegrasikan pemahaman, menghasilkan produk/unjuk kerja akhir, dan menyimpulkan capaian TP pada topik ${subMateri || materi}.`
+        : `Memperdalam penerapan dan analisis pada fokus ${subMateri || materi} menuju ketercapaian TP induk.`));
 
   const tahapMemahami = cleanStr(atpItem.memahami)
-    ? `(${menitMemahami} menit)\n${cleanStr(atpItem.memahami)}`
-    : `(${menitMemahami} menit)\n1. Siswa mengamati contoh konkret atau bacaan singkat terkait ${materi || 'topik pembelajaran'}.\n2. Siswa berdiskusi menjawab pertanyaan pemantik untuk membangun pemahaman konsep utama.`;
+    ? `(${r.menitMemahami} menit)\n1. Guru membuka pelajaran dengan salam, doa, cek kehadiran, dan apersepsi kontekstual.\n2. ${cleanStr(atpItem.memahami)}`
+    : `(${r.menitMemahami} menit)\n1. Guru membuka pelajaran dengan salam, doa bersama, dan mengecek kesiapan belajar siswa (5 menit).\n2. Siswa mengamati bahan bacaan/stimulus tentang ${subMateri || 'topik pembelajaran'} dan menjawab pertanyaan pemantik secara lisan (${Math.max(5, r.menitMemahami - 5)} menit).`;
 
   const tahapMengaplikasi = cleanStr(atpItem.mengaplikasi)
-    ? `(${menitMengaplikasi} menit)\n${cleanStr(atpItem.mengaplikasi)}`
-    : `(${menitMengaplikasi} menit)\n1. Siswa menyelesaikan tugas kontekstual pada LKPD secara berkelompok.\n2. Guru menerapkan diferensiasi proses:\n- Murid yang memerlukan dukungan: dibantu kartu petunjuk dan contoh bertahap.\n- Murid dengan kesiapan sesuai target: menyelesaikan tugas inti sesuai KKTP.\n- Murid yang memerlukan pengayaan: mengerjakan tantangan analisis lanjutan.\n3. Perwakilan kelompok mempresentasikan hasil karya untuk ditanggapi teman.`;
+    ? `(${r.menitMengaplikasi} menit)\n${cleanStr(atpItem.mengaplikasi)}\n\nGuru menerapkan diferensiasi proses sebagai berikut:\n- Murid yang memerlukan dukungan: dibantu kartu petunjuk, contoh bertahap, dan bimbingan langsung guru.\n- Murid dengan kesiapan sesuai target: menyelesaikan tugas inti pada LKPD secara mandiri/berkelompok sesuai KKTP.\n- Murid yang memerlukan pengayaan: mengerjakan tantangan analisis lanjutan dan membandingkan alternatif jawaban.`
+    : `(${r.menitMengaplikasi} menit)\n1. Siswa dibagi menjadi kelompok kecil (3-4 orang) untuk mengerjakan LKPD terkait ${subMateri || 'topik inti'}.\n2. Siswa mendiskusikan bukti/langkah penyelesaian berdasarkan bahan bacaan yang tersedia.\n3. Guru menerapkan diferensiasi proses sebagai berikut:\n- Murid yang memerlukan dukungan: dibantu contoh bertahap, kartu kata kunci, dan pertanyaan penuntun.\n- Murid dengan kesiapan sesuai target: menyelesaikan seluruh tugas LKPD secara runtut sesuai KKTP.\n- Murid yang memerlukan pengayaan: menyusun contoh kasus tambahan atau memberikan argumen lanjutan.\n4. Perwakilan kelompok mempresentasikan hasil karya di depan kelas untuk mendapat tanggapan teman dan umpan balik guru.`;
 
   const tahapMerefleksi = cleanStr(atpItem.merefleksi)
-    ? `(${menitMerefleksi} menit)\n${cleanStr(atpItem.merefleksi)}`
-    : `(${menitMerefleksi} menit)\n1. Siswa menyimpulkan inti pembelajaran hari ini dengan bahasa sendiri.\n2. Siswa menuliskan satu hal baru yang dipahami dan satu hal yang masih ingin diperdalam.\n3. Guru memberikan umpan balik, penguatan, dan doa penutup.`;
+    ? `(${r.menitMerefleksi} menit)\n${cleanStr(atpItem.merefleksi)}`
+    : `(${r.menitMerefleksi} menit)\n1. Siswa bersama guru menyimpulkan poin penting pembelajaran hari ini dengan bahasa sendiri.\n2. Siswa menjawab pertanyaan refleksi diri tentang hal yang sudah dikuasai dan hal yang masih perlu dilatih.\n3. Guru menyampaikan tindak lanjut, apresiasi, dan menutup pembelajaran dengan doa.`;
+
+  const asesmenAwal = cleanStr(
+    atpItem.asesmenAwal,
+    `Diagnostik singkat (lisan/tunjuk jari): menanyakan 2 pertanyaan prasyarat terkait ${subMateri || 'materi hari ini'} untuk memetakan kesiapan belajar siswa.`
+  );
+  const asesmenFormatif = cleanStr(
+    atpItem.asesmenFormatif,
+    `1. Soal/Tugas 1: Identifikasi 2 informasi penting dari bahan bacaan ${subMateri || 'hari ini'} beserta alasannya.\n   Acuan Jawaban: Siswa menyebutkan minimal 2 poin utama yang sesuai dengan bahan bacaan.\n2. Soal/Tugas 2: Terapkan konsep ${subMateri || 'hari ini'} pada contoh situasi sehari-hari di sekolah.\n   Acuan Jawaban: Siswa memberikan contoh konkret yang logis dan sesuai konsep.`
+  );
+  const asesmenSumatif = cleanStr(
+    atpItem.asesmenSumatif,
+    `Produk/Unjuk Kerja LKPD: Lembar hasil analisis dan presentasi kelompok mengenai ${subMateri || 'materi utama'} yang dinilai menggunakan Rubrik Penilaian 4 skala selaras KKTP.`
+  );
 
   const rubrikDefault = [
-    'Pemahaman Konsep | Menjelaskan konsep utama secara lengkap, tepat, dan mandiri dengan contoh nyata | Menjelaskan konsep utama dengan tepat namun contoh masih terbatas | Menjelaskan sebagian konsep utama dengan bantuan guru | Belum mampu menjelaskan konsep utama meski dibantu',
-    'Penerapan pada Tugas/LKPD | Menyelesaikan seluruh langkah kerja dengan akurat, runtut, dan bukti jelas | Menyelesaikan sebagian besar langkah kerja dengan cukup akurat | Menyelesaikan sebagian langkah kerja dengan beberapa kekeliruan | Belum menyelesaikan langkah kerja sesuai petunjuk',
-    'Kolaborasi & Refleksi | Aktif berkontribusi, menghargai pendapat teman, dan merefleksikan proses belajar dengan jujur | Berkontribusi dengan baik saat diminta dan mampu menyampaikan refleksi singkat | Berkontribusi terbatas dan refleksi masih sangat umum | Belum terlibat aktif dalam kelompok maupun refleksi'
+    'Pemahaman Konsep | Menjelaskan seluruh konsep utama secara tepat, lengkap, dan mandiri dengan bukti konkret | Menjelaskan konsep utama dengan tepat namun bukti masih terbatas | Menjelaskan sebagian konsep utama dengan bimbingan guru | Belum mampu menjelaskan konsep utama meski dibantu',
+    'Ketepatan Proses & Produk LKPD | Menyelesaikan seluruh langkah LKPD secara akurat, runtut, dan menghasilkan produk lengkap sesuai KKTP | Menyelesaikan sebagian besar langkah LKPD dengan cukup akurat | Menyelesaikan sebagian langkah LKPD dengan beberapa kekeliruan | Belum menyelesaikan langkah LKPD sesuai petunjuk',
+    'Komunikasi, Kolaborasi & Refleksi | Aktif berdiskusi, menyampaikan hasil dengan jelas dan percaya diri, serta merefleksikan proses belajar secara jujur | Berpartisipasi baik dalam kelompok dan menyampaikan hasil cukup jelas | Berpartisipasi terbatas dan memerlukan dorongan saat menyampaikan pendapat | Belum terlibat aktif dalam kelompok maupun kegiatan refleksi'
   ].join('\n');
+
+  const karakteristikDefault = fase === 'Fase A'
+    ? 'Peserta didik kelas rendah (usia 6-8 tahun) belajar paling efektif melalui benda konkret, permainan edukatif, visual sederhana, dan instruksi singkat bertahap.'
+    : (fase === 'Fase B'
+      ? 'Peserta didik kelas menengah (usia 8-10 tahun) mulai mampu bekerja berpasangan/kelompok kecil, mengamati contoh nyata, dan menyusun penjelasan runtut dengan bimbingan bertahap.'
+      : 'Peserta didik kelas tinggi (usia 10-12 tahun) mampu melakukan penalaran, analisis sebab-akibat, diskusi argumentatif, dan pemecahan masalah kontekstual secara lebih mandiri.');
 
   return {
     judul: judulTopik,
     payload: {
+      // Metadata ATP & Pertemuan
       atpId: cleanStr(atpItem.id),
       noAtp,
       semester: cleanStr(semester, 'I'),
-      fase: extractFaseFromKelas(kelas),
+      fase,
+      pertemuanKe: r.pertemuanKe,
+      jumlahPertemuan: r.jumlahPertemuan,
+      alokasiJp: r.jpPertemuan,
+      totalJpAtp: r.totalJpAtp,
+      totalMenit: r.totalMenit,
+      alokasiWaktu: r.label,
+
+      // Bagian I: Identifikasi
+      karakteristik: karakteristikDefault,
+      capaianPembelajaran: cp,
+      kompetensiAwal: `Peserta didik telah mengenal pengalaman sehari-hari dan konsep dasar yang berkaitan dengan ${materi || 'topik pembelajaran'}.`,
+      dimensiProfil: dimensi,
+
+      // Bagian II: Desain Pembelajaran
       materi,
       subMateri,
-      alokasiJp: est.alokasiJp,
-      jumlahPertemuan: est.jumlahPertemuan,
-      totalMenit: est.totalMenit,
-      alokasiWaktu: est.label,
-      dimensiProfil: dimensi,
-      modelPembelajaran: cleanStr(modelPembelajaran, MODEL_PEMBELAJARAN_OPTIONS[0]),
-      capaianPembelajaran: cp,
       tujuanPembelajaran: tp,
+      peranPertemuan,
       kktp,
-      praktikPedagogis: `${cleanStr(modelPembelajaran, MODEL_PEMBELAJARAN_OPTIONS[0])} dengan pendekatan Pembelajaran Mendalam (Berkesadaran, Bermakna, Menggembirakan).`,
-      kemitraanPembelajaran: 'Kolaborasi antarpeserta didik dalam kelompok kecil, bimbingan guru kelas, dan dukungan orang tua untuk penguatan di rumah.',
-      lingkunganBelajar: 'Ruang kelas yang aman, inklusif, tertata untuk kerja kelompok, serta memanfaatkan lingkungan sekitar sekolah.',
-      pemanfaatanDigital: 'Presentasi visual atau media pembelajaran interaktif bila perangkat tersedia, dengan alternatif media cetak dan benda konkret.',
-      kegiatanAwal: `(${menitAwal} menit)\n1. Guru membuka pelajaran dengan salam, doa bersama, dan pengecekan kehadiran.\n2. Guru melakukan apersepsi yang mengaitkan pengalaman sehari-hari siswa dengan topik ${materi || 'hari ini'}.\n3. Guru menyampaikan tujuan pembelajaran dan melakukan asesmen awal singkat.`,
+      pemahamanBermakna: `Memahami ${materi || 'materi ini'} membantu peserta didik menerapkannya secara bijak dan nyata dalam kehidupan sehari-hari di sekolah maupun di rumah.`,
+      pertanyaanPemantik: `1. Pernahkah kalian menjumpai situasi yang berkaitan dengan ${subMateri || 'topik ini'} di sekitar rumah atau sekolah?\n2. Mengapa kita perlu memahami ${subMateri || 'materi ini'} dengan benar?`,
+      modelPembelajaran: cleanStr(modelPembelajaran, MODEL_PEMBELAJARAN_OPTIONS[0]),
+      saranaPrasarana: 'Ruang kelas, papan tulis, spidol, buku teks siswa, lembar LKPD cetak, alat tulis, dan benda konkret di sekitar sekolah.',
+      pemanfaatanDigital: 'Menampilkan gambar/slide materi bila proyektor tersedia; alternatif non-digital menggunakan kartu bergambar cetak dan papan tulis.',
+
+      // Bagian III: Pengalaman Belajar
       tahapMemahami,
       tahapMengaplikasi,
       tahapMerefleksi,
-      rencanaAsesmen,
+
+      // Bagian IV: Asesmen Pembelajaran
+      asesmenAwal,
+      asesmenFormatif,
+      asesmenSumatif,
+
+      // Bagian V: Rubrik Penilaian
       rubrikPenilaian: rubrikDefault,
-      sumberBelajar: sumber,
-      lkpdRingkas: `Judul LKPD: Eksplorasi ${materi || 'Materi Inti'}\nPetunjuk: Kerjakan secara berkelompok, diskusikan setiap langkah, dan tuliskan alasan atas jawaban kalian.\nTugas Utama: Selesaikan latihan penerapan konsep sesuai tujuan pembelajaran dan siapkan presentasi singkat di depan kelas.`
+
+      // Bagian VI: LKPD Siap Cetak & Lampiran
+      lkpdPetunjuk: '1. Tuliskan nama anggota kelompok dan tanggal pada kolom yang tersedia.\n2. Bacalah Bahan Bacaan dengan saksama sebelum menjawab pertanyaan.\n3. Diskusikan setiap langkah bersama kelompok dan tuliskan alasan jawaban dengan rapi.',
+      lkpdAktivitas: `1. Amati dan baca stimulus pada Lampiran Bahan Bacaan tentang ${subMateri || 'topik pembelajaran'}.\n2. Catat informasi penting yang ditemukan bersama anggota kelompok.\n3. Susun hasil diskusi dalam bentuk produk kerja sesuai petunjuk guru.`,
+      lkpdPertanyaan: `1. Apa informasi atau konsep utama yang kalian temukan pada bacaan tentang ${subMateri || 'materi ini'}?\n2. Berikan 2 contoh penerapan nyata dari konsep tersebut dalam kehidupan sehari-hari!\n3. Kesimpulan apa yang dapat kelompok kalian rumuskan?`,
+      lkpdProduk: `Lembar hasil kerja kelompok dan ringkasan simpulan tentang ${subMateri || 'topik pembelajaran'}.`,
+      pengayaan: `Siswa yang telah melampaui KKTP diminta menyusun 1 studi kasus atau contoh persoalan baru terkait ${subMateri || 'materi ini'} beserta penyelesaiannya.`,
+      penyederhanaan: 'Siswa yang memerlukan dukungan diberikan kartu kata kunci, contoh pengerjaan nomor 1 secara terbimbing, dan pendampingan langkah demi langkah.',
+      refleksiGuru: '1. Apakah seluruh langkah pembelajaran dan alokasi waktu berjalan sesuai rencana?\n2. Bagian materi mana yang paling mudah dan paling sulit dipahami peserta didik, serta perbaikan apa yang perlu dilakukan pada pertemuan berikutnya?',
+      refleksiMurid: '1. Hal baru apa yang paling menarik yang kamu pelajari hari ini?\n2. Bagian mana yang masih membuatmu bingung dan ingin kamu tanyakan lagi?',
+      bahanBacaan: `Mengenal ${subMateri || materi || 'Materi Pembelajaran'}\n\nDalam kehidupan sehari-hari di lingkungan sekolah maupun rumah, kita sering menjumpai berbagai peristiwa yang berkaitan dengan ${subMateri || materi || 'topik ini'}. Memahami konsep dasarnya secara runtut membantu kita berpikir lebih teliti, mengambil keputusan yang tepat, serta bekerja sama dengan baik bersama teman.\n\nMelalui kegiatan pengamatan dan diskusi hari ini, peserta didik diajak mencermati contoh nyata, menghubungkan sebab dan akibat, lalu merumuskan simpulan berdasarkan bukti yang ditemukan. (Catatan: Gunakan tombol "Susun Lengkap dengan AI" agar bahan bacaan ini diperkaya menjadi stimulus tematik 150-250 kata yang spesifik sesuai materi).`,
+      glosarium: `1. ${materi || 'Konsep Utama'}: Gagasan pokok yang dipelajari pada pertemuan ini.\n2. KKTP: Kriteria Ketercapaian Tujuan Pembelajaran sebagai acuan ketuntasan belajar.\n3. Refleksi: Kegiatan meninjau kembali proses dan hasil belajar untuk perbaikan diri.`,
+      daftarPustaka: sumber
     }
   };
 }
 
 /**
- * Menormalisasi hasil JSON dari AI atau data form menjadi payload MODUL_AJAR yang konsisten.
+ * Menormalisasi hasil JSON dari AI atau data form menjadi payload MODUL_AJAR 33 bidang yang konsisten.
+ * Tetap kompatibel dengan dokumen Modul Ajar versi lama.
  */
 export function normalizeModulAjarPayload(raw = {}, fallback = {}) {
   const pick = (key, alt = '') => cleanStr(raw[key], cleanStr(fallback[key], alt));
@@ -191,34 +393,70 @@ export function normalizeModulAjarPayload(raw = {}, fallback = {}) {
     rubrik = pick('rubrikPenilaian');
   }
 
+  // Backward compatibility dengan payload lama (rencanaAsesmen, sumberBelajar, lkpdRingkas)
+  const asesmenAwal = pick('asesmenAwal');
+  const asesmenFormatif = pick('asesmenFormatif');
+  const asesmenSumatif = pick('asesmenSumatif');
+  const rencanaAsesmenLama = pick('rencanaAsesmen');
+  const daftarPustaka = pick('daftarPustaka', pick('sumberBelajar'));
+
   return {
     atpId: pick('atpId'),
     noAtp: pick('noAtp'),
     semester: pick('semester', 'I'),
     fase: pick('fase'),
+    pertemuanKe: Number(raw.pertemuanKe || fallback.pertemuanKe || 1) || 1,
+    jumlahPertemuan: Number(raw.jumlahPertemuan || fallback.jumlahPertemuan || 1) || 1,
+    alokasiJp: Number(raw.alokasiJp || fallback.alokasiJp || 2) || 2,
+    totalJpAtp: Number(raw.totalJpAtp || fallback.totalJpAtp || raw.alokasiJp || 2) || 2,
+    totalMenit: Number(raw.totalMenit || fallback.totalMenit || 70) || 70,
+    alokasiWaktu: pick('alokasiWaktu', 'Pertemuan 1 dari 1 (2 JP = 70 menit)'),
+
+    // I. Identifikasi
+    karakteristik: pick('karakteristik'),
+    capaianPembelajaran: pick('capaianPembelajaran'),
+    kompetensiAwal: pick('kompetensiAwal'),
+    dimensiProfil: pick('dimensiProfil', DEFAULT_DIMENSI_PROFIL),
+
+    // II. Desain Pembelajaran
     materi: pick('materi'),
     subMateri: pick('subMateri'),
-    alokasiJp: Number(raw.alokasiJp || fallback.alokasiJp || 0) || 2,
-    jumlahPertemuan: Number(raw.jumlahPertemuan || fallback.jumlahPertemuan || 0) || 1,
-    totalMenit: Number(raw.totalMenit || fallback.totalMenit || 0) || 70,
-    alokasiWaktu: pick('alokasiWaktu', '2 JP (1 Pertemuan, 70 menit)'),
-    dimensiProfil: pick('dimensiProfil', DEFAULT_DIMENSI_PROFIL),
-    modelPembelajaran: pick('modelPembelajaran', MODEL_PEMBELAJARAN_OPTIONS[0]),
-    capaianPembelajaran: pick('capaianPembelajaran'),
     tujuanPembelajaran: pick('tujuanPembelajaran'),
+    peranPertemuan: pick('peranPertemuan'),
     kktp: pick('kktp'),
-    praktikPedagogis: pick('praktikPedagogis'),
-    kemitraanPembelajaran: pick('kemitraanPembelajaran'),
-    lingkunganBelajar: pick('lingkunganBelajar'),
+    pemahamanBermakna: pick('pemahamanBermakna'),
+    pertanyaanPemantik: pick('pertanyaanPemantik'),
+    modelPembelajaran: pick('modelPembelajaran', MODEL_PEMBELAJARAN_OPTIONS[0]),
+    saranaPrasarana: pick('saranaPrasarana', pick('lingkunganBelajar')),
     pemanfaatanDigital: pick('pemanfaatanDigital'),
-    kegiatanAwal: pick('kegiatanAwal'),
+
+    // III. Pengalaman Belajar
     tahapMemahami: pick('tahapMemahami'),
     tahapMengaplikasi: pick('tahapMengaplikasi'),
     tahapMerefleksi: pick('tahapMerefleksi'),
-    rencanaAsesmen: pick('rencanaAsesmen'),
+
+    // IV. Asesmen Pembelajaran
+    asesmenAwal,
+    asesmenFormatif,
+    asesmenSumatif,
+    rencanaAsesmen: rencanaAsesmenLama,
+
+    // V. Rubrik Penilaian
     rubrikPenilaian: rubrik,
-    sumberBelajar: pick('sumberBelajar'),
-    lkpdRingkas: pick('lkpdRingkas')
+
+    // VI. LKPD Siap Cetak & Lampiran
+    lkpdPetunjuk: pick('lkpdPetunjuk'),
+    lkpdAktivitas: pick('lkpdAktivitas'),
+    lkpdPertanyaan: pick('lkpdPertanyaan'),
+    lkpdProduk: pick('lkpdProduk'),
+    lkpdRingkas: pick('lkpdRingkas'),
+    pengayaan: pick('pengayaan'),
+    penyederhanaan: pick('penyederhanaan'),
+    refleksiGuru: pick('refleksiGuru'),
+    refleksiMurid: pick('refleksiMurid'),
+    bahanBacaan: pick('bahanBacaan'),
+    glosarium: pick('glosarium'),
+    daftarPustaka
   };
 }
 

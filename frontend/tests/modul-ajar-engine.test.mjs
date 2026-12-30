@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import {
   buildModulAjarDraftFromAtp,
   extractFaseFromKelas,
+  getAturanKhususMapel,
   hitungEstimasiPertemuan,
+  hitungRencanaPertemuan,
   normalizeModulAjarPayload,
   parseRubrikRows
 } from '../lib/modulAjarEngine.js';
@@ -18,15 +20,28 @@ test('extractFaseFromKelas memetakan kelas 1-6 ke Fase A/B/C', () => {
   assert.equal(extractFaseFromKelas('Kelas 6 A'), 'Fase C');
 });
 
-test('hitungEstimasiPertemuan menghitung menit 35 per JP dan mengikuti pola Jadwal', () => {
+test('hitungRencanaPertemuan membagi JP ATP maks 4 JP/pertemuan dengan total menit terkunci tepat', () => {
+  const r = hitungRencanaPertemuan(6, 4, '2+2', 2);
+  assert.equal(r.totalJpAtp, 6);
+  assert.equal(r.jumlahPertemuan, 3);
+  assert.equal(r.pertemuanKe, 2);
+  assert.equal(r.jpPertemuan, 2);
+  assert.equal(r.totalMenit, 70);
+  assert.equal(r.menitMemahami + r.menitMengaplikasi + r.menitMerefleksi, 70);
+
   const est = hitungEstimasiPertemuan(6, 4, '2+2');
-  assert.equal(est.alokasiJp, 6);
-  assert.equal(est.totalMenit, 210);
   assert.equal(est.jumlahPertemuan, 3);
-  assert.match(est.label, /6 JP \(3 Pertemuan, 210 menit\)/);
+  assert.equal(est.totalMenit, 210);
 });
 
-test('buildModulAjarDraftFromAtp menghasilkan draf Pembelajaran Mendalam lengkap dari Data ATP', () => {
+test('getAturanKhususMapel mengenali mapel khusus SD termasuk KKA dan BAM', () => {
+  assert.equal(getAturanKhususMapel('Koding dan Kecerdasan Artifisial').nama, 'Koding dan Kecerdasan Artifisial');
+  assert.match(getAturanKhususMapel('KKA').aturan, /unplugged/i);
+  assert.equal(getAturanKhususMapel('Budaya Alam Minangkabau').nama, 'Budaya Alam Minangkabau (BAM)');
+  assert.match(getAturanKhususMapel('BAM').aturan, /Bunga Pasang Salido/i);
+});
+
+test('buildModulAjarDraftFromAtp menghasilkan seluruh 6 bagian (33 bidang standar ATS) lengkap', () => {
   const draft = buildModulAjarDraftFromAtp({
     atpItem: {
       id: 'atp-1',
@@ -34,33 +49,44 @@ test('buildModulAjarDraftFromAtp menghasilkan draf Pembelajaran Mendalam lengkap
       tp: 'Peserta didik mampu memahami kronologi sejarah kelahiran Pancasila.',
       kktp: '1. Menyebutkan tokoh perumus Pancasila.\n2. Mengurutkan peristiwa lahirnya Pancasila.',
       materi: 'Sejarah Kelahiran Pancasila',
-      alokasiJp: 4,
+      alokasiJp: 6,
       dimensiProfil: 'Keimanan, Penalaran Kritis, Kolaborasi'
     },
     kelas: 'Kelas 6 A',
     mapel: 'Pendidikan Pancasila',
     semester: 'I',
-    acuanJadwal: { jpPerMinggu: 4, polaPertemuan: '2+2' }
+    acuanJadwal: { jpPerMinggu: 4, polaPertemuan: '2+2' },
+    pertemuanKe: 1
   });
 
-  assert.equal(draft.judul, 'Modul Ajar 1.1: Sejarah Kelahiran Pancasila');
-  assert.equal(draft.payload.fase, 'Fase C');
-  assert.equal(draft.payload.alokasiJp, 4);
-  assert.equal(draft.payload.totalMenit, 140);
-  assert.match(draft.payload.tahapMengaplikasi, /murid yang memerlukan dukungan/i);
-  assert.equal(parseRubrikRows(draft.payload.rubrikPenilaian).length, 3);
+  const p = draft.payload;
+  assert.match(draft.judul, /Modul Ajar 1\.1 \(Ptn 1\/3\): Sejarah Kelahiran Pancasila/);
+  assert.equal(p.fase, 'Fase C');
+  assert.equal(p.pertemuanKe, 1);
+  assert.equal(p.jumlahPertemuan, 3);
+  assert.equal(p.alokasiJp, 2);
+  assert.equal(p.totalMenit, 70);
+
+  // Verifikasi 6 bagian lengkap
+  assert.ok(p.karakteristik && p.kompetensiAwal && p.dimensiProfil);
+  assert.ok(p.peranPertemuan && p.pemahamanBermakna && p.pertanyaanPemantik && p.saranaPrasarana && p.pemanfaatanDigital);
+  assert.match(p.tahapMengaplikasi, /murid yang memerlukan dukungan/i);
+  assert.ok(p.asesmenAwal && p.asesmenFormatif && p.asesmenSumatif);
+  assert.equal(parseRubrikRows(p.rubrikPenilaian).length, 3);
+  assert.ok(p.lkpdPetunjuk && p.lkpdAktivitas && p.lkpdPertanyaan && p.lkpdProduk);
+  assert.ok(p.bahanBacaan && p.pengayaan && p.penyederhanaan && p.refleksiGuru && p.refleksiMurid && p.glosarium && p.daftarPustaka);
 });
 
 test('normalizeModulAjarPayload menormalisasi array rubrik AI dan menghapus em-dash', () => {
   const norm = normalizeModulAjarPayload({
-    alokasiWaktu: '4 JP — 2 Pertemuan',
+    alokasiWaktu: 'Pertemuan 1 — 2 JP',
     rubrikPenilaian: [
       'Pemahaman | Sangat tepat | Tepat | Cukup | Perlu bimbingan',
       { aspek: 'Kerja Sama', skor4: 'Aktif', skor3: 'Baik', skor2: 'Cukup', skor1: 'Pasif' }
     ]
   });
 
-  assert.equal(norm.alokasiWaktu, '4 JP - 2 Pertemuan');
+  assert.equal(norm.alokasiWaktu, 'Pertemuan 1 - 2 JP');
   const rows = parseRubrikRows(norm.rubrikPenilaian);
   assert.equal(rows.length, 2);
   assert.equal(rows[0].aspek, 'Pemahaman');
