@@ -1590,6 +1590,52 @@ dialog[open].carbon-dialog > form {
   justify-content: center;
 }
 
+/* Modal Pratinjau Cetak A4 (seperti dialog pratinjau dokumen resmi) */
+.print-preview-dialog.is-portrait {
+  width: min(920px, calc(100vw - 24px));
+  height: min(92dvh, 880px);
+  max-height: calc(100dvh - 20px);
+}
+
+.print-preview-dialog.is-landscape {
+  width: min(1140px, calc(100vw - 24px));
+  height: min(92dvh, 880px);
+  max-height: calc(100dvh - 20px);
+}
+
+.print-preview-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  background: var(--surface-2);
+  padding: 16px;
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.print-preview-paper {
+  width: 100%;
+  height: 100%;
+  max-width: 860px;
+  background: #ffffff;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.14);
+  overflow: hidden;
+}
+
+.print-preview-dialog.is-landscape .print-preview-paper {
+  max-width: 1080px;
+}
+
+.print-preview-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: #ffffff;
+}
+
 /* Wizard / Sistem Slide Modul Ajar (ringkas & tidak panjang ke bawah) */
 .ma-wizard-stepper {
   display: flex;

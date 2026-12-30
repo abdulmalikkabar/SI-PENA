@@ -17,6 +17,18 @@ export function getGlobalKopSurat() {
   return globalKopSuratDataUrl;
 }
 
+export function resolveKopSuratUrl(config = {}) {
+  const fromCfg = String(config?.kop_surat_data_url || '').trim();
+  if (fromCfg.startsWith('data:image/')) return fromCfg;
+  return globalKopSuratDataUrl;
+}
+
+function extractPrintTitle(html, fallback = 'Pratinjau Dokumen A4') {
+  const m = String(html || '').match(/<title>([\s\S]*?)<\/title>/i);
+  if (!m) return fallback;
+  return m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() || fallback;
+}
+
 function enhancePrintHtml(rawHtml, opts = {}) {
   let html = String(rawHtml || '');
   const isCover = html.includes('cover-outer') || html.includes('cover-sheet');
@@ -35,12 +47,15 @@ function enhancePrintHtml(rawHtml, opts = {}) {
   // Hilangkan header & footer browser (URL, tanggal, judul) dengan @page margin: 0 + padding per halaman
   const cleanPageStyle = `<style id="sipena-clean-print">
     @page { size: A4 ${orientation} !important; margin: 0 !important; }
+    @media screen {
+      html, body { background: #ffffff; margin: 0 !important; padding: ${pagePadding} !important; }
+    }
     @media print {
       ${bodyPadRule}
       .page-sheet, .absen-sheet, .rapor-page { padding: ${pagePadding} !important; box-sizing: border-box !important; }
       html, body { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     }
-    .sipena-kop-banner { width: 100%; text-align: center; margin: 0 0 8px 0; padding-bottom: 4px; border-bottom: 2px solid #111; }
+    .sipena-kop-banner { width: 100%; text-align: center; margin: 0 0 8px 0; padding-bottom: 4px; border-bottom: 2px solid #16294d; }
     .sipena-kop-banner img { width: 100%; max-height: ${isLandscape ? '28mm' : '34mm'}; object-fit: contain; display: block; margin: 0 auto; }
   </style>`;
 
@@ -64,12 +79,7 @@ function enhancePrintHtml(rawHtml, opts = {}) {
   return html;
 }
 
-/**
- * Mencetak dokumen HTML terisolasi melalui iframe tersembunyi dan membersihkan DOM
- * menggunakan event window.onafterprint (tanpa setTimeout(300)).
- */
-export function printHtmlDocument(fullHtml, opts = {}) {
-  const preparedHtml = enhancePrintHtml(fullHtml, opts);
+function printViaHiddenIframe(preparedHtml) {
   if (activePrintIframe && activePrintIframe.parentNode) {
     activePrintIframe.parentNode.removeChild(activePrintIframe);
     activePrintIframe = null;
@@ -113,6 +123,97 @@ export function printHtmlDocument(fullHtml, opts = {}) {
     win.focus();
     win.print();
   });
+}
+
+function openPrintPreviewModal(preparedHtml, opts = {}) {
+  const existing = document.getElementById('sipena-print-preview-dialog');
+  if (existing && existing.parentNode) {
+    if (existing.open) existing.close();
+    existing.parentNode.removeChild(existing);
+  }
+
+  const isLandscape = /size\s*:\s*A4\s+landscape/i.test(preparedHtml);
+  const titleText = opts.title || extractPrintTitle(preparedHtml, 'Pratinjau Dokumen A4');
+
+  const dlg = document.createElement('dialog');
+  dlg.id = 'sipena-print-preview-dialog';
+  dlg.className = `carbon-dialog print-preview-dialog ${isLandscape ? 'is-landscape' : 'is-portrait'}`;
+  dlg.setAttribute('closedby', 'any');
+  dlg.setAttribute('aria-labelledby', 'sipena-pp-title');
+
+  dlg.innerHTML = `
+    <div class="carbon-dialog-head">
+      <h1 id="sipena-pp-title">Pratinjau: ${escapeHtml(titleText)}</h1>
+      <button type="button" id="sipena-pp-x" class="btn btn-ghost btn-sm" aria-label="Tutup pratinjau">&times;</button>
+    </div>
+    <div class="print-preview-stage">
+      <div class="print-preview-paper">
+        <iframe id="sipena-pp-iframe" class="print-preview-frame" title="Pratinjau Dokumen Cetak"></iframe>
+      </div>
+    </div>
+    <div class="carbon-dialog-foot">
+      <button type="button" id="sipena-pp-close" class="btn btn-ghost">Tutup</button>
+      <button type="button" id="sipena-pp-print" class="btn btn-primary">Cetak / Simpan PDF</button>
+    </div>
+  `;
+
+  document.body.appendChild(dlg);
+  const iframe = dlg.querySelector('#sipena-pp-iframe');
+  const printBtn = dlg.querySelector('#sipena-pp-print');
+  const closePreview = () => {
+    if (dlg.open) dlg.close();
+  };
+
+  dlg.addEventListener('close', () => {
+    if (dlg.parentNode) dlg.parentNode.removeChild(dlg);
+  });
+  dlg.querySelector('#sipena-pp-x')?.addEventListener('click', closePreview);
+  dlg.querySelector('#sipena-pp-close')?.addEventListener('click', closePreview);
+
+  if (typeof dlg.showModal === 'function') {
+    dlg.showModal();
+  } else {
+    dlg.setAttribute('open', '');
+  }
+
+  const win = iframe.contentWindow;
+  const doc = win.document;
+  doc.open();
+  doc.write(preparedHtml);
+  doc.close();
+
+  printBtn?.addEventListener('click', () => {
+    const waitImages = Array.from(doc.images || []).map((img) => {
+      if (img.complete) return Promise.resolve();
+      return new Promise((resolve) => {
+        img.addEventListener('load', resolve, { once: true });
+        img.addEventListener('error', resolve, { once: true });
+      });
+    });
+    const waitFonts = doc.fonts && doc.fonts.ready ? doc.fonts.ready : Promise.resolve();
+    Promise.all([waitFonts, ...waitImages]).then(() => {
+      win.focus();
+      win.print();
+    });
+  });
+}
+
+/**
+ * Menampilkan Pratinjau Cetak A4 di browser, lalu mencetak langsung dari iframe pratinjau.
+ * Di lingkungan headless/test tanpa <dialog>, otomatis memakai jalur iframe tersembunyi + onafterprint.
+ */
+export function printHtmlDocument(fullHtml, opts = {}) {
+  const preparedHtml = enhancePrintHtml(fullHtml, opts);
+  const canShowPreview =
+    !opts?.directPrint &&
+    typeof HTMLDialogElement !== 'undefined' &&
+    typeof document.getElementById === 'function';
+
+  if (canShowPreview) {
+    openPrintPreviewModal(preparedHtml, opts);
+    return;
+  }
+  printViaHiddenIframe(preparedHtml);
 }
 
 function formatAkhirBulanIndo(tahun, bulan, detailHari = []) {

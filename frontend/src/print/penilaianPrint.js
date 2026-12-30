@@ -1,7 +1,19 @@
 import { escapeHtml } from '../lib/ui.js';
-import { printHtmlDocument } from './absenPrint.js';
+import { printHtmlDocument, resolveKopSuratUrl } from './absenPrint.js';
 
 function renderKopPenilaian(config = {}, judulDokumen = '', subJudul = '') {
+  const kopUrl = resolveKopSuratUrl(config);
+  if (kopUrl) {
+    return `
+      <div class="sipena-kop-banner" style="margin-bottom:3mm;">
+        <img src="${kopUrl}" alt="Kop Surat Sekolah">
+      </div>
+      <div style="text-align:center;margin:0 0 3mm 0;">
+        <div class="kop-judul">${escapeHtml(judulDokumen)}</div>
+        ${subJudul ? `<div class="kop-sub">${escapeHtml(subJudul)}</div>` : ''}
+      </div>
+    `;
+  }
   const namaSekolah = config.nama_sekolah || 'SDN 15 BUNGA PASANG';
   const alamatSekolah = config.alamat_sekolah || 'JL. BUNGA PASANG I';
   const npsn = config.npsn || '10302160';

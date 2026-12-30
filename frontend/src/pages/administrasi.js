@@ -101,6 +101,8 @@ export function renderAdministrasiPage(container, appState) {
   let selectedMapel = mapelMeta[0] ? (mapelMeta[0].mapel_db_gtk || mapelMeta[0].nama_cetak_pts) : 'Matematika';
   let filterJenisDok = '';
   let filterMapelDok = '';
+  let filterTpDok = '';
+  let filterSemDok = sem;
   let activeTab = 'perangkat';
 
   let dokList = [];
@@ -269,7 +271,7 @@ export function renderAdministrasiPage(container, appState) {
           kelas: selectedKelas,
           mapel: dokMapelSel.value,
           tahunPelajaran: tp,
-          semester: sem
+          semester: filterSemDok
         }),
         callApi('getProtaPromesData', {
           kelas: selectedKelas,
@@ -281,9 +283,9 @@ export function renderAdministrasiPage(container, appState) {
       acuanJadwalCache = res?.acuanJadwal || null;
 
       if (ppRes) {
-        const kalSem = sem === 'II' ? ppRes.kalenderSem2 : ppRes.kalenderSem1;
+        const kalSem = filterSemDok === 'II' ? ppRes.kalenderSem2 : ppRes.kalenderSem1;
         promesVmCache = buildPromesViewModel({
-          semester: sem,
+          semester: filterSemDok,
           atpItems: atpOptionsCache,
           jadwalMapelAcuan: ppRes.jadwalMapelAcuan || acuanJadwalCache,
           kalenderSemester: kalSem
@@ -308,7 +310,7 @@ export function renderAdministrasiPage(container, appState) {
         const jjmInfo = acuanJadwalCache?.jpPerMinggu
           ? `Tersinkron Promes & Jadwal (${acuanJadwalCache.jpPerMinggu} JP/mg, pola ${acuanJadwalCache.polaPertemuan || '-'}).`
           : 'Alokasi waktu dihitung otomatis (1 JP = 35 menit).';
-        if (infoEl) infoEl.textContent = `${atpOptionsCache.length} TP tersedia di Semester ${sem}. ${jjmInfo}`;
+        if (infoEl) infoEl.textContent = `${atpOptionsCache.length} TP tersedia di Semester ${filterSemDok}. ${jjmInfo}`;
       }
     } catch (err) {
       atpOptionsCache = [];
@@ -368,7 +370,7 @@ export function renderAdministrasiPage(container, appState) {
               </button>
             </div>
             <div class="field" style="margin-bottom:8px;">
-              <label for="ma-atp-sel">Pilih TP dari Data ATP (Semester ${escapeHtml(sem)})</label>
+              <label for="ma-atp-sel">Pilih TP dari Data ATP (Semester ${escapeHtml(filterSemDok)})</label>
               <select id="ma-atp-sel" style="background:var(--canvas);"></select>
               <div id="ma-atp-info" class="field-hint">Memuat Data ATP...</div>
             </div>
@@ -762,7 +764,7 @@ export function renderAdministrasiPage(container, appState) {
           atpItem: picked,
           kelas: selectedKelas,
           mapel: dokMapelSel.value,
-          semester: sem,
+          semester: filterSemDok,
           acuanJadwal: acuanJadwalCache,
           promesSchedule: currentPromesSchedule,
           modelPembelajaran: dokDynamicSlot.querySelector('#ma-model')?.value,
@@ -794,7 +796,7 @@ export function renderAdministrasiPage(container, appState) {
             kelas: selectedKelas,
             mapel: dokMapelSel.value,
             tahunPelajaran: tp,
-            semester: sem,
+            semester: filterSemDok,
             atpItem: picked,
             acuanJadwal: acuanJadwalCache,
             promesSchedule: currentPromesSchedule,
@@ -858,7 +860,7 @@ export function renderAdministrasiPage(container, appState) {
                 kelas: selectedKelas,
                 mapel: dokMapelSel.value,
                 tahunPelajaran: tp,
-                semester: sem,
+                semester: filterSemDok,
                 atpItem: picked,
                 acuanJadwal: acuanJadwalCache,
                 promesSchedule: sch,
@@ -876,7 +878,7 @@ export function renderAdministrasiPage(container, appState) {
                 atpItem: picked,
                 kelas: selectedKelas,
                 mapel: dokMapelSel.value,
-                semester: sem,
+                semester: filterSemDok,
                 acuanJadwal: acuanJadwalCache,
                 promesSchedule: sch,
                 modelPembelajaran: modelDipilih,
@@ -901,7 +903,7 @@ export function renderAdministrasiPage(container, appState) {
                   id: existing ? existing.id : '',
                   jenisDok: 'MODUL_AJAR',
                   tahunPelajaran: tp,
-                  semester: sem,
+                  semester: filterSemDok,
                   kelas: selectedKelas,
                   mapel: dokMapelSel.value,
                   judul: judulFinal || `Modul Ajar ${picked.noAtp || ''} (Ptn ${ptnKe}/${totalPtn})`,
@@ -1156,42 +1158,68 @@ export function renderAdministrasiPage(container, appState) {
 
   /* Tab 1: Perangkat Pembelajaran */
   function renderPerangkatTab() {
-    const filtered = dokList.filter((d) =>
+    const byJenisAndMapel = dokList.filter((d) =>
       (!filterJenisDok || d.jenisDok === filterJenisDok) &&
       (!filterMapelDok || d.mapel === filterMapelDok)
+    );
+
+    const tpOptionsMap = new Map();
+    for (const d of byJenisAndMapel) {
+      const noAtp = String(d.payload?.noAtp || '').trim();
+      if (!noAtp || tpOptionsMap.has(noAtp)) continue;
+      const materi = String(d.payload?.materi || d.payload?.tujuanPembelajaran || '').trim();
+      tpOptionsMap.set(noAtp, materi ? `${noAtp} - ${materi.slice(0, 48)}` : `TP ${noAtp}`);
+    }
+    const tpOptions = Array.from(tpOptionsMap.entries()).sort((a, b) => a[0].localeCompare(b[0], 'id', { numeric: true }));
+    if (filterTpDok && !tpOptionsMap.has(filterTpDok)) {
+      filterTpDok = '';
+    }
+
+    const filtered = byJenisAndMapel.filter((d) =>
+      !filterTpDok || String(d.payload?.noAtp || '').trim() === filterTpDok
     );
     const modulAjarList = filtered.filter((d) => d.jenisDok === 'MODUL_AJAR');
     const uniqueMapelsInDok = Array.from(new Set(dokList.map((d) => d.mapel).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'id'));
 
     stageSlot.innerHTML = `
-      <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px;">
-        <div style="display:flex;flex-wrap:wrap;gap:12px;flex:1 1 320px;">
-          <div class="field" style="min-width:190px;flex:1 1 190px;">
-            <label for="adm-filter-jenis">Saring Jenis Dokumen</label>
+      <div class="panel" style="margin-bottom:16px;display:flex;flex-direction:column;gap:12px;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;">
+          <div class="field">
+            <label for="adm-filter-sem">Semester</label>
+            <select id="adm-filter-sem">
+              <option value="I" ${filterSemDok === 'I' ? 'selected' : ''}>Semester I (Ganjil)</option>
+              <option value="II" ${filterSemDok === 'II' ? 'selected' : ''}>Semester II (Genap)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="adm-filter-jenis">Jenis Dokumen</label>
             <select id="adm-filter-jenis">
               <option value="">Semua Jenis (${dokList.length})</option>
               ${JENIS_DOK_LIST.map(j => `<option value="${j.value}" ${filterJenisDok === j.value ? 'selected' : ''}>${escapeHtml(j.label)}</option>`).join('')}
             </select>
           </div>
-          <div class="field" style="min-width:190px;flex:1 1 190px;">
-            <label for="adm-filter-mapel">Saring Mata Pelajaran</label>
+          <div class="field">
+            <label for="adm-filter-mapel">Mata Pelajaran</label>
             <select id="adm-filter-mapel">
               <option value="">Semua Mapel</option>
               ${uniqueMapelsInDok.map(m => `<option value="${escapeHtml(m)}" ${filterMapelDok === m ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
             </select>
           </div>
+          <div class="field">
+            <label for="adm-filter-tp">TP / No. ATP</label>
+            <select id="adm-filter-tp">
+              <option value="">Semua TP (${tpOptions.length})</option>
+              ${tpOptions.map(([kode, label]) => `<option value="${escapeHtml(kode)}" ${filterTpDok === kode ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}
+            </select>
+          </div>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
           ${modulAjarList.length > 0 ? `
             <button type="button" id="btn-print-bundel-ma" class="btn btn-secondary btn-sm">
               ${iconSvg('print')}
               <span>Cetak Bundel Modul (${modulAjarList.length})</span>
             </button>
           ` : ''}
-          <button type="button" id="btn-goto-protapromes" class="btn btn-tertiary btn-sm">
-            ${iconSvg('print')}
-            <span>Prota &amp; Promes</span>
-          </button>
           ${canEditTeaching ? `
             <button type="button" id="btn-new-dok" class="btn btn-primary btn-sm">
               ${iconSvg('plus')}
@@ -1203,8 +1231,8 @@ export function renderAdministrasiPage(container, appState) {
 
       ${filtered.length === 0 ? `
         <div class="state-box">
-          <div class="state-box-title">Belum ada perangkat ajar di ${escapeHtml(selectedKelas)}</div>
-          <p class="state-box-desc">Susun Modul Ajar, Remedial, atau Refleksi di sini. Prota &amp; Promes tersedia otomatis pada tab 3.</p>
+          <div class="state-box-title">Belum ada perangkat ajar di ${escapeHtml(selectedKelas)} (Semester ${escapeHtml(filterSemDok)})</div>
+          <p class="state-box-desc">Susun Modul Ajar, Remedial, atau Refleksi melalui tombol Buat Dokumen di atas.</p>
         </div>
       ` : `
         <div tabindex="0" role="region" aria-label="Tabel perangkat pembelajaran" class="table-wrapper mobile-card-table">
@@ -1245,13 +1273,26 @@ export function renderAdministrasiPage(container, appState) {
       `}
     `;
 
+    stageSlot.querySelector('#adm-filter-sem')?.addEventListener('change', (e) => {
+      filterSemDok = e.target.value;
+      filterTpDok = '';
+      loadAllAdministrasi();
+    });
+
     stageSlot.querySelector('#adm-filter-jenis').addEventListener('change', (e) => {
       filterJenisDok = e.target.value;
+      filterTpDok = '';
       renderPerangkatTab();
     });
 
     stageSlot.querySelector('#adm-filter-mapel')?.addEventListener('change', (e) => {
       filterMapelDok = e.target.value;
+      filterTpDok = '';
+      renderPerangkatTab();
+    });
+
+    stageSlot.querySelector('#adm-filter-tp')?.addEventListener('change', (e) => {
+      filterTpDok = e.target.value;
       renderPerangkatTab();
     });
 
@@ -1260,7 +1301,7 @@ export function renderAdministrasiPage(container, appState) {
         list: modulAjarList,
         kelas: selectedKelas,
         mapelFilter: filterMapelDok,
-        semester: sem,
+        semester: filterSemDok,
         tahunPelajaran: tp,
         config: cfg,
         namaGuru: user.nama || '.........................',
@@ -1269,7 +1310,6 @@ export function renderAdministrasiPage(container, appState) {
       });
     });
 
-    stageSlot.querySelector('#btn-goto-protapromes')?.addEventListener('click', () => switchTab('protapromes'));
     stageSlot.querySelector('#btn-new-dok')?.addEventListener('click', () => openDokModal(null));
     stageSlot.querySelectorAll('.btn-print-dok').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1627,7 +1667,7 @@ export function renderAdministrasiPage(container, appState) {
     `;
     try {
       const [dokRes, jwRes, invRes, rosRes] = await Promise.all([
-        callApi('getDokumenPembelajaran', { tahunPelajaran: tp, semester: sem, kelas: selectedKelas }),
+        callApi('getDokumenPembelajaran', { tahunPelajaran: tp, semester: filterSemDok, kelas: selectedKelas }),
         callApi('getJadwalPiket', { tahunPelajaran: tp, kelas: selectedKelas }),
         callApi('getInventarisKelas', { tahunPelajaran: tp, kelas: selectedKelas }),
         callApi('getRosterByKelas', { kelas: selectedKelas })
@@ -1685,7 +1725,7 @@ export function renderAdministrasiPage(container, appState) {
         id: container.querySelector('#dok-f-id').value.trim(),
         jenisDok: jenis,
         tahunPelajaran: tp,
-        semester: sem,
+        semester: filterSemDok,
         kelas: selectedKelas,
         mapel: dokMapelSel.value,
         judul,
@@ -1724,7 +1764,7 @@ export function renderAdministrasiPage(container, appState) {
           id: container.querySelector('#dok-f-id').value.trim(),
           jenisDok: jenis,
           tahunPelajaran: tp,
-          semester: sem,
+          semester: filterSemDok,
           kelas: selectedKelas,
           mapel: dokMapelSel.value,
           judul: container.querySelector('#dok-f-judul').value.trim(),

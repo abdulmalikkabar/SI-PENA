@@ -1,10 +1,19 @@
 import { escapeHtml } from '../lib/ui.js';
-import { printHtmlDocument } from './absenPrint.js';
+import { printHtmlDocument, resolveKopSuratUrl } from './absenPrint.js';
 import { parseRubrikRows } from '../../lib/modulAjarEngine.js';
 import { resolveOfficialCpForAtp } from '../../lib/cpCatalog046.js';
 import { naturalCompareNoAtp } from '../../lib/atpEngine.js';
 
 function kopSekolahHtml(config = {}, subTitle = '') {
+  const kopUrl = resolveKopSuratUrl(config);
+  if (kopUrl) {
+    return `
+      <div class="sipena-kop-banner" style="margin-bottom:3mm;">
+        <img src="${kopUrl}" alt="Kop Surat Sekolah">
+      </div>
+      ${subTitle ? `<div style="text-align:center;font-size:11pt;font-weight:700;margin:0 0 3mm 0;color:#16294d;">${escapeHtml(subTitle)}</div>` : ''}
+    `;
+  }
   const nama = config.nama_sekolah || 'SDN 15 BUNGA PASANG';
   const alamat = config.alamat_sekolah || 'JL. BUNGA PASANG I';
   const npsn = config.npsn || '10302160';
