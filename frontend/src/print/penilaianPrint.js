@@ -1,3 +1,4 @@
+import { hitungPeringkatSemester, halamanRekap } from '../../lib/rekapMapel.js';
 import { escapeHtml } from '../lib/ui.js';
 import { printHtmlDocument, resolveKopSuratUrl } from './absenPrint.js';
 
@@ -67,7 +68,7 @@ function renderTtdPenilaian({ kepsek = null, user = null, waliKelas = null, labe
   `;
 }
 
-function basePrintShell({ title, orientation = 'portrait', bodyHtml }) {
+function basePrintShell({ title, orientation = 'portrait', bodyHtml, extraCss = '' }) {
   const margin = orientation === 'landscape' ? '9mm 10mm' : '11mm 13mm';
   return `<!doctype html>
 <html lang="id">
@@ -176,6 +177,7 @@ function basePrintShell({ title, orientation = 'portrait', bodyHtml }) {
     }
     .ttd-space { height: 14mm; }
     .ttd-name { font-weight: 700; text-decoration: underline; }
+    ${extraCss}
   </style>
 </head>
 <body>
@@ -762,36 +764,59 @@ export function printRekapNilaiAkademik({
   user = null,
   kepsek = null
 }) {
-  const bodyHtml = `
-    ${renderKopPenilaian(config, 'REKAPITULASI NILAI AKHIR SEMESTER (FORMAT NILAI_AKADEMIK)', `Kelas ${kelas} | Semester ${semester} Tahun Pelajaran ${tahunPelajaran}`)}
-    <table class="p-tbl">
-      <thead>
-        <tr>
-          <th style="width:9mm;">No</th>
-          <th style="width:24mm;">NISN</th>
-          <th style="width:52mm;">Nama Peserta Didik</th>
-          ${kodeColumns.map(k => `<th>${escapeHtml(k)}</th>`).join('')}
-        </tr>
-      </thead>
-      <tbody>
-        ${rows.map((r, i) => `
+  const hasil = hitungPeringkatSemester(rows, kodeColumns);
+  const pages = halamanRekap(hasil);
+  const label = `Kelas ${String(kelas).replace(/^kelas\s*/i, '')} | Semester ${semester} | Tahun Pelajaran ${tahunPelajaran}`;
+  const desimal = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const bodyHtml = pages.map(({ awal, siswa }, index) => `
+    <section class="page-sheet">
+      ${renderKopPenilaian(config, 'REKAPITULASI NILAI AKHIR SEMESTER', label + (pages.length > 1 ? ` | Halaman ${index+1} dari ${pages.length}` : ''))}
+      <table class="p-tbl">
+        <colgroup>
+          <col style="width:8mm"><col style="width:22mm"><col style="width:55mm">
+          ${kodeColumns.map(() => '<col>').join('')}
+          <col style="width:14mm"><col style="width:17mm"><col style="width:18mm">
+        </colgroup>
+        <thead><tr>
+          <th scope="col">No.</th><th scope="col">NISN</th><th scope="col">Nama Peserta Didik</th>
+          ${kodeColumns.map(k => `<th scope="col">${escapeHtml(k)}</th>`).join('')}
+          <th scope="col">Total</th><th scope="col">Rata-rata</th><th scope="col">Peringkat</th>
+        </tr></thead>
+        <tbody>${siswa.map((r, i) => `
           <tr>
-            <td class="c">${i + 1}</td>
-            <td class="c mono">${escapeHtml(r.nisn || '-')}</td>
-            <td>${escapeHtml(r.nama)}</td>
-            ${kodeColumns.map(k => `<td class="c mono">${r.scores[k] !== '' ? r.scores[k] : '-'}</td>`).join('')}
-          </tr>
-        `).join('')}
-      </tbody>
-    </table>
-    ${renderTtdPenilaian({ kepsek, user, labelKanan: 'Operator / Wali Kelas' })}
-  `;
-
+            <td>${awal+i+1}</td><td>${escapeHtml(r.nisn || '-')}</td>
+            <th scope="row">${escapeHtml(r.nama)}</th>
+            ${kodeColumns.map(k => `<td>${escapeHtml(r.scores[k] === '' ? '-' : r.scores[k] ?? '-')}</td>`).join('')}
+            <td class="b">${r.total ?? '-'}</td>
+            <td class="b">${r.rata === null ? '-' : desimal.format(r.rata)}</td>
+            <td class="b" data-rank="${r.peringkat ?? ''}">${r.peringkat ?? '-'}</td>
+          </tr>`).join('')}</tbody>
+      </table>
+      ${hasil.some(r => !r.lengkap) ? '<p>Total dan rata-rata dihitung dari nilai yang terisi. Peringkat hanya untuk peserta didik dengan nilai lengkap.</p>' : ''}
+      ${index === pages.length - 1 ? renderTtdPenilaian({ kepsek, user, labelKanan: 'Operator / Wali Kelas' }) : ''}
+    </section>`).join('');
   printHtmlDocument(basePrintShell({
-    title: `Rekap Nilai Akademik - ${kelas}`,
-    orientation: 'landscape',
-    bodyHtml
-  }));
+    title: `Rekap Nilai Akhir Semester ${semester} - ${kelas} - ${tahunPelajaran}`,
+    orientation: 'landscape', bodyHtml,
+    extraCss: `
+      .page-sheet { width:297mm; padding:8mm 10mm; margin:auto; line-height:1.15; }
+      .page-sheet:not(:last-child) { break-after:page; }
+      .page-sheet .sipena-kop-banner img { max-height:21mm; }
+      .page-sheet .kop-judul { margin-top:0; }
+      .page-sheet table.p-tbl :is(th,td) { padding:.48mm .55mm; height:5mm; font-size:8pt; text-align:center; font-variant-numeric:tabular-nums; border-color:#566477; }
+      .page-sheet table.p-tbl thead th { height:6.5mm; font-size:7.5pt; color:#16294d; }
+      .page-sheet table.p-tbl tbody th { text-align:left; padding-left:1.2mm; font-weight:400; }
+      .page-sheet tr { break-inside:avoid; }
+      .page-sheet tbody tr:nth-child(even) { background:#f4f6f9; }
+      td[data-rank="1"] { background:#ffdf75; color:#523700; }
+      td[data-rank="2"] { background:#d6e0eb; color:#213650; }
+      td[data-rank="3"] { background:#efbb92; color:#572905; }
+      .page-sheet p { margin:1.2mm 0 0; font-size:7.5pt; }
+      .page-sheet .ttd-pair { margin-top:4mm; font-size:8pt; }
+      .page-sheet .ttd-space { height:11mm; }
+      @media screen { .page-sheet + .page-sheet { border-top:1px solid #bbb; } }
+    `
+  }), { skipKop: true });
 }
 
 export function printRekapPortofolio({
