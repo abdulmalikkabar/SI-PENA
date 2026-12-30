@@ -1,4 +1,4 @@
-import { callApi } from '../lib/api.js';
+import { callApi, invalidateReadCache } from '../lib/api.js';
 import { escapeHtml, openModal, iconSvg, announcePolite } from '../lib/ui.js';
 import {
   printDaftarTp,
@@ -1922,7 +1922,10 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
     loadAllBundle();
   });
 
-  container.querySelector('#pnl-reload-btn').addEventListener('click', loadAllBundle);
+  container.querySelector('#pnl-reload-btn').addEventListener('click', () => {
+    invalidateReadCache();
+    loadAllBundle();
+  });
 
   container.querySelectorAll('.btn-close-nhcol').forEach(b => b.addEventListener('click', () => nhDialog.close()));
 

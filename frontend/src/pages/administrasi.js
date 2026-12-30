@@ -1,4 +1,4 @@
-import { callApi } from '../lib/api.js';
+import { callApi, invalidateReadCache } from '../lib/api.js';
 import { escapeHtml, openModal, iconSvg, announcePolite } from '../lib/ui.js';
 import { printDokumenPembelajaran, printJadwalKelas, printInventarisKelas } from '../print/admPrint.js';
 import { renderJadwalPelajaranPanel } from './jadwalPelajaranPanel.js';
@@ -884,7 +884,10 @@ export function renderAdministrasiPage(container, appState) {
     loadAllAdministrasi();
   });
 
-  container.querySelector('#adm-reload-btn').addEventListener('click', loadAllAdministrasi);
+  container.querySelector('#adm-reload-btn').addEventListener('click', () => {
+    invalidateReadCache();
+    loadAllAdministrasi();
+  });
   container.querySelectorAll('.btn-close-dok').forEach(b => b.addEventListener('click', () => dokDialog.close()));
 
   dokJenisSel.addEventListener('change', () => {
