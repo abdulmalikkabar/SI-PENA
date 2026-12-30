@@ -9,8 +9,6 @@ const HARI_6 = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
 const JENIS_DOK_LIST = [
   { value: 'MODUL_AJAR', label: 'Modul Ajar Pembelajaran Mendalam' },
-  { value: 'PROTA', label: 'Program Tahunan (Prota)' },
-  { value: 'PROMES', label: 'Program Semester (Promes 6 Hari)' },
   { value: 'REMEDIAL_PENGAYAAN', label: 'Program Remedial & Pengayaan' },
   { value: 'REFLEKSI', label: 'Refleksi Pembelajaran Semester' }
 ];
@@ -430,18 +428,24 @@ export function renderAdministrasiPage(container, appState) {
             ${JENIS_DOK_LIST.map(j => `<option value="${j.value}" ${filterJenisDok === j.value ? 'selected' : ''}>${escapeHtml(j.label)}</option>`).join('')}
           </select>
         </div>
-        ${canEditTeaching ? `
-          <button type="button" id="btn-new-dok" class="btn btn-primary btn-sm">
-            ${iconSvg('plus')}
-            <span>Buat Dokumen Baru</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="btn-goto-protapromes" class="btn btn-tertiary btn-sm">
+            ${iconSvg('print')}
+            <span>Buka &amp; Cetak Prota / Promes Otomatis</span>
           </button>
-        ` : ''}
+          ${canEditTeaching ? `
+            <button type="button" id="btn-new-dok" class="btn btn-primary btn-sm">
+              ${iconSvg('plus')}
+              <span>Buat Modul / Remedial / Refleksi</span>
+            </button>
+          ` : ''}
+        </div>
       </div>
 
       ${filtered.length === 0 ? `
         <div class="state-box">
-          <div class="state-box-title">Belum ada perangkat pembelajaran tersimpan di ${escapeHtml(selectedKelas)}</div>
-          <p class="state-box-desc">Klik tombol Buat Dokumen Baru untuk menyusun Modul Ajar Pembelajaran Mendalam, Prota, Promes 6 Hari, Program Remedial, atau Refleksi Semester.</p>
+          <div class="state-box-title">Belum ada Modul Ajar, Remedial, atau Refleksi tersimpan di ${escapeHtml(selectedKelas)}</div>
+          <p class="state-box-desc">Prota dan Promes sudah otomatis tersedia siap cetak pada tab <strong>3. Prota &amp; Promes</strong>. Gunakan tombol di atas untuk menyusun Modul Ajar, Program Remedial &amp; Pengayaan, atau Refleksi Semester.</p>
         </div>
       ` : `
         <div tabindex="0" role="region" aria-label="Tabel perangkat pembelajaran" class="table-wrapper">
@@ -487,6 +491,7 @@ export function renderAdministrasiPage(container, appState) {
       renderPerangkatTab();
     });
 
+    stageSlot.querySelector('#btn-goto-protapromes')?.addEventListener('click', () => switchTab('protapromes'));
     stageSlot.querySelector('#btn-new-dok')?.addEventListener('click', () => openDokModal(null));
     stageSlot.querySelectorAll('.btn-print-dok').forEach((btn) => {
       btn.addEventListener('click', () => {
