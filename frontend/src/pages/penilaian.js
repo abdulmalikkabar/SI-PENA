@@ -268,11 +268,29 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
   ];
 
   container.innerHTML = `
-    <div class="page-header">
-      <div>
-        <h1 class="page-title">Penilaian &amp; Asesmen</h1>
+    <div class="pnl-top-bar" aria-label="Navigasi dan pemilih kelas mata pelajaran">
+      <div class="pnl-top-controls">
+        <h1 class="page-title pnl-title">Penilaian</h1>
+        <select id="pnl-kelas-sel" aria-label="Rombel atau Kelas" class="pnl-sel-kelas">
+          ${kelasList.map(k => `<option value="${escapeHtml(k)}" ${k === selectedKelas ? 'selected' : ''}>${escapeHtml(k)}</option>`).join('')}
+        </select>
+        <select id="pnl-mapel-sel" aria-label="Muatan Pelajaran" class="pnl-sel-mapel">
+          ${initialMapelList.map(m => {
+            const val = m.mapel_db_gtk || m.nama_cetak_pts;
+            return `<option value="${escapeHtml(val)}" ${val === selectedMapel ? 'selected' : ''}>[${escapeHtml(m.kategori_pts)}] ${escapeHtml(m.nama_cetak_pts)}</option>`;
+          }).join('')}
+        </select>
+        <div id="pnl-access-badge" class="pnl-badge-slot"></div>
       </div>
-      <div class="page-actions">
+      <div class="pnl-top-actions">
+        <button type="button" id="pnl-print-blanko-all" class="btn btn-secondary btn-sm">
+          ${iconSvg('print')}
+          <span>Bundel 5 Blanko</span>
+        </button>
+        <button type="button" id="pnl-reload-btn" class="btn btn-ghost btn-sm" title="Muat ulang data">
+          ${iconSvg('refresh')}
+          <span>Muat Ulang</span>
+        </button>
         <a href="#rapor-pts" class="btn btn-tertiary btn-sm">Rapor PTS</a>
         <a href="#erapor" class="btn btn-ghost btn-sm">Feeder e-Rapor</a>
       </div>
@@ -280,38 +298,7 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
 
     <div id="pnl-banner-slot" aria-live="polite"></div>
 
-    <div class="toolbar-row" aria-label="Pemilih Kelas dan Mata Pelajaran">
-      <div class="field">
-        <label for="pnl-kelas-sel">Rombel / Kelas</label>
-        <select id="pnl-kelas-sel">
-          ${kelasList.map(k => `<option value="${escapeHtml(k)}" ${k === selectedKelas ? 'selected' : ''}>${escapeHtml(k)}</option>`).join('')}
-        </select>
-      </div>
-
-      <div class="field" style="flex:2 1 260px;">
-        <label for="pnl-mapel-sel">Muatan Pelajaran</label>
-        <select id="pnl-mapel-sel">
-          ${initialMapelList.map(m => {
-            const val = m.mapel_db_gtk || m.nama_cetak_pts;
-            return `<option value="${escapeHtml(val)}" ${val === selectedMapel ? 'selected' : ''}>[${escapeHtml(m.kategori_pts)}] ${escapeHtml(m.nama_cetak_pts)}</option>`;
-          }).join('')}
-        </select>
-      </div>
-
-      <div id="pnl-access-badge" style="display:flex;align-items:center;min-height:44px;"></div>
-
-      <button type="button" id="pnl-print-blanko-all" class="btn btn-secondary">
-        ${iconSvg('print')}
-        <span>Cetak Bundel 5 Blanko</span>
-      </button>
-
-      <button type="button" id="pnl-reload-btn" class="btn btn-ghost">
-        ${iconSvg('refresh')}
-        <span>Muat Ulang</span>
-      </button>
-    </div>
-
-    <div class="carbon-tabs" role="tablist" aria-label="Tahapan Penilaian Mata Pelajaran" style="margin-top:16px;">
+    <div class="carbon-tabs pnl-tabs" role="tablist" aria-label="Tahapan Penilaian Mata Pelajaran">
       ${tabDefs.map((t) => {
         const isSel = t.id === activeTab;
         return `
@@ -1208,20 +1195,29 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
     const kktp = Number(rekapBundle.kktpMin || 70);
     const dirtyCount = Object.keys(dirtyPtsMap).length;
 
+    const ptsSummaryText = setting.modePts === 'MODE_1_MURNI_PTS'
+      ? 'Murni 100% Ujian PTS'
+      : `Gabungan ${setting.bobotHarianPts ?? 50}% Harian + ${setting.bobotUjianPts ?? 50}% Ujian PTS`;
+
     stageSlot.innerHTML = `
-      <form id="pts-setting-form" class="panel" style="margin-bottom:20px;">
-        <div class="section-head">
-          <div>
-            <h2 class="section-title">Rumus Dual-Mode Nilai Rapor PTS (${escapeHtml(selectedKelas)} - ${escapeHtml(selectedMapel)})</h2>
-            <p class="section-desc">Pilih perhitungan murni 100% ujian PTS atau gabungan bobot Rerata Harian PTS dengan Ujian PTS (pembulatan bilangan bulat half-up).</p>
+      <details class="pnl-formula-disclosure">
+        <summary class="pnl-formula-summary">
+          <span><strong>Rumus PTS:</strong> ${escapeHtml(ptsSummaryText)}</span>
+          <span class="pnl-formula-toggle">Atur Rumus</span>
+        </summary>
+        <form id="pts-setting-form" class="pnl-formula-body">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">Rumus Dual-Mode Nilai Rapor PTS (${escapeHtml(selectedKelas)} - ${escapeHtml(selectedMapel)})</h2>
+              <p class="section-desc">Pilih perhitungan murni 100% ujian PTS atau gabungan bobot Rerata Harian PTS dengan Ujian PTS (pembulatan bilangan bulat half-up).</p>
+            </div>
+            ${user.role === 'ADMIN' ? `
+              <label class="checkbox-row" for="pts-kunci-admin">
+                <input type="checkbox" id="pts-kunci-admin" ${setting.dikunciAdmin ? 'checked' : ''}>
+                <span><strong>Kunci Periode (Operator)</strong></span>
+              </label>
+            ` : ''}
           </div>
-          ${user.role === 'ADMIN' ? `
-            <label class="checkbox-row" for="pts-kunci-admin">
-              <input type="checkbox" id="pts-kunci-admin" ${setting.dikunciAdmin ? 'checked' : ''}>
-              <span><strong>Kunci Periode (Operator)</strong></span>
-            </label>
-          ` : ''}
-        </div>
 
         <div class="field" style="margin-top:12px;">
           <label for="set-mode-pts">Mode Rumus Nilai Rapor PTS</label>
@@ -1254,11 +1250,12 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
         </div>
 
         ${(editable || user.role === 'ADMIN') ? `
-          <div style="margin-top:16px;display:flex;justify-content:flex-end;">
+          <div style="margin-top:12px;display:flex;justify-content:flex-end;">
             <button type="submit" id="btn-save-pts-setting" class="btn btn-secondary btn-sm">Simpan Rumus PTS</button>
           </div>
         ` : ''}
-      </form>
+        </form>
+      </details>
 
       <div class="panel">
         <div class="section-head">
@@ -1531,20 +1528,32 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
     const savedWeights = setting.bobotSas ?? [50, 0, 50];
     const presets = ['50/0/50', '60/20/20', '50/25/25', '40/30/30', '70/10/20', '100/0/0'];
 
+    const metodeLabelMap = {
+      RATA_RATA: 'Rata-rata Harian',
+      BOBOT_TP: 'Bobot per TP',
+      PERSEN_TUNTAS_TP: 'Persen Tuntas TP'
+    };
+    const sasSummaryText = `${metodeLabelMap[setting.metodeSas] || 'Rata-rata Harian'} | Bobot ${savedWeights[0]}% Harian / ${savedWeights[1]}% PTS / ${savedWeights[2]}% SAS`;
+
     stageSlot.innerHTML = `
-      <form id="sas-setting-form" class="panel" style="margin-bottom:20px;">
-        <div class="section-head">
-          <div>
-            <h2 class="section-title">Metode Hitung Nilai Akhir Semester (${escapeHtml(selectedKelas)} - ${escapeHtml(selectedMapel)})</h2>
-            <p class="section-desc">Menentukan cara pengolahan nilai sumatif harian dan ujian SAS menjadi Nilai Akhir Semester (kolom G e-Rapor Kemendikdasmen).</p>
+      <details class="pnl-formula-disclosure">
+        <summary class="pnl-formula-summary">
+          <span><strong>Rumus SAS:</strong> ${escapeHtml(sasSummaryText)}</span>
+          <span class="pnl-formula-toggle">Atur Rumus</span>
+        </summary>
+        <form id="sas-setting-form" class="pnl-formula-body">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">Metode Hitung Nilai Akhir Semester (${escapeHtml(selectedKelas)} - ${escapeHtml(selectedMapel)})</h2>
+              <p class="section-desc">Menentukan cara pengolahan nilai sumatif harian dan ujian SAS menjadi Nilai Akhir Semester (kolom G e-Rapor Kemendikdasmen).</p>
+            </div>
+            ${user.role === 'ADMIN' ? `
+              <label class="checkbox-row" for="sas-kunci-admin">
+                <input type="checkbox" id="sas-kunci-admin" ${setting.dikunciAdmin ? 'checked' : ''}>
+                <span><strong>Kunci Periode (Operator)</strong></span>
+              </label>
+            ` : ''}
           </div>
-          ${user.role === 'ADMIN' ? `
-            <label class="checkbox-row" for="sas-kunci-admin">
-              <input type="checkbox" id="sas-kunci-admin" ${setting.dikunciAdmin ? 'checked' : ''}>
-              <span><strong>Kunci Periode (Operator)</strong></span>
-            </label>
-          ` : ''}
-        </div>
 
         <div class="field" style="margin-top:12px;">
           <label for="set-metode-sas">Metode pengolahan nilai harian</label>
@@ -1575,11 +1584,12 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
           <p class="section-desc">Gunakan nilai ujian PTS asli. Jika nilai belum lengkap, perhitungan hanya memakai komponen yang sudah terisi sesuai perbandingan bobotnya. Nilai 0 tetap dihitung.</p>
         </fieldset>
         ${editable ? `
-          <div style="margin-top:16px;display:flex;justify-content:flex-end;">
+          <div style="margin-top:12px;display:flex;justify-content:flex-end;">
             <button type="submit" id="btn-save-sas-setting" class="btn btn-secondary btn-sm">Simpan metode dan bobot SAS</button>
           </div>
         ` : ''}
-      </form>
+        </form>
+      </details>
 
       <div class="panel">
         <div class="section-head">
