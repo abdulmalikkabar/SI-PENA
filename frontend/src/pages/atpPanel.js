@@ -91,6 +91,31 @@ function fileToBase64(file) {
   });
 }
 
+function canEditMapelAtp(user, kelas, mapel, mapelMetaList) {
+  if (!user) return false;
+  if (user.role === 'ADMIN') return true;
+  if (user.role === 'KEPSEK') return false;
+  const allowedKelas = (user.kelasList || []).includes(kelas) || user.waliKelasOf === kelas;
+  if (!allowedKelas) return false;
+
+  const norm = s => String(s || '').trim().toUpperCase();
+  const isGeneric = (m) => {
+    const k = norm(m);
+    return !k || k === '-' || k.includes('GURU KELAS') || k.includes('WALI KELAS') || k.includes('TEMATIK');
+  };
+  const explicit = (user.mapelList || []).filter(m => !isGeneric(m));
+  if (explicit.length === 0 && user.role === 'WALI') return true;
+
+  const targetMeta = (mapelMetaList || []).find(m =>
+    norm(m.mapel_db_gtk) === norm(mapel) || norm(m.nama_cetak_pts) === norm(mapel)
+  );
+  return explicit.some(um => {
+    if (norm(um) === norm(mapel)) return true;
+    if (!targetMeta) return false;
+    return norm(um) === norm(targetMeta.mapel_db_gtk) || norm(um) === norm(targetMeta.nama_cetak_pts);
+  });
+}
+
 export function renderAtpPanel({
   host,
   kelas,
@@ -104,11 +129,12 @@ export function renderAtpPanel({
   showBanner
 }) {
   const mapelOptions = (mapelMeta || []).map(m => m.mapel_db_gtk || m.nama_cetak_pts).filter(Boolean);
-  let selectedMapel = mapelOptions[0] || 'Matematika';
+  const firstEditableMapel = mapelOptions.find(m => canEditMapelAtp(user, kelas, m, mapelMeta));
+  let selectedMapel = firstEditableMapel || mapelOptions[0] || 'Matematika';
   let selectedSem = String(defaultSemester || 'I').toUpperCase() === 'II' ? 'II' : 'I';
   let atpData = null;
   let stagingRows = [];
-  const canEdit = user?.role !== 'KEPSEK';
+  const isKepsek = user?.role === 'KEPSEK';
 
   const loadAtp = async () => {
     host.innerHTML = `<div class="state-box" aria-busy="true"><div class="state-box-title">Memuat Data ATP &amp; Acuan JJM Jadwal...</div></div>`;
@@ -129,6 +155,7 @@ export function renderAtpPanel({
     const items = atpData?.items || [];
     const audit = atpData?.audit || null;
     const totalJp = items.reduce((s, r) => s + (parseInt(r.alokasiJp || 0, 10) || 0), 0);
+    const canEdit = canEditMapelAtp(user, kelas, selectedMapel, mapelMeta);
 
     host.innerHTML = `
       <div class="toolbar-row" style="margin-bottom:16px;">
@@ -165,6 +192,12 @@ export function renderAtpPanel({
         </div>
       </div>
 
+      ${!canEdit && !isKepsek ? `
+        <div class="notice-banner is-info" style="margin-bottom:16px;">
+          Mode baca: akun Anda tidak mengampu mata pelajaran <strong>${escapeHtml(selectedMapel)}</strong> di ${escapeHtml(kelas)}. Pilih mata pelajaran yang Anda ampu pada dropdown di atas untuk menambah atau mengimpor ATP.
+        </div>
+      ` : ''}
+
       ${audit?.hasSchedule && audit.selisih !== 0 && items.length > 0 && canEdit ? `
         <div class="notice-banner is-warning" style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
           <div>
@@ -190,6 +223,9 @@ export function renderAtpPanel({
             </label>
             <button type="button" id="btn-atp-ai-key" class="btn btn-ghost btn-sm">${iconSvg('settings')}<span>Pengaturan AI</span></button>
             <button type="button" id="btn-atp-sync-tp" class="btn btn-secondary btn-sm" ${items.length === 0 ? 'disabled' : ''}>Sinkron ke Master TP Penilaian</button>
+          ` : ''}
+          ${!isKepsek && !canEdit ? `
+            <button type="button" id="btn-atp-ai-key" class="btn btn-ghost btn-sm">${iconSvg('settings')}<span>Pengaturan AI</span></button>
           ` : ''}
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">

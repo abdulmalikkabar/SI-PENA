@@ -195,9 +195,11 @@ async function canEditMapelKelas(user, kelasRaw, mapelRaw) {
   if (!canViewKelas(user, kelas)) return false;
 
   const mapelMeta = await getMapelMeta();
-  const userMapels = (user.mapelList || []).filter(m =>
-    m && normalizeMapelKey(m) !== 'GURU KELAS' && normalizeMapelKey(m) !== 'TEMATIK'
-  );
+  const isGenericHomeroom = (m) => {
+    const k = normalizeMapelKey(m);
+    return !k || k === '-' || k.includes('GURU KELAS') || k.includes('WALI KELAS') || k.includes('TEMATIK');
+  };
+  const userMapels = (user.mapelList || []).filter(m => !isGenericHomeroom(m));
 
   if (userMapels.length > 0) {
     return userMapels.some(m => isSameMapel(m, mapel, mapelMeta));
