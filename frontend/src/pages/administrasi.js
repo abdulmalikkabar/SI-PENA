@@ -258,12 +258,28 @@ export function renderAdministrasiPage(container, appState) {
   let currentPromesSchedule = null;
   let modulMetaDraft = {};
 
+  function getExistingModulsByMapel(mapelName) {
+    return dokList.filter((d) => d.jenisDok === 'MODUL_AJAR' && d.mapel === mapelName);
+  }
+
+  function getExistingModulsForAtp(mapelName, noAtp) {
+    const key = String(noAtp || '').trim().toLowerCase();
+    if (!key) return [];
+    return dokList.filter(
+      (d) => d.jenisDok === 'MODUL_AJAR' &&
+        d.mapel === mapelName &&
+        String(d.payload?.noAtp || '').trim().toLowerCase() === key
+    );
+  }
+
   function populateDokMapelOptions(currentValue = '') {
     const allowed = mapelMeta.filter((m) => isMapelApplicableForKelas(m.mapel_db_gtk || m.nama_cetak_pts, selectedKelas));
     const list = allowed.length > 0 ? allowed : mapelMeta;
     dokMapelSel.innerHTML = list.map((m) => {
       const v = m.mapel_db_gtk || m.nama_cetak_pts;
-      return `<option value="${escapeHtml(v)}">${escapeHtml(m.nama_cetak_pts)}</option>`;
+      const count = getExistingModulsByMapel(v).length;
+      const badge = count > 0 ? ` [✓ ${count} Modul]` : '';
+      return `<option value="${escapeHtml(v)}">${escapeHtml(m.nama_cetak_pts + badge)}</option>`;
     }).join('');
     const vals = list.map((m) => m.mapel_db_gtk || m.nama_cetak_pts);
     if (currentValue && vals.includes(currentValue)) {
@@ -316,15 +332,22 @@ export function renderAdministrasiPage(container, appState) {
           '<option value="">-- Pilih Tujuan Pembelajaran (ATP) --</option>',
           ...atpOptionsCache.map((it) => {
             const sch = buildPertemuanScheduleFromPromes({ atpItem: it, promesVm: promesVmCache, acuanJadwal: acuanJadwalCache });
-            const promesTag = sch.rentangPromes ? ` | ${sch.rentangPromes}` : '';
-            const label = `${it.noAtp || '-'} | ${String(it.materi || it.tp || '').slice(0, 56)} (${it.alokasiJp || 2} JP, ${sch.jumlahPertemuan} Ptn${promesTag})`;
+            const existingForTp = getExistingModulsForAtp(dokMapelSel.value, it.noAtp);
+            const doneSet = new Set(existingForTp.map((d) => Number(d.payload?.pertemuanKe || 0)).filter(Boolean));
+            const doneCount = doneSet.size;
+            let statusTag = '[Belum]';
+            if (doneCount >= sch.jumlahPertemuan && sch.jumlahPertemuan > 0) {
+              statusTag = `[✓ Lengkap ${doneCount}/${sch.jumlahPertemuan}]`;
+            } else if (doneCount > 0) {
+              statusTag = `[Sebagian ${doneCount}/${sch.jumlahPertemuan}]`;
+            }
+            const label = `${statusTag} ${it.noAtp || '-'} | ${String(it.materi || it.tp || '').slice(0, 50)} (${it.alokasiJp || 2} JP, ${sch.jumlahPertemuan} Ptn)`;
             return `<option value="${escapeHtml(it.id)}" ${it.id === preselectAtpId ? 'selected' : ''}>${escapeHtml(label)}</option>`;
           })
         ].join('');
-        const jjmInfo = acuanJadwalCache?.jpPerMinggu
-          ? `Tersinkron Promes & Jadwal (${acuanJadwalCache.jpPerMinggu} JP/mg, pola ${acuanJadwalCache.polaPertemuan || '-'}).`
-          : 'Alokasi waktu dihitung otomatis (1 JP = 35 menit).';
-        if (infoEl) infoEl.textContent = `${atpOptionsCache.length} TP tersedia di Semester ${filterSemDok}. ${jjmInfo}`;
+        const mapelTotal = getExistingModulsByMapel(dokMapelSel.value).length;
+        const mapelInfo = mapelTotal > 0 ? `Mapel ini sudah memiliki ${mapelTotal} Modul Ajar.` : 'Mapel ini belum memiliki Modul Ajar.';
+        if (infoEl) infoEl.textContent = `${atpOptionsCache.length} TP tersedia (Sem. ${filterSemDok}). ${mapelInfo}`;
       }
     } catch (err) {
       atpOptionsCache = [];
@@ -379,6 +402,8 @@ export function renderAdministrasiPage(container, appState) {
             <select id="ma-atp-sel"></select>
             <div id="ma-atp-info" class="field-hint">Memuat Data ATP...</div>
           </div>
+
+          <div id="ma-existing-notice"></div>
 
           <div class="ma-grid-3">
             <div class="field">
@@ -633,7 +658,33 @@ export function renderAdministrasiPage(container, appState) {
         if (box) box.hidden = !box.hidden;
       });
 
-      const syncPertemuanSelector = (atpItem, keepPtn = 1) => {
+      const updateExistingNotice = (atpItem, selectedPtn, sch) => {
+        const slot = dokDynamicSlot.querySelector('#ma-existing-notice');
+        if (!slot) return;
+        if (!atpItem || !sch) {
+          slot.innerHTML = '';
+          return;
+        }
+        const existingForTp = getExistingModulsForAtp(dokMapelSel.value, atpItem.noAtp);
+        const doneNums = Array.from(new Set(existingForTp.map((d) => Number(d.payload?.pertemuanKe || 0)).filter(Boolean))).sort((a, b) => a - b);
+        if (doneNums.length === 0) {
+          slot.innerHTML = '';
+          return;
+        }
+        const isCurrentDone = doneNums.includes(selectedPtn);
+        const isAllDone = doneNums.length >= sch.jumlahPertemuan;
+        if (isAllDone) {
+          slot.innerHTML = `<div class="notice-banner is-success" style="margin-bottom:0;padding:8px 12px;font-size:0.8125rem;">TP ${escapeHtml(atpItem.noAtp || '-')} sudah lengkap (${doneNums.length}/${sch.jumlahPertemuan} pertemuan tersimpan). Pilih TP lain yang bertanda [Belum] atau ubah pertemuan yang sudah ada.</div>`;
+        } else if (isCurrentDone) {
+          const nextMissing = sch.meetings.find((m) => !doneNums.includes(m.pertemuanKe));
+          const hintNext = nextMissing ? ` Pilih Pertemuan ${nextMissing.pertemuanKe} untuk melanjutkan.` : '';
+          slot.innerHTML = `<div class="notice-banner is-warning" style="margin-bottom:0;padding:8px 12px;font-size:0.8125rem;">Pertemuan ${selectedPtn} pada TP ${escapeHtml(atpItem.noAtp || '-')} sudah pernah dibuat (tersimpan: Ptn ${doneNums.join(', ')}).${hintNext}</div>`;
+        } else {
+          slot.innerHTML = `<div class="notice-banner is-info" style="margin-bottom:0;padding:8px 12px;font-size:0.8125rem;">TP ${escapeHtml(atpItem.noAtp || '-')} sudah memiliki ${doneNums.length} dari ${sch.jumlahPertemuan} pertemuan (Ptn ${doneNums.join(', ')}). Pertemuan ${selectedPtn} belum dibuat dan siap disusun.</div>`;
+        }
+      };
+
+      const syncPertemuanSelector = (atpItem, keepPtn = 0) => {
         const ptnSel = dokDynamicSlot.querySelector('#ma-ptn-ke');
         const jpInp = dokDynamicSlot.querySelector('#ma-jp-ptn');
         if (!ptnSel || !atpItem) return;
@@ -643,13 +694,24 @@ export function renderAdministrasiPage(container, appState) {
           acuanJadwal: acuanJadwalCache
         });
         currentPromesSchedule = sch;
-        const selectedPtn = Math.max(1, Math.min(sch.jumlahPertemuan, Number(keepPtn || 1) || 1));
+        const existingForTp = getExistingModulsForAtp(dokMapelSel.value, atpItem.noAtp);
+        const doneSet = new Set(existingForTp.map((d) => Number(d.payload?.pertemuanKe || 0)).filter(Boolean));
+
+        let selectedPtn = Number(keepPtn || 0) || 0;
+        if (selectedPtn < 1) {
+          const firstMissing = sch.meetings.find((m) => !doneSet.has(m.pertemuanKe));
+          selectedPtn = firstMissing ? firstMissing.pertemuanKe : 1;
+        }
+        selectedPtn = Math.max(1, Math.min(sch.jumlahPertemuan, selectedPtn));
+
         ptnSel.innerHTML = sch.meetings.map((m) => {
           const promesPart = m.jadwalLabel ? ` - ${m.jadwalLabel}` : '';
-          return `<option value="${m.pertemuanKe}" ${m.pertemuanKe === selectedPtn ? 'selected' : ''}>Pertemuan ${m.pertemuanKe}/${sch.jumlahPertemuan}${promesPart} (${m.jpPertemuan} JP)</option>`;
+          const doneTag = doneSet.has(m.pertemuanKe) ? ' [✓ Sudah dibuat]' : '';
+          return `<option value="${m.pertemuanKe}" ${m.pertemuanKe === selectedPtn ? 'selected' : ''}>Pertemuan ${m.pertemuanKe}/${sch.jumlahPertemuan}${promesPart} (${m.jpPertemuan} JP)${doneTag}</option>`;
         }).join('');
         const activeSlot = sch.meetings[selectedPtn - 1];
         if (jpInp && activeSlot) jpInp.value = String(activeSlot.jpPertemuan);
+        updateExistingNotice(atpItem, selectedPtn, sch);
       };
 
       const applyModulValuesToDom = (judulText, nextPayload) => {
@@ -735,7 +797,8 @@ export function renderAdministrasiPage(container, appState) {
 
       dokDynamicSlot.querySelector('#ma-atp-sel')?.addEventListener('change', (e) => {
         const picked = atpOptionsCache.find((x) => x.id === e.target.value);
-        if (picked) syncPertemuanSelector(picked, 1);
+        if (picked) syncPertemuanSelector(picked, 0);
+        else updateExistingNotice(null, 1, null);
       });
 
       dokDynamicSlot.querySelector('#ma-ptn-ke')?.addEventListener('change', (e) => {
@@ -743,6 +806,9 @@ export function renderAdministrasiPage(container, appState) {
         const slot = currentPromesSchedule?.meetings?.[ptnNum - 1];
         const jpInp = dokDynamicSlot.querySelector('#ma-jp-ptn');
         if (slot && jpInp) jpInp.value = String(slot.jpPertemuan);
+        const selId = dokDynamicSlot.querySelector('#ma-atp-sel')?.value || '';
+        const picked = atpOptionsCache.find((x) => x.id === selId);
+        if (picked) updateExistingNotice(picked, ptnNum, currentPromesSchedule);
       });
 
       dokDynamicSlot.querySelector('#ma-btn-ai-cfg')?.addEventListener('click', () => {
