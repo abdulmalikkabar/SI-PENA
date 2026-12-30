@@ -268,52 +268,58 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
   ];
 
   container.innerHTML = `
-    <div class="pnl-top-bar" aria-label="Navigasi dan pemilih kelas mata pelajaran">
-      <div class="pnl-top-controls">
-        <h1 class="page-title pnl-title">Penilaian</h1>
-        <select id="pnl-kelas-sel" aria-label="Rombel atau Kelas" class="pnl-sel-kelas">
-          ${kelasList.map(k => `<option value="${escapeHtml(k)}" ${k === selectedKelas ? 'selected' : ''}>${escapeHtml(k)}</option>`).join('')}
-        </select>
-        <select id="pnl-mapel-sel" aria-label="Muatan Pelajaran" class="pnl-sel-mapel">
-          ${initialMapelList.map(m => {
-            const val = m.mapel_db_gtk || m.nama_cetak_pts;
-            return `<option value="${escapeHtml(val)}" ${val === selectedMapel ? 'selected' : ''}>[${escapeHtml(m.kategori_pts)}] ${escapeHtml(m.nama_cetak_pts)}</option>`;
-          }).join('')}
-        </select>
-        <div id="pnl-access-badge" class="pnl-badge-slot"></div>
+    <section class="pnl-workspace-card" aria-label="Navigasi dan pemilih kelas mata pelajaran">
+      <div class="pnl-ws-head">
+        <div class="pnl-ws-identity">
+          <h1 class="pnl-ws-title">Penilaian</h1>
+          <div class="pnl-picker-group">
+            <select id="pnl-kelas-sel" aria-label="Rombel atau Kelas" class="pnl-picker-sel pnl-picker-kelas">
+              ${kelasList.map(k => `<option value="${escapeHtml(k)}" ${k === selectedKelas ? 'selected' : ''}>${escapeHtml(k)}</option>`).join('')}
+            </select>
+            <span class="pnl-picker-sep" aria-hidden="true"></span>
+            <select id="pnl-mapel-sel" aria-label="Muatan Pelajaran" class="pnl-picker-sel pnl-picker-mapel">
+              ${initialMapelList.map(m => {
+                const val = m.mapel_db_gtk || m.nama_cetak_pts;
+                return `<option value="${escapeHtml(val)}" ${val === selectedMapel ? 'selected' : ''}>[${escapeHtml(m.kategori_pts)}] ${escapeHtml(m.nama_cetak_pts)}</option>`;
+              }).join('')}
+            </select>
+          </div>
+          <div id="pnl-access-badge" class="pnl-badge-slot"></div>
+        </div>
+        <div class="pnl-ws-utils">
+          <button type="button" id="pnl-print-blanko-all" class="pnl-util-btn">
+            ${iconSvg('print')}
+            <span>Bundel 5 Blanko</span>
+          </button>
+          <button type="button" id="pnl-reload-btn" class="pnl-util-btn" title="Muat ulang data">
+            ${iconSvg('refresh')}
+            <span>Muat Ulang</span>
+          </button>
+          <span class="pnl-util-sep" aria-hidden="true"></span>
+          <a href="#rapor-pts" class="pnl-util-link">Rapor PTS</a>
+          <a href="#erapor" class="pnl-util-link">Feeder e-Rapor</a>
+        </div>
       </div>
-      <div class="pnl-top-actions">
-        <button type="button" id="pnl-print-blanko-all" class="btn btn-secondary btn-sm">
-          ${iconSvg('print')}
-          <span>Bundel 5 Blanko</span>
-        </button>
-        <button type="button" id="pnl-reload-btn" class="btn btn-ghost btn-sm" title="Muat ulang data">
-          ${iconSvg('refresh')}
-          <span>Muat Ulang</span>
-        </button>
-        <a href="#rapor-pts" class="btn btn-tertiary btn-sm">Rapor PTS</a>
-        <a href="#erapor" class="btn btn-ghost btn-sm">Feeder e-Rapor</a>
+
+      <div class="carbon-tabs pnl-ws-tabs" role="tablist" aria-label="Tahapan Penilaian Mata Pelajaran">
+        ${tabDefs.map((t) => {
+          const isSel = t.id === activeTab;
+          return `
+            <button
+              type="button"
+              role="tab"
+              class="carbon-tab"
+              id="pnl-tab-${t.id}"
+              data-tab="${t.id}"
+              aria-selected="${isSel ? 'true' : 'false'}"
+              tabindex="${isSel ? '0' : '-1'}"
+            >${escapeHtml(t.label)}</button>
+          `;
+        }).join('')}
       </div>
-    </div>
+    </section>
 
     <div id="pnl-banner-slot" aria-live="polite"></div>
-
-    <div class="carbon-tabs pnl-tabs" role="tablist" aria-label="Tahapan Penilaian Mata Pelajaran">
-      ${tabDefs.map((t) => {
-        const isSel = t.id === activeTab;
-        return `
-          <button
-            type="button"
-            role="tab"
-            class="carbon-tab"
-            id="pnl-tab-${t.id}"
-            data-tab="${t.id}"
-            aria-selected="${isSel ? 'true' : 'false'}"
-            tabindex="${isSel ? '0' : '-1'}"
-          >${escapeHtml(t.label)}</button>
-        `;
-      }).join('')}
-    </div>
 
     <div id="pnl-stage" role="tabpanel" aria-labelledby="pnl-tab-${activeTab}"></div>
 
