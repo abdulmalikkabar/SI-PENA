@@ -81,11 +81,12 @@ function canEditMapelClient(user, kelas, mapel, mapelMetaList) {
   if (user.role === 'KEPSEK') return false;
   const allowedKelas = (user.kelasList || []).includes(kelas) || user.waliKelasOf === kelas;
   if (!allowedKelas) return false;
+  if (user.role === 'WALI') return true;
 
   const explicit = (user.mapelList || []).filter(m =>
     m && m.toUpperCase() !== 'GURU KELAS' && m.toUpperCase() !== 'TEMATIK'
   );
-  if (explicit.length === 0 && user.role === 'WALI') return true;
+  if (explicit.length === 0) return false;
 
   const norm = s => String(s || '').trim().toUpperCase();
   const targetMeta = (mapelMetaList || []).find(m =>

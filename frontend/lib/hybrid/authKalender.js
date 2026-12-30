@@ -197,14 +197,16 @@ async function canEditMapelKelas(user, kelasRaw, mapelRaw) {
   const mapelMeta = await getMapelMeta();
   const isGenericHomeroom = (m) => {
     const k = normalizeMapelKey(m);
-    return !k || k === '-' || k.includes('GURU KELAS') || k.includes('WALI KELAS') || k.includes('TEMATIK');
+    return !k || k === '-' || k.includes('GURU KELAS') || k.includes('WALI KELAS') || k.includes('TEMATIK') || k.includes('PGSD') || k.includes('SEKOLAH DASAR');
   };
   const userMapels = (user.mapelList || []).filter(m => !isGenericHomeroom(m));
 
-  if (userMapels.length > 0) {
-    return userMapels.some(m => isSameMapel(m, mapel, mapelMeta));
+  if (userMapels.length > 0 && userMapels.some(m => isSameMapel(m, mapel, mapelMeta))) {
+    return true;
   }
 
+  // Di jenjang SD, Wali Kelas mengampu seluruh mapel kelas binaannya
+  // kecuali mapel yang secara eksplisit diampu Guru Mapel spesialis lain (mis. PAI/PJOK).
   if (user.role === 'WALI' && canManageWaliKelas(user, kelas)) {
     const refGtk = await getReferensiGtk();
     const specialistList = refGtk.guruMapelByKelas[kelas] || [];
