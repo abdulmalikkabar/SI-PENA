@@ -432,15 +432,19 @@ export function renderAdministrasiPage(container, appState) {
           <div class="ma-action-bar">
             <button type="button" id="ma-btn-gen-ai" class="btn btn-primary btn-sm">Susun 1 Pertemuan (AI)</button>
             <button type="button" id="ma-btn-gen-all-ai" class="btn btn-secondary btn-sm">Susun Semua Pertemuan (AI)</button>
-            <button type="button" id="ma-btn-fill-atp" class="btn btn-ghost btn-sm">${iconSvg('refresh')}<span>Isi Cepat dari ATP</span></button>
+            <button type="button" id="ma-btn-fill-atp" class="btn btn-ghost btn-sm">Susun Manual (Tanpa AI)</button>
             <button type="button" id="ma-btn-toggle-web" class="btn btn-tertiary btn-sm">Prompt Web (Tanpa API Key)</button>
           </div>
 
           <div id="ma-web-prompt-box" class="ma-web-box" hidden>
+            <div class="field">
+              <label for="ma-web-prompt-preview">1. Prompt Siap Kirim (Otomatis dari Data ATP &amp; Pertemuan)</label>
+              <textarea id="ma-web-prompt-preview" rows="4" readonly style="background:var(--canvas);font-family:var(--font-mono);font-size:0.78rem;color:var(--text-secondary);" placeholder="Pilih Tujuan Pembelajaran (ATP) terlebih dahulu agar prompt muncul otomatis di sini..."></textarea>
+            </div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
               <button type="button" id="ma-btn-copy-prompt" class="btn btn-primary btn-sm">1. Salin Prompt</button>
-              <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">2a. Gemini Web</a>
-              <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">2b. ChatGPT Web</a>
+              <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">2a. Buka Gemini Web</a>
+              <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">2b. Buka ChatGPT Web</a>
             </div>
             <div class="field">
               <label for="ma-web-json-input">3. Tempel Hasil JSON dari Gemini / ChatGPT Web</label>
@@ -653,9 +657,39 @@ export function renderAdministrasiPage(container, appState) {
       btnPrevSlide?.addEventListener('click', () => goToSlide(activeSlideIdx - 1));
       btnNextSlide?.addEventListener('click', () => goToSlide(activeSlideIdx + 1));
 
+      const refreshWebPromptPreview = () => {
+        const previewEl = dokDynamicSlot.querySelector('#ma-web-prompt-preview');
+        if (!previewEl) return '';
+        const picked = getSelectedAtpItem();
+        if (!picked) {
+          previewEl.value = '';
+          return '';
+        }
+        const ptnKe = Number(dokDynamicSlot.querySelector('#ma-ptn-ke')?.value || 1) || 1;
+        const jpPtn = Number(dokDynamicSlot.querySelector('#ma-jp-ptn')?.value || 0) || 0;
+        const { prompt } = buildModulAjarPrompt({
+          kelas: selectedKelas,
+          mapel: dokMapelSel.value,
+          tahunPelajaran: tp,
+          semester: filterSemDok,
+          atpItem: picked,
+          acuanJadwal: acuanJadwalCache,
+          promesSchedule: currentPromesSchedule,
+          modelPembelajaran: dokDynamicSlot.querySelector('#ma-model')?.value || MODEL_PEMBELAJARAN_OPTIONS[0],
+          pertemuanKe: ptnKe,
+          jpPertemuan: jpPtn,
+          fokusPertemuan: dokDynamicSlot.querySelector('#ma-submateri')?.value.trim() || '',
+          catatanGuru: dokDynamicSlot.querySelector('#ma-catatan-ai')?.value.trim() || ''
+        });
+        previewEl.value = prompt;
+        return prompt;
+      };
+
       dokDynamicSlot.querySelector('#ma-btn-toggle-web')?.addEventListener('click', () => {
         const box = dokDynamicSlot.querySelector('#ma-web-prompt-box');
-        if (box) box.hidden = !box.hidden;
+        if (!box) return;
+        box.hidden = !box.hidden;
+        if (!box.hidden) refreshWebPromptPreview();
       });
 
       const updateExistingNotice = (atpItem, selectedPtn, sch) => {
@@ -799,6 +833,8 @@ export function renderAdministrasiPage(container, appState) {
         const picked = atpOptionsCache.find((x) => x.id === e.target.value);
         if (picked) syncPertemuanSelector(picked, 0);
         else updateExistingNotice(null, 1, null);
+        const box = dokDynamicSlot.querySelector('#ma-web-prompt-box');
+        if (box && !box.hidden) refreshWebPromptPreview();
       });
 
       dokDynamicSlot.querySelector('#ma-ptn-ke')?.addEventListener('change', (e) => {
@@ -809,6 +845,15 @@ export function renderAdministrasiPage(container, appState) {
         const selId = dokDynamicSlot.querySelector('#ma-atp-sel')?.value || '';
         const picked = atpOptionsCache.find((x) => x.id === selId);
         if (picked) updateExistingNotice(picked, ptnNum, currentPromesSchedule);
+        const box = dokDynamicSlot.querySelector('#ma-web-prompt-box');
+        if (box && !box.hidden) refreshWebPromptPreview();
+      });
+
+      ['#ma-jp-ptn', '#ma-model', '#ma-catatan-ai'].forEach((sel) => {
+        dokDynamicSlot.querySelector(sel)?.addEventListener('change', () => {
+          const box = dokDynamicSlot.querySelector('#ma-web-prompt-box');
+          if (box && !box.hidden) refreshWebPromptPreview();
+        });
       });
 
       dokDynamicSlot.querySelector('#ma-btn-ai-cfg')?.addEventListener('click', () => {
@@ -876,7 +921,10 @@ export function renderAdministrasiPage(container, appState) {
           setAiStatus(err.message, 'is-error');
           if (err?.code === 'AI_QUOTA_EXCEEDED' || err?.code === 'AI_DISABLED' || err?.code === 'AI_KEY_INVALID') {
             const box = dokDynamicSlot.querySelector('#ma-web-prompt-box');
-            if (box) box.hidden = false;
+            if (box) {
+              box.hidden = false;
+              refreshWebPromptPreview();
+            }
           }
         } finally {
           btn.disabled = false;
@@ -887,38 +935,22 @@ export function renderAdministrasiPage(container, appState) {
       });
 
       dokDynamicSlot.querySelector('#ma-btn-copy-prompt')?.addEventListener('click', async () => {
-        const picked = getSelectedAtpItem();
-        if (!picked) {
+        const prompt = refreshWebPromptPreview();
+        if (!prompt) {
           setAiStatus('Pilih satu TP dari Data ATP atau isi Tujuan Pembelajaran terlebih dahulu sebelum menyalin prompt.', 'is-warning');
           return;
         }
         const ptnKe = Number(dokDynamicSlot.querySelector('#ma-ptn-ke')?.value || 1) || 1;
-        const jpPtn = Number(dokDynamicSlot.querySelector('#ma-jp-ptn')?.value || 0) || 0;
-        const { prompt } = buildModulAjarPrompt({
-          kelas: selectedKelas,
-          mapel: dokMapelSel.value,
-          tahunPelajaran: tp,
-          semester: filterSemDok,
-          atpItem: picked,
-          acuanJadwal: acuanJadwalCache,
-          promesSchedule: currentPromesSchedule,
-          modelPembelajaran: dokDynamicSlot.querySelector('#ma-model')?.value || MODEL_PEMBELAJARAN_OPTIONS[0],
-          pertemuanKe: ptnKe,
-          jpPertemuan: jpPtn,
-          fokusPertemuan: dokDynamicSlot.querySelector('#ma-submateri')?.value.trim() || '',
-          catatanGuru: dokDynamicSlot.querySelector('#ma-catatan-ai')?.value.trim() || ''
-        });
         try {
           await navigator.clipboard.writeText(prompt);
-          setAiStatus(`Prompt Pertemuan ${ptnKe} berhasil disalin ke clipboard! Klik "Buka Gemini Web" atau "Buka ChatGPT Web", lalu tempel (Ctrl+V).`, 'is-success');
+          setAiStatus(`Prompt Pertemuan ${ptnKe} berhasil disalin ke clipboard! Klik "2a. Buka Gemini Web" atau "2b. Buka ChatGPT Web", lalu tempel (Ctrl+V).`, 'is-success');
         } catch (_) {
-          const box = dokDynamicSlot.querySelector('#ma-web-json-input');
-          if (box) {
-            box.value = prompt;
-            box.focus();
-            box.select();
+          const previewEl = dokDynamicSlot.querySelector('#ma-web-prompt-preview');
+          if (previewEl) {
+            previewEl.focus();
+            previewEl.select();
           }
-          setAiStatus('Izin clipboard browser dibatasi. Teks prompt sudah ditampilkan dan dipilih pada kotak di atas, silakan salin dengan Ctrl+C.', 'is-warning');
+          setAiStatus('Izin clipboard browser dibatasi. Teks prompt sudah dipilih pada kotak "1. Prompt Siap Kirim" di atas, silakan salin dengan Ctrl+C.', 'is-warning');
         }
       });
 
