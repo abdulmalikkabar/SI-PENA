@@ -323,11 +323,15 @@ export function printDokumenPembelajaran({
     `;
   }
 
+  const singleDocTitle = dok.jenisDok === 'MODUL_AJAR'
+    ? `${dok.judul || docHeading} - ${dok.mapel || ''} - ${dok.kelas || ''}`
+    : `${docHeading} - ${dok.mapel || ''} - ${dok.kelas || ''}`;
+
   const html = `<!doctype html>
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <title>${escapeHtml(docHeading)} - ${escapeHtml(dok.kelas)}</title>
+  <title>${escapeHtml(singleDocTitle)}</title>
   <style>${MODUL_PRINT_CSS}</style>
 </head>
 <body>

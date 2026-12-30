@@ -29,6 +29,15 @@ function extractPrintTitle(html, fallback = 'Pratinjau Dokumen A4') {
   return m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() || fallback;
 }
 
+function sanitizePdfFilenameTitle(title) {
+  return String(title || 'Dokumen SI-PENA')
+    .replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .replace(/-{2,}/g, '-')
+    .replace(/^[-\s]+|[-\s]+$/g, '')
+    .slice(0, 120) || 'Dokumen SI-PENA';
+}
+
 function enhancePrintHtml(rawHtml, opts = {}) {
   let html = String(rawHtml || '');
   const isCover = html.includes('cover-outer') || html.includes('cover-sheet');
@@ -99,7 +108,13 @@ function printViaHiddenIframe(preparedHtml) {
   doc.write(preparedHtml);
   doc.close();
 
+  const prevTitle = typeof document.title === 'string' ? document.title : '';
+  const pdfTitle = sanitizePdfFilenameTitle(extractPrintTitle(preparedHtml));
+
   const cleanup = () => {
+    if (prevTitle && typeof document.title === 'string') {
+      document.title = prevTitle;
+    }
     if (iframe.parentNode) {
       iframe.parentNode.removeChild(iframe);
     }
@@ -121,6 +136,9 @@ function printViaHiddenIframe(preparedHtml) {
   const waitFonts = doc.fonts && doc.fonts.ready ? doc.fonts.ready : Promise.resolve();
 
   Promise.all([waitFonts, ...waitImages]).then(() => {
+    if (typeof document.title === 'string') {
+      document.title = pdfTitle;
+    }
     win.focus();
     win.print();
   });
@@ -135,6 +153,8 @@ function openPrintPreviewModal(preparedHtml, opts = {}) {
 
   const isLandscape = /size\s*:\s*A4\s+landscape/i.test(preparedHtml);
   const titleText = opts.title || extractPrintTitle(preparedHtml, 'Pratinjau Dokumen A4');
+  const pdfTitle = sanitizePdfFilenameTitle(titleText);
+  const prevDocTitle = typeof document.title === 'string' ? document.title : '';
 
   const dlg = document.createElement('dialog');
   dlg.id = 'sipena-print-preview-dialog';
@@ -161,11 +181,18 @@ function openPrintPreviewModal(preparedHtml, opts = {}) {
   document.body.appendChild(dlg);
   const iframe = dlg.querySelector('#sipena-pp-iframe');
   const printBtn = dlg.querySelector('#sipena-pp-print');
+  const restoreTitle = () => {
+    if (prevDocTitle && typeof document.title === 'string') {
+      document.title = prevDocTitle;
+    }
+  };
   const closePreview = () => {
+    restoreTitle();
     if (dlg.open) dlg.close();
   };
 
   dlg.addEventListener('close', () => {
+    restoreTitle();
     if (dlg.parentNode) dlg.parentNode.removeChild(dlg);
   });
   dlg.querySelector('#sipena-pp-x')?.addEventListener('click', closePreview);
@@ -183,6 +210,8 @@ function openPrintPreviewModal(preparedHtml, opts = {}) {
   doc.write(preparedHtml);
   doc.close();
 
+  win.onafterprint = restoreTitle;
+
   printBtn?.addEventListener('click', () => {
     const waitImages = Array.from(doc.images || []).map((img) => {
       if (img.complete) return Promise.resolve();
@@ -193,6 +222,13 @@ function openPrintPreviewModal(preparedHtml, opts = {}) {
     });
     const waitFonts = doc.fonts && doc.fonts.ready ? doc.fonts.ready : Promise.resolve();
     Promise.all([waitFonts, ...waitImages]).then(() => {
+      // Chrome/Edge mengambil nama default Save-as-PDF dari window.top.document.title
+      if (typeof document.title === 'string') {
+        document.title = pdfTitle;
+      }
+      if (doc && typeof doc.title === 'string') {
+        doc.title = pdfTitle;
+      }
       win.focus();
       win.print();
     });
@@ -693,11 +729,16 @@ export function printDaftarHadirLandscape({
     `;
   }).join('');
 
+  const firstBulan = bulanDataList[0] || {};
+  const daftarHadirTitle = bulanDataList.length > 1
+    ? `Daftar Hadir 1 Semester - ${firstBulan.kelas || ''} - Sem ${firstBulan.semester || ''}`
+    : `Daftar Hadir - ${firstBulan.kelas || ''} - ${NAMA_BULAN_INDO[firstBulan.bulan] || ''} ${firstBulan.tahun || ''}`;
+
   const html = `<!doctype html>
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <title>Daftar Absensi Peserta Didik</title>
+  <title>${escapeHtml(daftarHadirTitle.trim())}</title>
   <style>
     @page {
       size: A4 landscape;
