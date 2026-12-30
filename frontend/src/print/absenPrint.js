@@ -73,7 +73,7 @@ function enhancePrintHtml(rawHtml, opts = {}) {
     html = html.replace('</head>', `${cleanPageStyle}\n</head>`);
   }
 
-  const skipKop = Boolean(opts && typeof opts === 'object' && opts.skipKop) || isCover;
+  const skipKop = Boolean(opts && typeof opts === 'object' && opts.skipKop) || isCover || isLandscape;
   if (globalKopSuratDataUrl && !skipKop && !html.includes('sipena-kop-banner')) {
     const kopHtml = `<div class="sipena-kop-banner"><img src="${globalKopSuratDataUrl}" alt="Kop Surat Sekolah"></div>`;
     if (html.includes('<section class="page-sheet">')) {

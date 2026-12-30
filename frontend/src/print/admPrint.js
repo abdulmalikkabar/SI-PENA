@@ -512,13 +512,13 @@ export function printJadwalKelas({
     @page { size: A4 landscape; margin: 10mm; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body { margin: 0; font-family: Arial, sans-serif; font-size: 9pt; color: #111; }
-    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-    th, td { border: 0.6pt solid #222; padding: 1.8mm; vertical-align: middle; word-wrap: break-word; }
+    table { width: 100%; border-collapse: collapse; table-layout: auto; }
+    th, td { border: 0.6pt solid #222; padding: 1.8mm; vertical-align: middle; overflow-wrap: anywhere; }
     thead th { background: #e8eef7; font-weight: 700; text-align: center; }
   </style>
 </head>
 <body>
-  ${kopSekolahHtml(config, `${title} - ${kelas} (TP ${tahunPelajaran})`)}
+  <h1 style="text-align:center;font-size:12pt;margin:0 0 3mm">${escapeHtml(`${title} - ${kelas} (TP ${tahunPelajaran})`)}</h1>
   ${isPelajaran && shift2Html ? '<div style="font-weight:700;font-size:9pt;margin-bottom:1.5mm;">Shift I (Pagi)</div>' : ''}
   <table>
     <thead>

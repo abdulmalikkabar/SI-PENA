@@ -2,6 +2,13 @@ import { hitungPeringkatSemester, halamanRekap } from '../../lib/rekapMapel.js';
 import { escapeHtml } from '../lib/ui.js';
 import { printHtmlDocument, resolveKopSuratUrl } from './absenPrint.js';
 
+function renderJudulPenilaian(judulDokumen, subJudul) {
+  return `<header style="text-align:center;margin:0 0 3mm">
+    <div class="kop-judul">${escapeHtml(judulDokumen)}</div>
+    ${subJudul ? `<div class="kop-sub">${escapeHtml(subJudul)}</div>` : ''}
+  </header>`;
+}
+
 function renderKopPenilaian(config = {}, judulDokumen = '', subJudul = '') {
   const kopUrl = resolveKopSuratUrl(config);
   if (kopUrl) {
@@ -9,10 +16,7 @@ function renderKopPenilaian(config = {}, judulDokumen = '', subJudul = '') {
       <div class="sipena-kop-banner" style="margin-bottom:3mm;">
         <img src="${kopUrl}" alt="Kop Surat Sekolah">
       </div>
-      <div style="text-align:center;margin:0 0 3mm 0;">
-        <div class="kop-judul">${escapeHtml(judulDokumen)}</div>
-        ${subJudul ? `<div class="kop-sub">${escapeHtml(subJudul)}</div>` : ''}
-      </div>
+      ${renderJudulPenilaian(judulDokumen, subJudul)}
     `;
   }
   const namaSekolah = config.nama_sekolah || 'SDN 15 BUNGA PASANG';
@@ -145,7 +149,7 @@ function basePrintShell({ title, orientation = 'portrait', bodyHtml, extraCss = 
     table.p-tbl {
       width: 100%;
       border-collapse: collapse;
-      table-layout: fixed;
+      table-layout: ${orientation === 'landscape' ? 'auto' : 'fixed'};
     }
     table.p-tbl th,
     table.p-tbl td {
@@ -153,7 +157,7 @@ function basePrintShell({ title, orientation = 'portrait', bodyHtml, extraCss = 
       padding: 1.4mm 1.8mm;
       vertical-align: middle;
       word-wrap: break-word;
-      overflow-wrap: break-word;
+      overflow-wrap: ${orientation === 'landscape' ? 'anywhere' : 'break-word'};
     }
     table.p-tbl thead th {
       background: #e5ecf6;
@@ -329,7 +333,7 @@ export function printSumatifHarian({
   const kktp = Number(rekapBundle.kktpMin || 70);
 
   const bodyHtml = `
-    ${renderKopPenilaian(config, 'DAFTAR NILAI SUMATIF LINGKUP MATERI (HARIAN)', `Semester ${rekapBundle.semester} Tahun Pelajaran ${rekapBundle.tahunPelajaran}`)}
+    ${renderJudulPenilaian('DAFTAR NILAI SUMATIF LINGKUP MATERI (HARIAN)', `Semester ${rekapBundle.semester} Tahun Pelajaran ${rekapBundle.tahunPelajaran}`)}
     <div class="meta-strip">
       <span><strong>Kelas / Fase:</strong> ${escapeHtml(rekapBundle.kelas)} / Fase ${escapeHtml(rekapBundle.fase || '-')}</span>
       <span><strong>Muatan Pelajaran:</strong> ${escapeHtml(rekapBundle.mapel)}</span>
@@ -554,7 +558,7 @@ export function printTabelLegerPts({ raporData, config = {} }) {
   const siswaList = raporData.siswa || [];
 
   const bodyHtml = `
-    ${renderKopPenilaian(config, 'LEGER NILAI PENILAIAN TENGAH SEMESTER (PTS)', `Kelas ${raporData.kelas} | Semester ${raporData.semester} Tahun Pelajaran ${raporData.tahunPelajaran}`)}
+    ${renderJudulPenilaian('LEGER NILAI PENILAIAN TENGAH SEMESTER (PTS)', `Kelas ${raporData.kelas} | Semester ${raporData.semester} Tahun Pelajaran ${raporData.tahunPelajaran}`)}
     <table class="p-tbl">
       <thead>
         <tr>
@@ -742,7 +746,7 @@ export function printPratinjauFeederErapor({
   }
 
   const bodyHtml = `
-    ${renderKopPenilaian(config, 'ARSIP PRATINJAU NILAI IMPOR E-RAPOR KEMENDIKDASMEN', `Kelas ${kelas} | ${mapel} | Semester ${semester} TP ${tahunPelajaran}`)}
+    ${renderJudulPenilaian('ARSIP PRATINJAU NILAI IMPOR E-RAPOR KEMENDIKDASMEN', `Kelas ${kelas} | ${mapel} | Semester ${semester} TP ${tahunPelajaran}`)}
     ${tableHtml || '<p>Data pratinjau belum tersedia.</p>'}
     ${renderTtdPenilaian({ kepsek, user, labelKanan: `Guru ${mapel}` })}
   `;
@@ -770,13 +774,8 @@ export function printRekapNilaiAkademik({
   const desimal = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const bodyHtml = pages.map(({ awal, siswa }, index) => `
     <section class="page-sheet">
-      ${renderKopPenilaian(config, 'REKAPITULASI NILAI AKHIR SEMESTER', label + (pages.length > 1 ? ` | Halaman ${index+1} dari ${pages.length}` : ''))}
+      ${renderJudulPenilaian('REKAPITULASI NILAI AKHIR SEMESTER', label + (pages.length > 1 ? ` | Halaman ${index+1} dari ${pages.length}` : ''))}
       <table class="p-tbl">
-        <colgroup>
-          <col style="width:8mm"><col style="width:22mm"><col style="width:55mm">
-          ${kodeColumns.map(() => '<col>').join('')}
-          <col style="width:14mm"><col style="width:17mm"><col style="width:18mm">
-        </colgroup>
         <thead><tr>
           <th scope="col">No.</th><th scope="col">NISN</th><th scope="col">Nama Peserta Didik</th>
           ${kodeColumns.map(k => `<th scope="col">${escapeHtml(k)}</th>`).join('')}
@@ -801,10 +800,10 @@ export function printRekapNilaiAkademik({
     extraCss: `
       .page-sheet { width:297mm; padding:8mm 10mm; margin:auto; line-height:1.15; }
       .page-sheet:not(:last-child) { break-after:page; }
-      .page-sheet .sipena-kop-banner img { max-height:21mm; }
+      .page-sheet table.p-tbl tbody td { white-space:nowrap; }
       .page-sheet .kop-judul { margin-top:0; }
-      .page-sheet table.p-tbl :is(th,td) { padding:.48mm .55mm; height:5mm; font-size:8pt; text-align:center; font-variant-numeric:tabular-nums; border-color:#566477; }
-      .page-sheet table.p-tbl thead th { height:6.5mm; font-size:7.5pt; color:#16294d; }
+      .page-sheet table.p-tbl :is(th,td) { padding:.55mm .65mm; height:5.6mm; font-size:8.5pt; text-align:center; font-variant-numeric:tabular-nums; border-color:#566477; }
+      .page-sheet table.p-tbl thead th { height:7mm; font-size:8pt; color:#16294d; }
       .page-sheet table.p-tbl tbody th { text-align:left; padding-left:1.2mm; font-weight:400; }
       .page-sheet tr { break-inside:avoid; }
       .page-sheet tbody tr:nth-child(even) { background:#f4f6f9; }
