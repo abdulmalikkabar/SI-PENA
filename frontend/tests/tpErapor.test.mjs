@@ -31,3 +31,17 @@ test('Form TP asli: dua semester, kode mapel, validasi, dan proteksi', { skip: !
   await assert.rejects(isiFormTp(src,'6 A',{nama_cetak_pts:'Matematika'},rows),/Formulir untuk/);
   await assert.rejects(isiFormTp(src,'6 A',meta,[{semester:1,teks:'a'.repeat(101)}]),/100 karakter/);
 });
+
+test('TP panjang diringkas tanpa mengubah sumber atau memotong teks yang tidak dikenali', () => {
+  const tp = 'Menyajikan hasil identifikasi sikap kegiatan pelestarian keragaman budaya sesuai semboyan Bhinneka Tunggal Ika di lingkungan sekitar';
+  const items = [{ tp }, { tp: 'x'.repeat(100) }, { deskripsiTp: 'y'.repeat(101) }];
+  const [r, batas, panjang] = pilihTp(items);
+  assert.equal(r.asli, tp);
+  assert.equal(items[0].tp, tp);
+  assert.ok(r.teks.length <= 100, r.teks);
+  assert.match(r.teks, /^Menyajikan .*keragaman budaya.*Bhinneka Tunggal Ika/);
+  assert.equal(r.metode, 'Diringkas otomatis');
+  assert.equal(batas.teks, items[1].tp);
+  assert.equal(panjang.teks, items[2].deskripsiTp);
+  assert.equal(panjang.metode, '');
+});

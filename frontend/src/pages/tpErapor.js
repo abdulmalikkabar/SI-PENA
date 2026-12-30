@@ -1,10 +1,10 @@
-import { callApi } from '../lib/api.js';
+import { callApi, getSession } from '../lib/api.js';
 import { escapeHtml as esc } from '../lib/ui.js';
 import { triggerExcelDownload } from '../lib/eraporExcel.js';
 import { isMapelApplicableForKelas } from '../../lib/jadwalEngine.js';
 import { isiFormTp, pilihTp, rekomendasikan } from '../../lib/tpErapor.js';
 
-export function renderTpErapor(host, { kelasList, mapelMeta, selectedKelas, selectedMapel, tp, sem, tpDrafts }) {
+export function renderTpErapor(host, { kelasList, mapelMeta, selectedKelas, selectedMapel, tp, sem, tpDrafts, canUseAi }) {
   const keyOf = m => m.mapel_db_gtk || m.nama_cetak_pts;
   host.innerHTML = `<div class="toolbar-row">
     <div class="field"><label for="et-kelas">Kelas</label><select id="et-kelas">${kelasList.map(k => `<option>${esc(k)}</option>`).join('')}</select></div>
@@ -47,6 +47,7 @@ export function renderTpErapor(host, { kelasList, mapelMeta, selectedKelas, sele
       }));
       if (id !== request || !body.isConnected) return;
       body.replaceChildren();
+      body.innerHTML = '<p class="section-desc">Pilih TP yang sudah diajarkan dan dinilai serta mewakili kompetensi utama semester ini. Jumlah dan urutan rekomendasi bukan ketentuan wajib.</p>';
       for (const group of groups) renderGroup(group);
       if (!groups.some(g => g.rows.length)) return;
       body.insertAdjacentHTML('beforeend', `<form class="toolbar-row" aria-label="Unduh TP e-Rapor">
@@ -98,7 +99,14 @@ export function renderTpErapor(host, { kelasList, mapelMeta, selectedKelas, sele
       <button type="button" class="btn btn-secondary">Pilih otomatis</button><span role="status"></span></div>
       ${rows.map((r,i) => `<div class="et-row">
         <label><input type="checkbox" ${r.dipilih ? 'checked' : ''}> TP ${esc(r.kode)} (${fromAtp ? `${r.jp} JP` : `${r.bobot}%`})</label>
-        <div class="field"><textarea rows="2" aria-label="Tujuan pembelajaran ${esc(r.kode)}, semester ${period}" aria-describedby="et-hint-${period}-${i}">${esc(r.teks)}</textarea><span class="field-hint" id="et-hint-${period}-${i}"></span></div>
+        <div class="field"><textarea rows="2" aria-label="Tujuan pembelajaran ${esc(r.kode)}, semester ${period}" aria-describedby="et-hint-${period}-${i}">${esc(r.teks)}</textarea><span class="field-hint" id="et-hint-${period}-${i}"></span>
+          <div class="et-tools">
+            <span class="et-method"></span>
+            <button type="button" class="btn btn-tertiary btn-sm et-ai" hidden>Ringkas dengan AI</button>
+            <button type="button" class="btn btn-ghost btn-sm et-reset" hidden>Pulihkan TP asli</button>
+          </div>
+          <details hidden><summary>Bandingkan dengan TP asli</summary>${esc(r.asli)}</details>
+          <span role="status" class="field-hint"></span></div>
         <button type="button" class="btn btn-ghost">Salin</button></div>`).join('')}`;
     const status = section.querySelector('[role=status]');
     const count = section.querySelector('input[type=number]');
@@ -114,9 +122,47 @@ export function renderTpErapor(host, { kelasList, mapelMeta, selectedKelas, sele
       const row = rows[i];
       const el = line.querySelector('textarea');
       checks[i].onchange = () => { row.dipilih = checks[i].checked; update(); };
-      el.oninput = () => { row.teks = el.value; valid(el); };
-      valid(el);
-      line.querySelector('button').onclick = async () => {
+      const ai = line.querySelector('.et-ai');
+      const reset = line.querySelector('.et-reset');
+      const notice = line.querySelector('[role=status]');
+      function refresh() {
+        valid(el);
+        reset.hidden = row.teks === row.asli;
+        line.querySelector('details').hidden = reset.hidden;
+        line.querySelector('.et-method').textContent = row.metode;
+        ai.hidden = !canUseAi || row.teks.trim().length <= 100;
+      }
+      function apply(text, method = '') {
+        row.teks = text;
+        row.metode = method;
+        if (el.value !== text) el.value = text;
+        notice.textContent = '';
+        refresh();
+      }
+      el.oninput = () => apply(el.value);
+      reset.onclick = () => { apply(row.asli); el.focus(); };
+      ai.onclick = async () => {
+        const teks = row.teks;
+        ai.disabled = true;
+        notice.textContent = 'Gemini sedang meringkas TP...';
+        try {
+          const response = await fetch('/api/ai', {
+            method: 'POST', mode: 'same-origin', redirect: 'error', cache: 'no-store',
+            headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(65000),
+            body: JSON.stringify({ action: 'ringkasTp', token: getSession()?.token, teks })
+          });
+          const json = await response.json();
+          if (!json.ok) throw new Error(json.error || 'Gagal meringkas TP.');
+          if (line.isConnected && row.teks === teks) {
+            apply(json.data.teks, 'Diringkas oleh AI');
+            notice.textContent = 'Periksa kembali kompetensi dan materi sebelum menyalin.';
+          }
+        } catch (err) {
+          if (row.teks === teks) notice.textContent = err.message;
+        } finally { ai.disabled = false; }
+      };
+      refresh();
+      line.querySelector('.btn-ghost:not(.et-reset)').onclick = async () => {
         if (!valid(el)) { el.focus(); return; }
         try {
           await navigator.clipboard.writeText(row.teks.trim());

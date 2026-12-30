@@ -1,11 +1,40 @@
 import { extractTingkatKelas } from './jadwalEngine.js';
 
+export function ringkasTp(teks) {
+  if (teks.length <= 100) return teks;
+  let hasil = teks.replace(/\s+/g, ' ').trim();
+  const aturan = [
+    [/^(?:peserta didik|siswa|murid) (?:diharapkan )?(?:dapat|mampu) (?=\p{L})/iu, ''],
+    [/\bUndang-Undang Dasar Negara Republik Indonesia Tahun 1945\b/gi, 'UUD NRI Tahun 1945'],
+    [/\bNegara Kesatuan Republik Indonesia\b/g, 'NKRI'],
+    [/\bdalam rangka\b/gi, 'untuk'],
+    [/\byang berkaitan dengan\b/gi, 'terkait'],
+    [/\bberbagai macam\b/gi, 'berbagai'],
+    [/\bdi dalam kehidupan sehari-hari\b/gi, 'dalam keseharian'],
+    [/\bsikap kegiatan pelestarian\b/gi, 'sikap pelestarian'],
+    [/\bsesuai semboyan Bhinneka Tunggal Ika\b/gi, 'sesuai Bhinneka Tunggal Ika'],
+    [/\b(keragaman budaya|kearifan lokal|sumber daya alam) (sesuai [^,;.]+) di lingkungan sekitar(?=\.?$)/i, '$1 setempat $2'],
+    [/\bdi lingkungan sekitar\b/gi, 'di sekitar kita'],
+    [/^Menyajikan hasil identifikasi\b/i, 'Menyajikan identifikasi']
+  ];
+  for (const [pola, pengganti] of aturan) {
+    hasil = hasil.replace(pola, pengganti);
+    if (hasil.length <= 100) return hasil.charAt(0).toUpperCase() + hasil.slice(1);
+  }
+  return teks;
+}
+
 export function pilihTp(items, jumlah = 2) {
   const rows = items.map((it, i) => ({
     kode: it.noAtp || it.kodeTp || String(i + 1),
     teks: String(it.tp || it.deskripsiTp || '').trim(),
     jp: Number(it.alokasiJp || 0), bobot: Number(it.bobotPersen || 0), dipilih: false
   })).filter(r => r.teks);
+  for (const row of rows) {
+    row.asli = row.teks;
+    row.teks = ringkasTp(row.asli);
+    row.metode = row.teks !== row.asli ? 'Diringkas otomatis' : '';
+  }
   rekomendasikan(rows, jumlah);
   return rows;
 }

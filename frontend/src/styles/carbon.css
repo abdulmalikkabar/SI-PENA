@@ -2210,3 +2210,9 @@ dialog[open].mobile-drawer {
   .et-row .field { grid-column: 2; grid-row: 1; }
 }
 @media (min-width: 1056px) { .et-row { grid-template-columns: 13rem minmax(0,1fr) auto; } }
+
+.et-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.et-tools [hidden], .et-row details[hidden], .et-method:empty, .et-row [role=status]:empty { display: none; }
+.et-method { color: var(--status-ok-fg); font-weight: 600; font-size: .875rem; }
+.et-row details { overflow-wrap: anywhere; font-size: .875rem; }
+.et-row summary { cursor: pointer; padding-block: 8px; }

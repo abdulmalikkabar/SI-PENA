@@ -822,7 +822,7 @@ export function renderEraporPage(container, appState) {
       if (sel) stageSlot.setAttribute('aria-labelledby', b.id);
     });
     showBanner('');
-    if (tabName === 'tp') renderTpErapor(stageSlot, { kelasList, mapelMeta, selectedKelas, selectedMapel, tp, sem, tpDrafts });
+    if (tabName === 'tp') renderTpErapor(stageSlot, { kelasList, mapelMeta, selectedKelas, selectedMapel, tp, sem, tpDrafts, canUseAi: user.role !== 'KEPSEK' });
     else if (tabName === 'akademik') renderAkademikTab();
     else loadFeederData();
   }
