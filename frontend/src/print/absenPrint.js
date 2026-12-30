@@ -659,6 +659,15 @@ export function printDaftarHadirLandscape({
       ? `${escapeHtml(tempatKota)}, ........................ ${bData.tahun}`
       : `${escapeHtml(tempatKota)}, ${escapeHtml(tglTtd)}`;
 
+    const hasUnusedDays = detailHari.length > 0 && detailHari.length < 31;
+    const hasMutasi = (bData.siswa || []).some(s => s.arsirSebelumHari || s.arsirSetelahHari);
+    const warnaLegendItems = [
+      { cls: 'cell-sunday', label: 'Hari Minggu' },
+      { cls: 'cell-holiday', label: 'Libur / Non-Efektif' },
+      ...(hasUnusedDays ? [{ cls: 'cell-unused', label: 'Tgl tidak ada' }] : []),
+      ...(hasMutasi ? [{ cls: 'cell-mutasi', label: 'Mutasi / Non-aktif' }] : [])
+    ];
+
     return `
       <section class="absen-sheet">
         <div class="doc-title-center">
@@ -703,10 +712,23 @@ export function printDaftarHadirLandscape({
 
         <div class="foot-3col">
           <div class="ket-box">
-            <div class="ket-head"><strong>Keterangan:</strong></div>
-            <div>S : Sakit</div>
-            <div>I : Izin</div>
-            <div>A : Alpha</div>
+            <div class="ket-cols">
+              <div>
+                <div class="ket-head"><strong>Keterangan:</strong></div>
+                <div>S : Sakit</div>
+                <div>I : Izin</div>
+                <div>A : Alpha</div>
+              </div>
+              <div>
+                <div class="ket-head"><strong>Warna Kolom:</strong></div>
+                ${warnaLegendItems.map(item => `
+                  <div class="ket-warna-item">
+                    <span class="ket-swatch ${item.cls}"></span>
+                    <span>${escapeHtml(item.label)}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
             <div class="ket-divider"></div>
             <div><strong>L: ${st.L} | P: ${st.P} | Total: ${st.total}</strong></div>
           </div>
@@ -810,7 +832,7 @@ export function printDaftarHadirLandscape({
     }
     .foot-3col {
       display: grid;
-      grid-template-columns: 44mm 1fr 1fr;
+      grid-template-columns: 74mm 1fr 1fr;
       gap: 6mm;
       align-items: start;
       margin-top: 4mm;
@@ -819,8 +841,26 @@ export function printDaftarHadirLandscape({
     .ket-box {
       border: 0.8pt solid #111111;
       padding: 2mm 2.5mm;
-      font-size: 7.4pt;
+      font-size: 7.2pt;
       line-height: 1.35;
+    }
+    .ket-cols {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 4mm;
+    }
+    .ket-warna-item {
+      display: flex;
+      align-items: center;
+      gap: 1.4mm;
+      white-space: nowrap;
+    }
+    .ket-swatch {
+      display: inline-block;
+      width: 3.2mm;
+      height: 2.6mm;
+      border: 0.5pt solid #444444;
+      flex-shrink: 0;
     }
     .ket-divider {
       border-top: 0.6pt solid #111111;
