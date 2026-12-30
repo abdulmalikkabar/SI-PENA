@@ -34,7 +34,7 @@ export function renderLoginPage(rootEl, { onLoginSuccess, flashError = '' }) {
         </div>
 
         <div style="padding-top:24px;font-size:0.75rem;color:#c5d4ec;">
-          UPT SDN 15 Bunga Pasang
+          SDN 15 Bunga Pasang
         </div>
       </section>
 

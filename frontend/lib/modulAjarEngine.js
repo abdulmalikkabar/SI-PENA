@@ -678,7 +678,7 @@ export function buildModulAjarPrompt({
   const targetKataBacaan = fase === 'Fase A' ? '120 sampai 180 kata' : '180 sampai 280 kata';
 
   const prompt = [
-    'Anda adalah perancang Modul Ajar Pembelajaran Mendalam jenjang SD (UPT SDN 15 Bunga Pasang, Kec. IV Jurai, Kab. Pesisir Selatan).',
+    'Anda adalah perancang Modul Ajar Pembelajaran Mendalam jenjang SD (SDN 15 Bunga Pasang, Kec. IV Jurai, Kab. Pesisir Selatan).',
     'Susun Modul Ajar LENGKAP 6 BAGIAN (33 bidang standar ATS + Juknis Kemendikdasmen) yang siap dicetak dan langsung dipakai guru mengajar di kelas.',
     '',
     'DATA ACUAN WAJIB:',
