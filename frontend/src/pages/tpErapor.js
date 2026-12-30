@@ -41,7 +41,8 @@ export function renderTpErapor(host, { kelasList, mapelMeta, selectedKelas, sele
         let rows = pilihTp(data.items || []);
         const fromAtp = rows.length > 0;
         if (!fromAtp) rows = pilihTp(await callApi('getMasterTp', query));
-        const group = { period, rows, fromAtp };
+        const group = { period, rows, fromAtp, metode: canUseAi ? 'ai' : 'jp', jumlah: Math.min(2, rows.length) };
+        if (canUseAi) rows.forEach(row => { row.dipilih = false; });
         if (id === request && body.isConnected && rows.length) tpDrafts.set(key, group);
         return group;
       }));
@@ -88,18 +89,25 @@ export function renderTpErapor(host, { kelasList, mapelMeta, selectedKelas, sele
     el.nextElementSibling.textContent = `${n}/100 ${error}`;
     return !error;
   }
-  function renderGroup({ period, rows, fromAtp }) {
+  function renderGroup(group) {
+    const { period, rows, fromAtp } = group;
     const section = document.createElement('section');
     section.className = 'panel et-group';
     body.append(section);
     if (!rows.length) { section.textContent = `Semester ${period}: belum ada TP di Data ATP atau Master TP.`; return; }
     section.innerHTML = `<div class="toolbar-row">
-      <div><h2 class="section-title">Semester ${period}</h2><p class="field-hint">${fromAtp ? 'Data ATP, berdasarkan JP terbesar' : 'Master TP, berdasarkan bobot terbesar'}. Perubahan hanya untuk ekspor.</p></div>
-      <div class="field"><label for="et-count-${period}">Jumlah rekomendasi</label><input type="number" min="1" max="${Math.min(100,rows.length)}" required value="${Math.min(2,rows.length)}" id="et-count-${period}"></div>
+      <div><h2 class="section-title">Semester ${period}</h2><p class="field-hint">${fromAtp ? 'Data ATP' : 'Master TP'}. Perubahan hanya untuk ekspor.</p></div>
+      <div class="field"><label for="et-method-${period}">Metode pemilihan</label>
+        <select id="et-method-${period}">${canUseAi ? '<option value="ai">TP Esensial (AI)</option>' : ''}
+          <option value="jp">${fromAtp ? 'JP terbesar' : 'Bobot terbesar'}</option><option value="manual">Pilih manual</option>
+        </select></div>
+      <div class="field"><label for="et-count-${period}">Jumlah rekomendasi</label><input type="number" min="1" max="${Math.min(100,rows.length)}" required value="${group.jumlah}" id="et-count-${period}"></div>
       <button type="button" class="btn btn-secondary">Pilih otomatis</button><span role="status"></span></div>
+      <p class="field-hint et-guide" role="status"></p>
       ${rows.map((r,i) => `<div class="et-row">
         <label><input type="checkbox" ${r.dipilih ? 'checked' : ''}> TP ${esc(r.kode)} (${fromAtp ? `${r.jp} JP` : `${r.bobot}%`})</label>
         <div class="field"><textarea rows="2" aria-label="Tujuan pembelajaran ${esc(r.kode)}, semester ${period}" aria-describedby="et-hint-${period}-${i}">${esc(r.teks)}</textarea><span class="field-hint" id="et-hint-${period}-${i}"></span>
+          <span class="field-hint et-reason"></span>
           <div class="et-tools">
             <span class="et-method"></span>
             <button type="button" class="btn btn-tertiary btn-sm et-ai" hidden>Ringkas dengan AI</button>
@@ -112,11 +120,67 @@ export function renderTpErapor(host, { kelasList, mapelMeta, selectedKelas, sele
     const count = section.querySelector('input[type=number]');
     const checks = section.querySelectorAll('input[type=checkbox]');
     const update = () => { status.textContent = `${rows.filter(r => r.dipilih).length} dari ${rows.length} TP dipilih`; };
-    section.querySelector('button').onclick = () => {
-      if (!count.reportValidity()) return;
-      rekomendasikan(rows, count.valueAsNumber);
-      checks.forEach((check,i) => { check.checked = rows[i].dipilih; });
+    const method = section.querySelector('select');
+    const run = section.querySelector('button');
+    const guide = section.querySelector('.et-guide');
+    const reasons = section.querySelectorAll('.et-reason');
+    method.value = group.metode;
+    const sync = () => {
+      checks.forEach((check, i) => {
+        check.checked = rows[i].dipilih;
+        reasons[i].textContent = rows[i].alasan ? `Alasan AI: ${rows[i].alasan}` : '';
+      });
       update();
+    };
+    method.onchange = () => {
+      group.metode = method.value;
+      const manual = method.value === 'manual';
+      count.parentElement.hidden = run.hidden = manual;
+      run.textContent = method.value === 'ai' ? 'Minta rekomendasi AI' : 'Pilih otomatis';
+      guide.textContent = manual ? 'Centang atau hapus centang TP sesuai kebutuhan.' : method.value === 'ai'
+        ? 'Gemini menilai TP asli dan data pendukung saat diminta. Periksa alasan dan sesuaikan centang sebelum mengunduh.'
+        : 'Klik Pilih otomatis untuk mengganti centang berdasarkan urutan terbesar tanpa AI.';
+    };
+    method.onchange();
+    sync();
+    count.onchange = () => { if (count.validity.valid) group.jumlah = count.valueAsNumber; };
+    run.onclick = async () => {
+      if (!count.reportValidity()) return;
+      group.jumlah = count.valueAsNumber;
+      if (method.value === 'jp') {
+        rekomendasikan(rows, group.jumlah);
+        rows.forEach(r => { r.alasan = ''; });
+        sync();
+        guide.textContent = 'Pilihan diperbarui. Centang dapat diubah sebelum ekspor.';
+        return;
+      }
+      run.disabled = count.disabled = method.disabled = true;
+      checks.forEach(c => { c.disabled = true; });
+      guide.textContent = 'Gemini sedang membandingkan tujuan pembelajaran...';
+      try {
+        const response = await fetch('/api/ai', {
+          method: 'POST', mode: 'same-origin', redirect: 'error', cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(65000),
+          body: JSON.stringify({ action: 'pilihTpEsensial', token: getSession()?.token,
+            kelas: kelas.value, mapel: mapel.selectedOptions[0].text, semester: period, jumlah: group.jumlah,
+            items: rows.map(r => ({ tp: r.asli, ...r.konteks })) })
+        });
+        const json = await response.json();
+        if (!json.ok) throw new Error(json.error || 'Rekomendasi belum tersedia.');
+        if (!section.isConnected) return;
+        const picks = new Map(json.data.pilihan.map(p => [p.id, p.alasan]));
+        rows.forEach((row,i) => {
+          row.dipilih = picks.has(i+1);
+          row.alasan = picks.get(i+1) || '';
+        });
+        sync();
+        guide.textContent = 'Periksa alasan AI dan sesuaikan centang dengan hasil asesmen kelas.';
+      } catch (err) {
+        guide.textContent = `${err.message} Pilihan tidak berubah. Gunakan metode tanpa AI jika perlu.`;
+      } finally {
+        run.disabled = count.disabled = method.disabled = false;
+        checks.forEach(c => { c.disabled = false; });
+      }
     };
     section.querySelectorAll('.et-row').forEach((line,i) => {
       const row = rows[i];

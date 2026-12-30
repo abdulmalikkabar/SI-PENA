@@ -27,6 +27,7 @@ export function ringkasTp(teks) {
 export function pilihTp(items, jumlah = 2) {
   const rows = items.map((it, i) => ({
     kode: it.noAtp || it.kodeTp || String(i + 1),
+    konteks: { materi: it.materi, subMateri: it.subMateri, cp: it.capaianPembelajaran, kktp: it.kktp },
     teks: String(it.tp || it.deskripsiTp || '').trim(),
     jp: Number(it.alokasiJp || 0), bobot: Number(it.bobotPersen || 0), dipilih: false
   })).filter(r => r.teks);

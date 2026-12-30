@@ -1,3 +1,4 @@
+import { promptTpEsensial, validasiPilihan } from '../lib/tpEsensial.js';
 import { requireAuth } from '../lib/hybrid/authKalender.js';
 import { ApiError } from '../lib/hybrid/db.js';
 import { resolveActiveGeminiKey } from '../lib/hybrid/aiKeyStore.js';
@@ -198,6 +199,15 @@ export default async function aiHandler(req, res) {
       }).filter(r => r.tp || r.materi);
 
       return ok({ model, records }, `AI mendeteksi ${records.length} baris ATP. Silakan tinjau sebelum disimpan.`);
+    }
+
+    if (action === 'pilihTpEsensial') {
+      const text = promptTpEsensial(body);
+      if (!text) return fail(400, 'INVALID_INPUT', 'Periksa kelas, mata pelajaran, semester, dan jumlah TP (maksimal 100 kandidat).');
+      const { data } = await callGeminiJson([{ text }], apiKey, Math.min(8192, 1024 + body.jumlah * 90), 13000, resolved.source);
+      const pilihan = validasiPilihan(data, body.jumlah, body.items.length);
+      if (!pilihan) return fail(422, 'TP_INVALID', 'Rekomendasi tidak lengkap atau tidak sesuai dengan daftar TP. Coba lagi.');
+      return ok({ pilihan });
     }
 
     if (action === 'ringkasTp') {

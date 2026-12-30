@@ -2216,3 +2216,7 @@ dialog[open].mobile-drawer {
 .et-method { color: var(--status-ok-fg); font-weight: 600; font-size: .875rem; }
 .et-row details { overflow-wrap: anywhere; font-size: .875rem; }
 .et-row summary { cursor: pointer; padding-block: 8px; }
+
+.et-group .toolbar-row [hidden], .et-reason:empty { display: none; }
+.et-reason { color: var(--ink); overflow-wrap: anywhere; }
+.et-guide { margin-block: 8px 12px; }

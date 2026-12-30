@@ -45,3 +45,26 @@ test('TP panjang diringkas tanpa mengubah sumber atau memotong teks yang tidak d
   assert.equal(panjang.teks, items[2].deskripsiTp);
   assert.equal(panjang.metode, '');
 });
+
+import { promptTpEsensial, validasiPilihan } from '../lib/tpEsensial.js';
+
+test('TP esensial menggunakan sumber asli dan hanya mengirim konteks pembelajaran', () => {
+  const input = { kelas: 'Kelas 6 A', mapel: 'Pendidikan Pancasila', semester: 'I', jumlah: 1,
+    items: [{ tp: 'Menjelaskan isi Pancasila', materi: 'Pancasila', kktp: 'Menguraikan hubungan antarsila', namaSiswa: 'RAHASIA' }] };
+  const prompt = promptTpEsensial(input);
+  const data = JSON.parse(prompt.split('\n').at(-1));
+  assert.equal(data.fase,'C');
+  assert.ok(data.daftar[0].cp);
+  assert.equal(data.daftar[0].kktp,input.items[0].kktp);
+  assert.ok(!prompt.includes('RAHASIA'));
+  assert.equal(promptTpEsensial({...input, jumlah: 2}), null);
+  assert.equal(promptTpEsensial({...input, kelas: '4 A', mapel: 'KKA'}), null);
+});
+
+test('Pilihan AI harus unik, beralasan, sesuai jumlah, dan berasal dari daftar TP', () => {
+  const a = {id: 2, alasan: 'Mewakili penerapan norma.'};
+  assert.deepEqual(validasiPilihan({pilihan:[a]},1,3), [a]);
+  for (const pilihan of [[a,a], [a], [a,{...a,id:4}], [a,{id:1,alasan:' '}], [a,null]]) {
+    assert.equal(validasiPilihan({pilihan},2,3),null);
+  }
+});
