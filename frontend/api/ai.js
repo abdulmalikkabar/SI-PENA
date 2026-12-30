@@ -25,7 +25,7 @@ export function buildGeminiEndpoint(model) {
   };
 }
 
-async function callGeminiJson(parts, apiKey, maxOutputTokens = 8192) {
+async function callGeminiJson(parts, apiKey, maxOutputTokens = 6144, perModelTimeoutMs = 26000) {
   let lastErr = 'Gagal menghubungi layanan Gemini AI.';
   for (const model of GEMINI_MODELS) {
     const { url, provider } = buildGeminiEndpoint(model);
@@ -43,7 +43,7 @@ async function callGeminiJson(parts, apiKey, maxOutputTokens = 8192) {
             responseMimeType: 'application/json'
           }
         }),
-        signal: AbortSignal.timeout(45000)
+        signal: AbortSignal.timeout(perModelTimeoutMs)
       });
       if (!res.ok) {
         let detail = '';
@@ -270,6 +270,7 @@ export default async function aiHandler(req, res) {
       const jpPertemuan = Number.parseInt(String(body.jpPertemuan || '0'), 10) || 0;
       const promesSchedule = (body.promesSchedule && typeof body.promesSchedule === 'object') ? body.promesSchedule : null;
       const fokusPertemuan = String(body.fokusPertemuan || '').trim();
+      const ringkasanSebelumnya = String(body.ringkasanSebelumnya || '').trim().slice(0, 400);
       const catatanGuru = String(body.catatanGuru || '').trim().slice(0, 600);
 
       if (!kelas || !mapel) {
@@ -332,6 +333,7 @@ export default async function aiHandler(req, res) {
           kktp: p.kktp,
           dimensiProfil: p.dimensiProfil,
           sumberBelajarAtp: p.daftarPustaka,
+          ringkasanPertemuanSebelumnya: ringkasanSebelumnya || 'Belum ada (awal rangkaian)',
           catatanGuru
         }),
         '',
@@ -348,13 +350,13 @@ export default async function aiHandler(req, res) {
         '7. LKPD SIAP CETAK: lkpdPetunjuk (2-3 petunjuk jelas), lkpdAktivitas (langkah kerja konkret siswa), lkpdPertanyaan (3-4 pertanyaan spesifik yang bisa dijawab langsung dari bahanBacaan), lkpdProduk (1 produk utama selaras KKTP).',
         `8. BAHAN BACAAN / STIMULUS UTUH: bahanBacaan wajib berisi judul tematik + 2-3 paragraf mengalir ramah anak (${targetKataBacaan}) atau data/skenario konkret untuk Matematika/Koding yang cukup untuk menjawab seluruh soal LKPD dan Formatif. Jika memakai cerita/kasus rekaan, beri keterangan singkat "simulasi pembelajaran".`,
         '9. LAMPIRAN LENGKAP: pengayaan (1 tantangan lanjutan), penyederhanaan (1 dukungan bertahap), refleksiGuru (2-3 pertanyaan), refleksiMurid (2-3 pertanyaan ramah anak), glosarium (3-5 istilah + arti), daftarPustaka (sumber belajar realistis tanpa mengarang URL/halaman palsu).',
-        '10. BAHASA & FORMAT: Bahasa Indonesia baku, ramah anak SD, tanpa markdown (** atau #), tanpa tanda em-dash, dan tanpa mengosongkan bidang atau menulis "-".',
+        '10. BAHASA & FORMAT: Bahasa Indonesia baku, padat, ramah anak SD, tanpa markdown (** atau #), tanpa em-dash, dan tidak mengosongkan bidang. Jika pertemuan > 1, bedakan fokus/aktivitas/produk secara substantif dari pertemuan sebelumnya.',
         '',
         'Kembalikan HANYA 1 objek JSON murni dengan semua kunci berikut:',
         '{"judul":"...","karakteristik":"...","capaianPembelajaran":"...","kompetensiAwal":"...","dimensiProfil":"...","materi":"...","subMateri":"...","tujuanPembelajaran":"...","peranPertemuan":"...","kktp":"...","pemahamanBermakna":"...","pertanyaanPemantik":"...","modelPembelajaran":"...","kemitraanPembelajaran":"...","saranaPrasarana":"...","pemanfaatanDigital":"...","tahapMemahami":"...","tahapMengaplikasi":"...","tahapMerefleksi":"...","asesmenAwal":"...","asesmenFormatif":"...","asesmenSumatif":"...","rubrikPenilaian":["Aspek 1 | ... | ... | ... | ...","Aspek 2 | ... | ... | ... | ...","Aspek 3 | ... | ... | ... | ..."],"lkpdPetunjuk":"...","lkpdAktivitas":"...","lkpdPertanyaan":"...","lkpdProduk":"...","pengayaan":"...","penyederhanaan":"...","refleksiGuru":"...","refleksiMurid":"...","bahanBacaan":"...","glosarium":"...","daftarPustaka":"..."}'
       ].join('\n');
 
-      const { model, data } = await callGeminiJson([{ text: prompt }], apiKey, 12288);
+      const { model, data } = await callGeminiJson([{ text: prompt }], apiKey, 6144, 26000);
       const judul = String(data?.judul || baseDraft.judul).replace(/\u2014|\u2013/g, '-').trim();
       const payload = normalizeModulAjarPayload(
         {

@@ -17,15 +17,24 @@ import { buildPromesViewModel } from '../../lib/protaPromesEngine.js';
 
 async function callAiApi(action, payload = {}) {
   const sess = getSession();
-  const res = await fetch('/api/ai', {
-    method: 'POST',
-    mode: 'same-origin',
-    redirect: 'error',
-    cache: 'no-store',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action, token: sess?.token || '', ...payload }),
-    signal: AbortSignal.timeout(55000)
-  });
+  let res;
+  try {
+    res = await fetch('/api/ai', {
+      method: 'POST',
+      mode: 'same-origin',
+      redirect: 'error',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, token: sess?.token || '', ...payload }),
+      signal: AbortSignal.timeout(65000)
+    });
+  } catch (err) {
+    const msg = String(err?.message || '');
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError' || /timed out/i.test(msg)) {
+      throw new Error('Layanan AI terlalu lama merespons (timeout). Silakan coba klik sekali lagi atau gunakan "Isi dari Data ATP".');
+    }
+    throw err;
+  }
   const json = await res.json();
   if (!json || json.ok !== true) {
     throw new Error(json?.error || 'Permintaan AI gagal diproses.');
@@ -393,7 +402,12 @@ export function renderAdministrasiPage(container, appState) {
                 <span>Isi dari Data ATP</span>
               </button>
               <button type="button" id="ma-btn-gen-ai" class="btn btn-primary btn-sm">
-                <span>Susun Lengkap dengan AI</span>
+                <span>Susun 1 Pertemuan (AI)</span>
+              </button>
+            </div>
+            <div style="margin-top:8px;">
+              <button type="button" id="ma-btn-gen-all-ai" class="btn btn-tertiary btn-sm" style="width:100%;">
+                <span>Susun &amp; Simpan Semua Pertemuan TP Ini (Otomatis AI)</span>
               </button>
             </div>
             <div id="ma-ai-status" style="margin-top:8px;"></div>
@@ -767,10 +781,12 @@ export function renderAdministrasiPage(container, appState) {
         }
         const btn = e.currentTarget;
         const fillBtn = dokDynamicSlot.querySelector('#ma-btn-fill-atp');
+        const allBtn = dokDynamicSlot.querySelector('#ma-btn-gen-all-ai');
         btn.disabled = true;
         if (fillBtn) fillBtn.disabled = true;
-        btn.textContent = 'Menyusun 6 Bagian dengan AI...';
-        setAiStatus('Gemini AI sedang menyusun Modul Ajar lengkap (Identifikasi, Desain, Pengalaman, Asesmen, Rubrik, LKPD, Bahan Bacaan, & Lampiran)...', 'is-info');
+        if (allBtn) allBtn.disabled = true;
+        btn.textContent = 'Menyusun dengan AI...';
+        setAiStatus('Gemini AI sedang menyusun Modul Ajar lengkap (estimasi 10-20 detik)...', 'is-info');
         try {
           const ptnKe = Number(dokDynamicSlot.querySelector('#ma-ptn-ke')?.value || 1) || 1;
           const jpPtn = Number(dokDynamicSlot.querySelector('#ma-jp-ptn')?.value || 0) || 0;
@@ -795,7 +811,119 @@ export function renderAdministrasiPage(container, appState) {
         } finally {
           btn.disabled = false;
           if (fillBtn) fillBtn.disabled = false;
-          btn.textContent = 'Susun Lengkap dengan AI';
+          if (allBtn) allBtn.disabled = false;
+          btn.textContent = 'Susun 1 Pertemuan (AI)';
+        }
+      });
+
+      dokDynamicSlot.querySelector('#ma-btn-gen-all-ai')?.addEventListener('click', async (e) => {
+        const selId = dokDynamicSlot.querySelector('#ma-atp-sel')?.value || '';
+        const picked = atpOptionsCache.find((x) => x.id === selId);
+        if (!picked) {
+          setAiStatus('Pilih satu TP dari dropdown Data ATP terlebih dahulu untuk menyusun semua pertemuan.', 'is-warning');
+          return;
+        }
+        const sch = currentPromesSchedule || buildPertemuanScheduleFromPromes({
+          atpItem: picked,
+          promesVm: promesVmCache,
+          acuanJadwal: acuanJadwalCache
+        });
+        const totalPtn = Math.max(1, sch.jumlahPertemuan);
+        const btn = e.currentTarget;
+        const fillBtn = dokDynamicSlot.querySelector('#ma-btn-fill-atp');
+        const singleBtn = dokDynamicSlot.querySelector('#ma-btn-gen-ai');
+        const saveBtn = container.querySelector('#dok-save-btn');
+        btn.disabled = true;
+        if (fillBtn) fillBtn.disabled = true;
+        if (singleBtn) singleBtn.disabled = true;
+        if (saveBtn) saveBtn.disabled = true;
+
+        const modelDipilih = dokDynamicSlot.querySelector('#ma-model')?.value || MODEL_PEMBELAJARAN_OPTIONS[0];
+        const catatanDipilih = dokDynamicSlot.querySelector('#ma-catatan-ai')?.value.trim() || '';
+        let suksesAi = 0;
+        let fallbackAtp = 0;
+        let ringkasanSebelumnya = '';
+
+        try {
+          for (let i = 0; i < totalPtn; i++) {
+            const slot = sch.meetings[i] || { pertemuanKe: i + 1, jpPertemuan: 2, jadwalLabel: '' };
+            const ptnKe = slot.pertemuanKe;
+            btn.textContent = `Menyusun Pertemuan ${ptnKe} dari ${totalPtn}...`;
+            setAiStatus(`Menyusun & menyimpan Pertemuan ${ptnKe} dari ${totalPtn} (${slot.jpPertemuan} JP${slot.jadwalLabel ? ', ' + slot.jadwalLabel : ''})... Mohon tunggu hingga selesai.`, 'is-info');
+
+            let judulFinal = '';
+            let payloadFinal = null;
+            try {
+              const res = await callAiApi('generateModulAjar', {
+                kelas: selectedKelas,
+                mapel: dokMapelSel.value,
+                tahunPelajaran: tp,
+                semester: sem,
+                atpItem: picked,
+                acuanJadwal: acuanJadwalCache,
+                promesSchedule: sch,
+                modelPembelajaran: modelDipilih,
+                pertemuanKe: ptnKe,
+                jpPertemuan: slot.jpPertemuan,
+                ringkasanSebelumnya,
+                catatanGuru: catatanDipilih
+              });
+              judulFinal = res.data?.judul || '';
+              payloadFinal = res.data?.payload || null;
+              suksesAi += 1;
+            } catch (_) {
+              const fallbackDraft = buildModulAjarDraftFromAtp({
+                atpItem: picked,
+                kelas: selectedKelas,
+                mapel: dokMapelSel.value,
+                semester: sem,
+                acuanJadwal: acuanJadwalCache,
+                promesSchedule: sch,
+                modelPembelajaran: modelDipilih,
+                pertemuanKe: ptnKe,
+                jpPertemuan: slot.jpPertemuan
+              });
+              judulFinal = fallbackDraft.judul;
+              payloadFinal = fallbackDraft.payload;
+              fallbackAtp += 1;
+            }
+
+            if (payloadFinal) {
+              ringkasanSebelumnya = `Ptn ${ptnKe}: ${payloadFinal.subMateri || payloadFinal.materi || ''} | Produk: ${payloadFinal.lkpdProduk || ''}`.slice(0, 320);
+              const existing = dokList.find((d) =>
+                d.jenisDok === 'MODUL_AJAR' &&
+                d.mapel === dokMapelSel.value &&
+                String(d.payload?.noAtp || '') === String(picked.noAtp || '') &&
+                Number(d.payload?.pertemuanKe || 0) === ptnKe
+              );
+              await callApi('saveDokumenPembelajaran', {
+                item: {
+                  id: existing ? existing.id : '',
+                  jenisDok: 'MODUL_AJAR',
+                  tahunPelajaran: tp,
+                  semester: sem,
+                  kelas: selectedKelas,
+                  mapel: dokMapelSel.value,
+                  judul: judulFinal || `Modul Ajar ${picked.noAtp || ''} (Ptn ${ptnKe}/${totalPtn})`,
+                  payload: payloadFinal
+                }
+              });
+              if (i === totalPtn - 1) applyModulValuesToDom(judulFinal, payloadFinal);
+            }
+          }
+
+          dokDialog.close();
+          const noteFallback = fallbackAtp > 0 ? ` (${fallbackAtp} pertemuan memakai draf otomatis ATP karena AI sibuk)` : '';
+          showBanner(`Selesai! ${totalPtn} Modul Ajar (${suksesAi} dari AI${noteFallback}) otomatis tersimpan. Bapak dapat langsung klik "Cetak Bundel Modul".`, 'is-success');
+          await loadAllAdministrasi();
+        } catch (err) {
+          setAiStatus(`Berhenti di tengah proses: ${err.message}`, 'is-error');
+        } finally {
+          btn.disabled = false;
+          if (fillBtn) fillBtn.disabled = false;
+          if (singleBtn) singleBtn.disabled = false;
+          if (saveBtn) saveBtn.disabled = false;
+          btn.textContent = 'Susun & Simpan Semua Pertemuan TP Ini (Otomatis AI)';
         }
       });
 
