@@ -106,6 +106,18 @@ export function getFaseByKelas(kelasBaku) {
   return '';
 }
 
+export function isMapelApplicableForKelas(metaOrName, kelasRaw) {
+  const tingkat = getTingkatKelas(kelasRaw);
+  if (!tingkat) return true;
+  const kode = typeof metaOrName === 'object' ? String(metaOrName?.kode_nilai_akademik || '').toUpperCase() : '';
+  const nama = typeof metaOrName === 'object'
+    ? `${metaOrName?.mapel_db_gtk || ''} ${metaOrName?.nama_cetak_pts || ''}`.toUpperCase()
+    : String(metaOrName || '').toUpperCase();
+  const isKka = kode === 'KKA' || /\bKKA\b|KODING|KECERDASAN\s+ARTIFISIAL/.test(nama);
+  if (isKka && tingkat < 5) return false;
+  return true;
+}
+
 export function sortKelas(a, b) {
   const parse = k => {
     const m = String(k || '').match(/(\d+)\s*([A-Z])?/i);

@@ -9,6 +9,7 @@ import {
 } from '../print/penilaianPrint.js';
 
 import { evaluateEraporRowValidity } from '../lib/eraporExcel.js';
+import { isMapelApplicableForKelas } from '../../lib/jadwalEngine.js';
 
 function ketuntasanTp(student, tps, kktp) {
   if (!tps.length) return 'Belum ada TP';
@@ -259,9 +260,11 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
     ? appState.selectedKelas
     : kelasList[0];
 
-  const defaultMapelObj = mapelMeta.find(m =>
+  const getMapelForKelas = (kls) => mapelMeta.filter(m => isMapelApplicableForKelas(m, kls));
+  const initialMapelList = getMapelForKelas(selectedKelas);
+  const defaultMapelObj = initialMapelList.find(m =>
     canEditMapelClient(user, selectedKelas, m.mapel_db_gtk || m.nama_cetak_pts, mapelMeta)
-  ) || mapelMeta[0];
+  ) || initialMapelList[0] || mapelMeta[0];
   let selectedMapel = defaultMapelObj.mapel_db_gtk || defaultMapelObj.nama_cetak_pts;
 
   let activeTab = VALID_PENILAIAN_TABS.includes(initialTab) ? initialTab : 'sumatif';
@@ -305,7 +308,7 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
       <div class="field" style="flex:2 1 260px;">
         <label for="pnl-mapel-sel">Muatan Pelajaran</label>
         <select id="pnl-mapel-sel">
-          ${mapelMeta.map(m => {
+          ${initialMapelList.map(m => {
             const val = m.mapel_db_gtk || m.nama_cetak_pts;
             return `<option value="${escapeHtml(val)}" ${val === selectedMapel ? 'selected' : ''}>[${escapeHtml(m.kategori_pts)}] ${escapeHtml(m.nama_cetak_pts)}</option>`;
           }).join('')}
@@ -1900,6 +1903,16 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
   kelasSel.addEventListener('change', () => {
     dirtyHarianMap = {}; dirtyPtsMap = {}; dirtySasMap = {};
     selectedKelas = kelasSel.value;
+    const avail = getMapelForKelas(selectedKelas);
+    const stillValid = avail.some(m => (m.mapel_db_gtk || m.nama_cetak_pts) === selectedMapel);
+    if (!stillValid && avail.length > 0) {
+      const nextDefault = avail.find(m => canEditMapelClient(user, selectedKelas, m.mapel_db_gtk || m.nama_cetak_pts, mapelMeta)) || avail[0];
+      selectedMapel = nextDefault.mapel_db_gtk || nextDefault.nama_cetak_pts;
+    }
+    mapelSel.innerHTML = avail.map(m => {
+      const val = m.mapel_db_gtk || m.nama_cetak_pts;
+      return `<option value="${escapeHtml(val)}" ${val === selectedMapel ? 'selected' : ''}>[${escapeHtml(m.kategori_pts)}] ${escapeHtml(m.nama_cetak_pts)}</option>`;
+    }).join('');
     loadAllBundle();
   });
 

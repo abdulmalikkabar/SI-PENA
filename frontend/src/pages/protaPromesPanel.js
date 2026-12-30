@@ -1,6 +1,7 @@
 import { callApi } from '../lib/api.js';
 import { escapeHtml, iconSvg } from '../lib/ui.js';
 import { printPromesA4, printProtaA4 } from '../print/protaPromesPrint.js';
+import { isMapelApplicableForKelas } from '../../lib/jadwalEngine.js';
 
 export function renderProtaPromesPanel({
   host,
@@ -11,7 +12,10 @@ export function renderProtaPromesPanel({
   user,
   onOpenAtpTab
 }) {
-  const mapelOptions = (mapelMeta || []).map(m => m.mapel_db_gtk || m.nama_cetak_pts).filter(Boolean);
+  const mapelOptions = (mapelMeta || [])
+    .filter(m => isMapelApplicableForKelas(m, kelas))
+    .map(m => m.mapel_db_gtk || m.nama_cetak_pts)
+    .filter(Boolean);
   let selectedMapel = mapelOptions[0] || 'Pendidikan Pancasila';
   let activeMode = 'prota'; // 'prota' | 'promes'
   let selectedSem = String(defaultSemester || 'I').toUpperCase() === 'II' ? 'II' : 'I';

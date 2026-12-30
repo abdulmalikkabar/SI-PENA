@@ -506,3 +506,15 @@ export function parseJadwalTabularRows(rows) {
 
   return { grid: grid1, gridShift2: grid2, useShift2: Boolean(grid2) };
 }
+
+export function isMapelApplicableForKelas(metaOrName, kelasRaw) {
+  const tingkat = extractTingkatKelas(kelasRaw);
+  if (!tingkat) return true;
+  const kode = typeof metaOrName === 'object' ? String(metaOrName?.kode_nilai_akademik || '').toUpperCase() : '';
+  const nama = typeof metaOrName === 'object'
+    ? `${metaOrName?.mapel_db_gtk || ''} ${metaOrName?.nama_cetak_pts || ''}`.toUpperCase()
+    : String(metaOrName || '').toUpperCase();
+  const isKka = kode === 'KKA' || /\bKKA\b|KODING|KECERDASAN\s+ARTIFISIAL/.test(nama);
+  if (isKka && tingkat < 5) return false;
+  return true;
+}

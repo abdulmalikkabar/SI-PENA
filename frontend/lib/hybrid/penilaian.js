@@ -11,6 +11,7 @@ import {
 import {
   getFaseByKelas,
   getStudentStorageKey,
+  isMapelApplicableForKelas,
   isSameMapel,
   makeId,
   normalizeKelas,
@@ -1292,7 +1293,7 @@ export async function getRaporPtsKelas(kelasRaw, tahunPelajaranRaw, semesterRaw)
     if (u === 'PILIHAN') return 2;
     return 3;
   };
-  const metaAll = mapelMeta.slice().sort((a, b) => {
+  const metaAll = mapelMeta.filter(m => isMapelApplicableForKelas(m, kelas)).sort((a, b) => {
     const katA = katRank(a.kategori_pts);
     const katB = katRank(b.kategori_pts);
     if (katA !== katB) return katA - katB;

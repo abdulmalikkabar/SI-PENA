@@ -8,6 +8,7 @@ import {
   parseAtpExcelRows
 } from '../../lib/atpEngine.js';
 import { extractDocxFromBuffer } from '../../lib/docxParser.js';
+import { isMapelApplicableForKelas } from '../../lib/jadwalEngine.js';
 
 async function callAiApi(action, payload = {}) {
   const sess = getSession();
@@ -130,7 +131,10 @@ export function renderAtpPanel({
   rosterMeta,
   showBanner
 }) {
-  const mapelOptions = (mapelMeta || []).map(m => m.mapel_db_gtk || m.nama_cetak_pts).filter(Boolean);
+  const mapelOptions = (mapelMeta || [])
+    .filter(m => isMapelApplicableForKelas(m, kelas))
+    .map(m => m.mapel_db_gtk || m.nama_cetak_pts)
+    .filter(Boolean);
   const firstEditableMapel = mapelOptions.find(m => canEditMapelAtp(user, kelas, m, mapelMeta));
   let selectedMapel = firstEditableMapel || mapelOptions[0] || 'Matematika';
   let selectedSem = String(defaultSemester || 'I').toUpperCase() === 'II' ? 'II' : 'I';
