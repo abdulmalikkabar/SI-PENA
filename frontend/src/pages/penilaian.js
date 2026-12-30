@@ -7,6 +7,7 @@ import {
   printNilaiPtsMapel,
   printNilaiSasMapel
 } from '../print/penilaianPrint.js';
+import { printBlankoPenilaian } from '../print/blankoPenilaianPrint.js';
 
 import { evaluateEraporRowValidity } from '../lib/eraporExcel.js';
 import { isMapelApplicableForKelas } from '../../lib/jadwalEngine.js';
@@ -298,6 +299,11 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
 
       <div id="pnl-access-badge" style="display:flex;align-items:center;min-height:44px;"></div>
 
+      <button type="button" id="pnl-print-blanko-all" class="btn btn-secondary">
+        ${iconSvg('print')}
+        <span>Cetak Bundel 5 Blanko</span>
+      </button>
+
       <button type="button" id="pnl-reload-btn" class="btn btn-ghost">
         ${iconSvg('refresh')}
         <span>Muat Ulang</span>
@@ -398,6 +404,54 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
     if (msg) announcePolite(msg);
   }
 
+  async function triggerPrintBlanko(jenis, btnEl = null) {
+    if (!rekapBundle) {
+      showBanner('Data kelas belum siap. Silakan tunggu sebentar.', 'is-warning');
+      return;
+    }
+    const prevHtml = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.setAttribute('aria-busy', 'true');
+    }
+    try {
+      const masterTp = rekapBundle.masterTp || [];
+      let atpItems = [];
+      if (masterTp.length === 0) {
+        try {
+          const atpRes = await callApi('getAtpList', {
+            kelas: selectedKelas,
+            mapel: selectedMapel,
+            tahunPelajaran: tp,
+            semester: sem
+          });
+          atpItems = Array.isArray(atpRes?.items) ? atpRes.items : [];
+        } catch {
+          atpItems = [];
+        }
+      }
+      printBlankoPenilaian({
+        jenis,
+        siswaList: rekapBundle.siswa || [],
+        masterTp,
+        atpItems,
+        kelas: selectedKelas,
+        mapel: selectedMapel,
+        kktpMin: rekapBundle.kktpMin || 70,
+        tahunPelajaran: tp,
+        semester: sem,
+        user,
+        kepsek
+      });
+    } finally {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.removeAttribute('aria-busy');
+        btnEl.innerHTML = prevHtml;
+      }
+    }
+  }
+
   function isEditableNow() {
     if (!rekapBundle) return false;
     const roleOk = canEditMapelClient(user, selectedKelas, selectedMapel, mapelMeta);
@@ -439,6 +493,10 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
               <button type="button" id="btn-print-tp" class="btn btn-ghost btn-sm">
                 ${iconSvg('print')}
                 <span>Cetak Daftar TP (A4)</span>
+              </button>
+              <button type="button" id="btn-print-blanko-tp" class="btn btn-ghost btn-sm">
+                ${iconSvg('print')}
+                <span>Cetak Blanko</span>
               </button>
               ${editable ? `
                 <button type="button" id="btn-add-tp" class="btn btn-tertiary btn-sm">${iconSvg('plus')}<span>Tambah Baris TP</span></button>
@@ -509,6 +567,10 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
           user,
           kepsek
         });
+      });
+
+      stageSlot.querySelector('#btn-print-blanko-tp').addEventListener('click', (e) => {
+        triggerPrintBlanko('tp', e.currentTarget);
       });
 
       stageSlot.querySelector('#btn-add-tp')?.addEventListener('click', () => {
@@ -622,6 +684,11 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
             <span>Cetak Formatif (A4)</span>
           </button>
 
+          <button type="button" id="btn-print-blanko-fmt" class="btn btn-ghost">
+            ${iconSvg('print')}
+            <span>Cetak Blanko</span>
+          </button>
+
           ${editable ? `
             <button type="button" id="btn-save-fmt" class="btn btn-primary">Simpan Catatan Formatif</button>
           ` : ''}
@@ -704,6 +771,10 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
       stageSlot.querySelector('#fmt-kktp-sel').addEventListener('change', (e) => {
         kktpMode = e.target.value;
         drawFormatif();
+      });
+
+      stageSlot.querySelector('#btn-print-blanko-fmt').addEventListener('click', (e) => {
+        triggerPrintBlanko('formatif', e.currentTarget);
       });
 
       stageSlot.querySelector('#btn-print-fmt').addEventListener('click', () => {
@@ -843,6 +914,10 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
           <button type="button" id="btn-print-nh" class="btn btn-ghost btn-sm">
             ${iconSvg('print')}
             <span>Cetak Nilai Harian (A4)</span>
+          </button>
+          <button type="button" id="btn-print-blanko-nh" class="btn btn-ghost btn-sm">
+            ${iconSvg('print')}
+            <span>Cetak Blanko</span>
           </button>
           ${editable ? `
             <button type="button" id="btn-add-nh-col" class="btn btn-tertiary btn-sm">
@@ -1005,6 +1080,10 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
     stageSlot.querySelector('#chk-show-remedial').addEventListener('change', (e) => {
       showRemedialCols = e.target.checked;
       renderSumatifTab();
+    });
+
+    stageSlot.querySelector('#btn-print-blanko-nh').addEventListener('click', (e) => {
+      triggerPrintBlanko('sumatif', e.currentTarget);
     });
 
     stageSlot.querySelector('#btn-print-nh').addEventListener('click', () => {
@@ -1185,6 +1264,10 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
               ${iconSvg('print')}
               <span>Cetak Nilai PTS (A4)</span>
             </button>
+            <button type="button" id="btn-print-blanko-pts" class="btn btn-ghost btn-sm">
+              ${iconSvg('print')}
+              <span>Cetak Blanko</span>
+            </button>
             ${editable ? `
               <button type="button" id="btn-save-pts" class="btn btn-primary btn-sm">
                 Simpan Nilai PTS ${dirtyCount > 0 ? `(${dirtyCount})` : ''}
@@ -1334,6 +1417,10 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
           btn.textContent = 'Simpan Rumus PTS';
         }
       }
+    });
+
+    stageSlot.querySelector('#btn-print-blanko-pts').addEventListener('click', (e) => {
+      triggerPrintBlanko('pts', e.currentTarget);
     });
 
     stageSlot.querySelector('#btn-print-pts').addEventListener('click', () => {
@@ -1497,6 +1584,10 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
             <button type="button" id="btn-print-sas" class="btn btn-ghost btn-sm">
               ${iconSvg('print')}
               <span>Cetak Nilai SAS (A4)</span>
+            </button>
+            <button type="button" id="btn-print-blanko-sas" class="btn btn-ghost btn-sm">
+              ${iconSvg('print')}
+              <span>Cetak Blanko</span>
             </button>
             ${editable ? `
               <button type="button" id="btn-save-sas" class="btn btn-primary btn-sm">
@@ -1707,6 +1798,10 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
       }
     });
 
+    stageSlot.querySelector('#btn-print-blanko-sas').addEventListener('click', (e) => {
+      triggerPrintBlanko('sas', e.currentTarget);
+    });
+
     stageSlot.querySelector('#btn-print-sas').addEventListener('click', () => {
       const m = metodeSel.value;
       const liveRows = siswaList.map((s, idx) => {
@@ -1901,6 +1996,10 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
     dirtyHarianMap = {}; dirtyPtsMap = {}; dirtySasMap = {};
     selectedMapel = mapelSel.value;
     loadAllBundle();
+  });
+
+  container.querySelector('#pnl-print-blanko-all').addEventListener('click', (e) => {
+    triggerPrintBlanko('bundel', e.currentTarget);
   });
 
   container.querySelector('#pnl-reload-btn').addEventListener('click', () => {
