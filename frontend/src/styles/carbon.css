@@ -547,6 +547,7 @@ textarea:focus {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: var(--topbar-h) 1fr auto;
+  overflow-x: clip;
 }
 
 .topbar {
@@ -1689,11 +1690,31 @@ dialog[open].carbon-dialog > form {
   border: 0;
   border-right: 1px solid var(--hairline);
   border-radius: 0;
-  width: min(290px, 84vw);
-  height: 100svh;
-  max-height: 100svh;
+  width: min(300px, 86vw);
+  height: 100dvh;
+  max-height: 100dvh;
   background: var(--surface-card);
   color: var(--ink);
+}
+
+dialog[open].mobile-drawer {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.mobile-drawer-body,
+.mobile-drawer > div:not(.mobile-drawer-head) {
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+.mobile-drawer .nav-link {
+  min-height: 44px;
+  padding: 10px 12px;
+  font-size: 0.875rem;
 }
 
 .mobile-drawer-head {
@@ -1718,10 +1739,18 @@ dialog[open].carbon-dialog > form {
   }
 }
 
-/* Reflow tiga tahap: tablet menengah, laci ponsel, dan tumpukan kolom tunggal. */
+/* Reflow tiga tahap: tablet menengah (672-1055px), laci ponsel (<=820px), dan ponsel (<=671px). */
 @media (max-width: 1055px) {
   .split-asymmetric {
     grid-template-columns: 1fr;
+  }
+
+  .split-2col {
+    gap: 14px;
+  }
+
+  .summary-strip {
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   }
 
   .login-shell {
@@ -1739,11 +1768,11 @@ dialog[open].carbon-dialog > form {
   }
 
   .topbar-brand-prefix {
-  font-weight: 300;
-  color: #c6c6c6;
-}
+    font-weight: 300;
+    color: #c6c6c6;
+  }
 
-.topbar-meta-pill {
+  .topbar-meta-pill {
     display: none;
   }
 
@@ -1757,7 +1786,22 @@ dialog[open].carbon-dialog > form {
   }
 
   .main-stage {
-    padding: 20px 16px 36px;
+    padding: 18px 16px 36px;
+  }
+
+  /* Target sentuh >= 44px untuk layar sentuh tablet & ponsel */
+  .btn-sm {
+    min-height: 44px;
+    padding: 8px 12px;
+  }
+
+  .topbar-action-btn {
+    min-height: 42px;
+    min-width: 44px;
+  }
+
+  .ma-step-pill {
+    min-height: 40px;
   }
 
   .app-footer {
@@ -1780,12 +1824,89 @@ dialog[open].carbon-dialog > form {
 }
 
 @media (max-width: 671px) {
+  .main-stage {
+    padding: 14px 12px max(28px, env(safe-area-inset-bottom));
+  }
+
+  .page-header {
+    gap: 10px;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+  }
+
+  .panel,
+  .panel-muted {
+    padding: 14px;
+  }
+
+  .toolbar-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .toolbar-row .field {
+    min-width: 0;
+    max-width: none !important;
+    width: 100%;
+    flex: none;
+  }
+
+  .toolbar-row > .btn {
+    width: 100%;
+  }
+
+  .panel .field,
+  .panel-muted .field,
+  .carbon-dialog .field input,
+  .carbon-dialog .field select {
+    min-width: 0 !important;
+    max-width: 100%;
+  }
+
+  .carbon-tabs {
+    gap: 4px;
+    margin-bottom: 14px;
+  }
+
+  .carbon-tab {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding: 8px 10px;
+    font-size: 0.8125rem;
+    text-align: center;
+    white-space: normal;
+    line-height: 1.25;
+  }
+
   .split-2col {
     grid-template-columns: 1fr;
+    gap: 12px;
   }
 
   .summary-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-bottom: 14px;
+  }
+
+  .summary-cell {
+    padding: 12px;
+  }
+
+  .summary-value {
+    font-size: 1.25rem;
+  }
+
+  .section-block {
+    margin-bottom: 20px;
+  }
+
+  .notice-banner {
+    padding: 10px 12px;
+    font-size: 0.8125rem;
+    flex-direction: column;
+    gap: 8px;
   }
 
   /* Reflow Kalender 6 Hari di ponsel menjadi daftar agenda harian terstruktur */
@@ -1807,8 +1928,17 @@ dialog[open].carbon-dialog > form {
     align-items: center;
   }
 
+  .topbar-brand {
+    padding: 0 8px;
+    font-size: 0.875rem;
+  }
+
   .topbar-brand-prefix {
     display: none;
+  }
+
+  .topbar-trigger {
+    padding: 0 10px;
   }
 
   .topbar > .topbar-right .topbar-action-btn {
@@ -1821,6 +1951,10 @@ dialog[open].carbon-dialog > form {
   }
 
   /* Cegah kolom judul sticky menutupi atau memotong tombol aksi di layar ponsel */
+  .table-wrapper {
+    -webkit-overflow-scrolling: touch;
+  }
+
   .data-table tbody th,
   .data-table thead th.sticky-corner {
     position: static;
@@ -1833,6 +1967,12 @@ dialog[open].carbon-dialog > form {
   .data-table tbody td {
     padding: 8px 10px;
     font-size: 0.8125rem;
+  }
+
+  .data-table .btn-sm {
+    min-height: 40px;
+    padding: 6px 10px;
+    font-size: 0.78rem;
   }
 
   /* Reflow tabel daftar perangkat menjadi kartu rapi di ponsel */
@@ -1893,10 +2033,19 @@ dialog[open].carbon-dialog > form {
     width: 100%;
   }
 
+  .carbon-dialog {
+    width: calc(100vw - 16px) !important;
+    max-height: calc(100dvh - 16px);
+  }
+
   .carbon-dialog-head,
   .carbon-dialog-body,
   .carbon-dialog-foot {
-    padding: 14px;
+    padding: 12px 14px;
+  }
+
+  .carbon-dialog-foot {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
 
   .carbon-dialog-foot .btn {
@@ -1909,6 +2058,10 @@ dialog[open].carbon-dialog > form {
 
   .page-actions .btn {
     flex: 1 1 auto;
+  }
+
+  .ma-slide-nav .btn {
+    min-width: 100px;
   }
 }
 
