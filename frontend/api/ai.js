@@ -4,10 +4,7 @@ import { resolveActiveGeminiKey } from '../lib/hybrid/aiKeyStore.js';
 import { applySafeTypoFix, normalizeNoAtp, normalizeSemesterRoman, validateAtpRecord } from '../lib/atpEngine.js';
 import { defaultIsHariEfektif, normalizeIsoDate, normalizeKategoriKalender } from '../lib/kalenderEngine.js';
 import {
-  buildModulAjarDraftFromAtp,
-  extractFaseFromKelas,
-  getAturanKhususMapel,
-  hitungRencanaPertemuan,
+  buildModulAjarPrompt,
   normalizeModulAjarPayload
 } from '../lib/modulAjarEngine.js';
 
@@ -312,81 +309,22 @@ export default async function aiHandler(req, res) {
         return fail(400, 'INVALID_INPUT', 'Pilih minimal satu Tujuan Pembelajaran (ATP) atau isi topik materi.');
       }
 
-      const baseDraft = buildModulAjarDraftFromAtp({
-        atpItem,
+      const { prompt, baseDraft, rencana, fase } = buildModulAjarPrompt({
         kelas,
         mapel,
+        tahunPelajaran,
         semester,
+        atpItem,
         acuanJadwal,
         promesSchedule,
         modelPembelajaran,
         pertemuanKe,
         jpPertemuan,
-        fokusPertemuan
+        fokusPertemuan,
+        ringkasanSebelumnya,
+        catatanGuru
       });
       const p = baseDraft.payload;
-      const rencana = hitungRencanaPertemuan(
-        atpItem.alokasiJp,
-        acuanJadwal?.jpPerMinggu || 0,
-        acuanJadwal?.polaPertemuan || '',
-        pertemuanKe,
-        jpPertemuan,
-        promesSchedule
-      );
-      const fase = extractFaseFromKelas(kelas);
-      const aturanMapel = getAturanKhususMapel(mapel);
-      const jumlahSoal = rencana.jpPertemuan <= 2 ? '2 sampai 3' : '3 sampai 4';
-      const targetKataBacaan = fase === 'Fase A' ? '120 sampai 180 kata' : '180 sampai 280 kata';
-
-      const prompt = [
-        'Anda adalah perancang Modul Ajar Pembelajaran Mendalam jenjang SD (UPT SDN 15 Bunga Pasang, Kec. IV Jurai, Kab. Pesisir Selatan).',
-        'Susun Modul Ajar LENGKAP 6 BAGIAN (33 bidang standar ATS) yang siap dicetak dan langsung dipakai guru mengajar di kelas.',
-        '',
-        'DATA ACUAN WAJIB:',
-        JSON.stringify({
-          tahunPelajaran,
-          semester,
-          kelas,
-          fase,
-          mapel,
-          karakterMapel: aturanMapel.nama,
-          noAtp: p.noAtp,
-          pertemuanKe: rencana.pertemuanKe,
-          jumlahPertemuan: rencana.jumlahPertemuan,
-          jpPertemuan: rencana.jpPertemuan,
-          totalMenit: rencana.totalMenit,
-          jadwalPromes: rencana.jadwalPromes,
-          rincianWaktuTerkunci: `MEMAHAMI ${rencana.menitMemahami} menit, MENGAPLIKASI ${rencana.menitMengaplikasi} menit, MEREFLEKSI ${rencana.menitMerefleksi} menit`,
-          materi: p.materi,
-          subMateriFokus: p.subMateri,
-          modelPembelajaran,
-          capaianPembelajaran: p.capaianPembelajaran,
-          tujuanPembelajaran: p.tujuanPembelajaran,
-          kktp: p.kktp,
-          dimensiProfil: p.dimensiProfil,
-          sumberBelajarAtp: p.daftarPustaka,
-          ringkasanPertemuanSebelumnya: ringkasanSebelumnya || 'Belum ada (awal rangkaian)',
-          catatanGuru
-        }),
-        '',
-        'ATURAN KHUSUS MATA PELAJARAN:',
-        aturanMapel.aturan,
-        '',
-        'KONTRAK MUTU WAJIB (SEMUA 33 BIDANG HARUS TERISI SUBSTANTIF):',
-        '1. TP & KKTP: Pertahankan rumusan tujuanPembelajaran dan kktp sesuai Data Acuan (jika kktp kosong, susun 2-3 indikator operasional selaras TP tanpa angka KKM). Jika capaianPembelajaran kosong, tulis CP yang sesuai fase SD secara ringkas dan akurat.',
-        `2. WAKTU TERKUNCI: tahapMemahami (${rencana.menitMemahami} menit), tahapMengaplikasi (${rencana.menitMengaplikasi} menit), tahapMerefleksi (${rencana.menitMerefleksi} menit). Total tepat ${rencana.totalMenit} menit (${rencana.jpPertemuan} JP x 35 menit). Cantumkan menit eksplisit di awal setiap tahap dan rincian langkah bernomor.`,
-        '3. PEMBELAJARAN MENDALAM: Langkah kegiatan ditulis sebagai tindakan nyata siswa (berkesadaran, bermakna, menggembirakan) dan memperlihatkan sintaks model pembelajaran yang dipilih.',
-        '4. DIFERENSIASI 3 JALUR: tahapMengaplikasi wajib memuat 3 jalur eksplisit: "murid yang memerlukan dukungan", "murid dengan kesiapan sesuai target", dan "murid yang memerlukan pengayaan".',
-        `5. ASESMEN SIAP PAKAI: asesmenAwal (diagnostik singkat), asesmenFormatif (${jumlahSoal} soal/tugas nyata beserta kunci jawaban atau acuan respons lengkap), asesmenSumatif (tugas/produk/unjuk kerja konkret yang dinilai rubrik).`,
-        '6. RUBRIK 3 ASPEK: rubrikPenilaian berisi array tepat 3 string format 5 kolom dipisah tanda "|": "Nama Aspek | Skor 4 (Sangat Baik) | Skor 3 (Baik) | Skor 2 (Cukup) | Skor 1 (Perlu Bimbingan)". Deskriptor operasional dan dapat diamati.',
-        '7. LKPD SIAP CETAK: lkpdPetunjuk (2-3 petunjuk jelas), lkpdAktivitas (langkah kerja konkret siswa), lkpdPertanyaan (3-4 pertanyaan spesifik yang bisa dijawab langsung dari bahanBacaan), lkpdProduk (1 produk utama selaras KKTP).',
-        `8. BAHAN BACAAN / STIMULUS UTUH: bahanBacaan wajib berisi judul tematik + 2-3 paragraf mengalir ramah anak (${targetKataBacaan}) atau data/skenario konkret untuk Matematika/Koding yang cukup untuk menjawab seluruh soal LKPD dan Formatif. Jika memakai cerita/kasus rekaan, beri keterangan singkat "simulasi pembelajaran".`,
-        '9. LAMPIRAN LENGKAP: pengayaan (1 tantangan lanjutan), penyederhanaan (1 dukungan bertahap), refleksiGuru (2-3 pertanyaan), refleksiMurid (2-3 pertanyaan ramah anak), glosarium (3-5 istilah + arti), daftarPustaka (sumber belajar realistis tanpa mengarang URL/halaman palsu).',
-        '10. BAHASA & FORMAT: Bahasa Indonesia baku, padat, ramah anak SD, tanpa markdown (** atau #), tanpa em-dash, dan tidak mengosongkan bidang. Jika pertemuan > 1, bedakan fokus/aktivitas/produk secara substantif dari pertemuan sebelumnya.',
-        '',
-        'Kembalikan HANYA 1 objek JSON murni dengan semua kunci berikut:',
-        '{"judul":"...","karakteristik":"...","capaianPembelajaran":"...","kompetensiAwal":"...","dimensiProfil":"...","materi":"...","subMateri":"...","tujuanPembelajaran":"...","peranPertemuan":"...","kktp":"...","pemahamanBermakna":"...","pertanyaanPemantik":"...","modelPembelajaran":"...","kemitraanPembelajaran":"...","saranaPrasarana":"...","pemanfaatanDigital":"...","tahapMemahami":"...","tahapMengaplikasi":"...","tahapMerefleksi":"...","asesmenAwal":"...","asesmenFormatif":"...","asesmenSumatif":"...","rubrikPenilaian":["Aspek 1 | ... | ... | ... | ...","Aspek 2 | ... | ... | ... | ...","Aspek 3 | ... | ... | ... | ..."],"lkpdPetunjuk":"...","lkpdAktivitas":"...","lkpdPertanyaan":"...","lkpdProduk":"...","pengayaan":"...","penyederhanaan":"...","refleksiGuru":"...","refleksiMurid":"...","bahanBacaan":"...","glosarium":"...","daftarPustaka":"..."}'
-      ].join('\n');
 
       const { model, data } = await callGeminiJson([{ text: prompt }], apiKey, 6144, 26000, resolved.source);
       const judul = String(data?.judul || baseDraft.judul).replace(/\u2014|\u2013/g, '-').trim();

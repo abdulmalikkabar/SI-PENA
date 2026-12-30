@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 
 import {
   buildModulAjarDraftFromAtp,
+  buildModulAjarPrompt,
   buildPertemuanScheduleFromPromes,
   extractFaseFromKelas,
   getAturanKhususMapel,
   hitungEstimasiPertemuan,
   hitungRencanaPertemuan,
   normalizeModulAjarPayload,
+  parseExternalAiModulResponse,
   parseRubrikRows
 } from '../lib/modulAjarEngine.js';
 import { buildPromesViewModel } from '../lib/protaPromesEngine.js';
@@ -128,6 +130,48 @@ test('resolveOfficialCpForAtp otomatis mengisi CP resmi BSKAP 046/2025 untuk Pan
     tp: 'Menuliskan instruksi logis pemecahan masalah sistematis'
   });
   assert.match(cpKka, /Berpikir Komputasional/i);
+});
+
+test('buildModulAjarPrompt dan parseExternalAiModulResponse mendukung alur Gemini/ChatGPT Web tanpa API Key', () => {
+  const { prompt, baseDraft } = buildModulAjarPrompt({
+    kelas: 'Kelas 6 A',
+    mapel: 'Pendidikan Pancasila',
+    tahunPelajaran: '2026/2027',
+    semester: 'I',
+    atpItem: {
+      id: 'atp-1',
+      noAtp: '1.1',
+      tp: 'Memahami kronologi sejarah kelahiran Pancasila',
+      materi: 'Sejarah Kelahiran Pancasila',
+      alokasiJp: 4
+    },
+    pertemuanKe: 1,
+    jpPertemuan: 2
+  });
+
+  assert.match(prompt, /Sejarah Kelahiran Pancasila/);
+  assert.match(prompt, /70 menit/);
+
+  const rawFromChatGpt = [
+    'Berikut hasil JSON Modul Ajar untuk Bapak:',
+    '```json',
+    '{',
+    '  "judul": "Modul Ajar 1.1: Kronologi Kelahiran Pancasila",',
+    '  "tahapMemahami": "(15 menit) Siswa membaca ringkasan sidang BPUPKI.",',
+    '  "rubrikPenilaian": ["Pemahaman | Sangat tepat | Tepat | Cukup | Perlu bimbingan",]',
+    '}',
+    '```',
+    'Semoga bermanfaat!'
+  ].join('\n');
+
+  const res = parseExternalAiModulResponse(rawFromChatGpt, baseDraft);
+  assert.equal(res.ok, true);
+  assert.equal(res.judul, 'Modul Ajar 1.1: Kronologi Kelahiran Pancasila');
+  assert.match(res.payload.tahapMemahami, /BPUPKI/);
+  assert.equal(parseRubrikRows(res.payload.rubrikPenilaian).length, 1);
+
+  const bad = parseExternalAiModulResponse('Bukan JSON sama sekali', baseDraft);
+  assert.equal(bad.ok, false);
 });
 
 test('normalizeModulAjarPayload menormalisasi array rubrik AI dan menghapus em-dash', () => {

@@ -10,8 +10,10 @@ import { isMapelApplicableForKelas } from '../../lib/jadwalEngine.js';
 import {
   MODEL_PEMBELAJARAN_OPTIONS,
   buildModulAjarDraftFromAtp,
+  buildModulAjarPrompt,
   buildPertemuanScheduleFromPromes,
-  normalizeModulAjarPayload
+  normalizeModulAjarPayload,
+  parseExternalAiModulResponse
 } from '../../lib/modulAjarEngine.js';
 import { buildPromesViewModel } from '../../lib/protaPromesEngine.js';
 
@@ -408,6 +410,30 @@ export function renderAdministrasiPage(container, appState) {
                 <span>Susun &amp; Simpan Semua Pertemuan TP Ini (Otomatis AI)</span>
               </button>
             </div>
+            <details id="ma-web-prompt-box" style="margin-top:10px;border:1px solid var(--hairline-strong);border-radius:var(--radius-md);padding:10px 12px;background:var(--surface-card);">
+              <summary style="cursor:pointer;font-weight:700;font-size:0.8125rem;color:var(--primary);">
+                Mode Tanpa API Key (Salin Prompt ke Gemini / ChatGPT Web)
+              </summary>
+              <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
+                <p style="font-size:0.78rem;color:var(--ink-muted);">
+                  Gunakan cara ini bila kuota API Key habis atau belum punya API Key: (1) Salin Prompt, (2) Tempel di Gemini/ChatGPT Web, (3) Tempel jawaban JSON-nya di bawah.
+                </p>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                  <button type="button" id="ma-btn-copy-prompt" class="btn btn-primary btn-sm">Salin Prompt Lengkap</button>
+                  <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">Buka Gemini Web</a>
+                  <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">Buka ChatGPT Web</a>
+                </div>
+                <div class="field">
+                  <label for="ma-web-json-input">Tempel Hasil Jawaban JSON dari Gemini / ChatGPT Web</label>
+                  <textarea id="ma-web-json-input" rows="4" style="background:var(--canvas);font-family:var(--font-mono);font-size:0.8125rem;" placeholder='Tempel seluruh balasan JSON (mulai dari { sampai }) di sini...'></textarea>
+                </div>
+                <div>
+                  <button type="button" id="ma-btn-apply-web-json" class="btn btn-secondary btn-sm" style="width:100%;">
+                    Terapkan Hasil Gemini / ChatGPT ke Form (6 Slide)
+                  </button>
+                </div>
+              </div>
+            </details>
             <div id="ma-ai-status" style="margin-top:8px;"></div>
           </div>
         </section>
@@ -806,12 +832,81 @@ export function renderAdministrasiPage(container, appState) {
           setAiStatus(res.message || 'Modul Ajar lengkap selesai disusun oleh AI. Silakan tinjau lalu klik Simpan Dokumen.', 'is-success');
         } catch (err) {
           setAiStatus(err.message, 'is-error');
+          if (err?.code === 'AI_QUOTA_EXCEEDED' || err?.code === 'AI_DISABLED' || err?.code === 'AI_KEY_INVALID') {
+            const box = dokDynamicSlot.querySelector('#ma-web-prompt-box');
+            if (box) box.open = true;
+          }
         } finally {
           btn.disabled = false;
           if (fillBtn) fillBtn.disabled = false;
           if (allBtn) allBtn.disabled = false;
           btn.textContent = 'Susun 1 Pertemuan (AI)';
         }
+      });
+
+      dokDynamicSlot.querySelector('#ma-btn-copy-prompt')?.addEventListener('click', async () => {
+        const picked = getSelectedAtpItem();
+        if (!picked) {
+          setAiStatus('Pilih satu TP dari Data ATP atau isi Tujuan Pembelajaran terlebih dahulu sebelum menyalin prompt.', 'is-warning');
+          return;
+        }
+        const ptnKe = Number(dokDynamicSlot.querySelector('#ma-ptn-ke')?.value || 1) || 1;
+        const jpPtn = Number(dokDynamicSlot.querySelector('#ma-jp-ptn')?.value || 0) || 0;
+        const { prompt } = buildModulAjarPrompt({
+          kelas: selectedKelas,
+          mapel: dokMapelSel.value,
+          tahunPelajaran: tp,
+          semester: filterSemDok,
+          atpItem: picked,
+          acuanJadwal: acuanJadwalCache,
+          promesSchedule: currentPromesSchedule,
+          modelPembelajaran: dokDynamicSlot.querySelector('#ma-model')?.value || MODEL_PEMBELAJARAN_OPTIONS[0],
+          pertemuanKe: ptnKe,
+          jpPertemuan: jpPtn,
+          fokusPertemuan: dokDynamicSlot.querySelector('#ma-submateri')?.value.trim() || '',
+          catatanGuru: dokDynamicSlot.querySelector('#ma-catatan-ai')?.value.trim() || ''
+        });
+        try {
+          await navigator.clipboard.writeText(prompt);
+          setAiStatus(`Prompt Pertemuan ${ptnKe} berhasil disalin ke clipboard! Klik "Buka Gemini Web" atau "Buka ChatGPT Web", lalu tempel (Ctrl+V).`, 'is-success');
+        } catch (_) {
+          const box = dokDynamicSlot.querySelector('#ma-web-json-input');
+          if (box) {
+            box.value = prompt;
+            box.focus();
+            box.select();
+          }
+          setAiStatus('Izin clipboard browser dibatasi. Teks prompt sudah ditampilkan dan dipilih pada kotak di atas, silakan salin dengan Ctrl+C.', 'is-warning');
+        }
+      });
+
+      dokDynamicSlot.querySelector('#ma-btn-apply-web-json')?.addEventListener('click', () => {
+        const rawText = dokDynamicSlot.querySelector('#ma-web-json-input')?.value || '';
+        const picked = getSelectedAtpItem();
+        const ptnKe = Number(dokDynamicSlot.querySelector('#ma-ptn-ke')?.value || 1) || 1;
+        const jpPtn = Number(dokDynamicSlot.querySelector('#ma-jp-ptn')?.value || 0) || 0;
+        const baseDraft = picked
+          ? buildModulAjarDraftFromAtp({
+              atpItem: picked,
+              kelas: selectedKelas,
+              mapel: dokMapelSel.value,
+              semester: filterSemDok,
+              acuanJadwal: acuanJadwalCache,
+              promesSchedule: currentPromesSchedule,
+              modelPembelajaran: dokDynamicSlot.querySelector('#ma-model')?.value || MODEL_PEMBELAJARAN_OPTIONS[0],
+              pertemuanKe: ptnKe,
+              jpPertemuan: jpPtn
+            })
+          : null;
+        const parsed = parseExternalAiModulResponse(rawText, baseDraft);
+        if (!parsed.ok) {
+          setAiStatus(parsed.error, 'is-error');
+          return;
+        }
+        applyModulValuesToDom(parsed.judul, parsed.payload);
+        const box = dokDynamicSlot.querySelector('#ma-web-json-input');
+        if (box) box.value = '';
+        setAiStatus('Hasil dari Gemini / ChatGPT Web berhasil diterapkan ke seluruh 6 slide! Silakan periksa lalu klik "Simpan Dokumen" atau "Cetak A4".', 'is-success');
       });
 
       dokDynamicSlot.querySelector('#ma-btn-gen-all-ai')?.addEventListener('click', async (e) => {
