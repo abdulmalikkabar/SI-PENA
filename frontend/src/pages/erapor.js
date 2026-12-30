@@ -12,9 +12,7 @@ import {
 } from '../lib/eraporExcel.js';
 import { printPratinjauFeederErapor, printRekapNilaiAkademik } from '../print/penilaianPrint.js';
 
-const KODE_AKADEMIK_COLUMNS = [
-  'AGAMA', 'PKN', 'B_INDO', 'MM', 'IPAS', 'SBDP', 'PJOK', 'B_INGG', 'PQ', 'BAM', 'KKA', 'TKA'
-];
+import { mapelRekap } from '../../lib/rekapMapel.js';
 
 function legacyCopyText(text) {
   const prev = document.activeElement;
@@ -72,7 +70,6 @@ export function renderEraporPage(container, appState) {
   let parsedTemplate = null;
   let rowPlans = [];
 
-  let akademikMatrix = null;
   let lastCopyAnnouncement = '';
   let copyTimer = null;
 
@@ -618,8 +615,11 @@ export function renderEraporPage(container, appState) {
     }
   }
 
-  /* Tab 2: Rekap Akhir Semester Format Nilai_Akademik (Read-Only Safe Export & TSV Copy) */
   async function renderAkademikTab() {
+    const kelasRekap = selectedKelas;
+    const daftar = mapelRekap(mapelMeta, kelasRekap);
+    const kodeColumns = daftar.map(m => m.kode);
+    let akademikMatrix = null;
     stageSlot.innerHTML = `
       <div class="toolbar-row">
         <div class="field" style="max-width:260px;">
@@ -636,7 +636,7 @@ export function renderEraporPage(container, appState) {
           <div class="copy-feedback-wrap">
             <button type="button" id="btn-copy-tsv-akd" class="btn btn-secondary btn-sm">
               ${iconSvg('copy')}
-              <span>Salin TSV (Siap Paste ke Nilai_Akademik)</span>
+              <span>Salin TSV</span>
             </button>
             <span id="akd-copy-tip" class="copy-status-tip" role="status"></span>
           </div>
@@ -648,8 +648,7 @@ export function renderEraporPage(container, appState) {
       </div>
       <div class="notice-banner" style="margin-top:16px;">
         <div>
-          <strong>Proteksi Zero-Schema-Change Tab Lama:</strong>
-          Untuk menjaga tab <code>Nilai_Akademik</code> pada spreadsheet SISFO tetap murni tanpa penulisan skrip otomatis, gunakan tombol <strong>Salin TSV</strong> atau <strong>Unduh Excel</strong> di atas dengan urutan kolom kode baku: <code>${KODE_AKADEMIK_COLUMNS.join(', ')}</code>.
+          Urutan mata pelajaran mengikuti pengaturan admin. Cocokkan judul kolom sebelum menempelkan nilai ke SISFO.
         </div>
       </div>
       <div id="akd-table-slot">
@@ -666,13 +665,14 @@ export function renderEraporPage(container, appState) {
     const xlsxBtn = stageSlot.querySelector('#btn-xlsx-akd');
     const printAkdBtn = stageSlot.querySelector('#btn-print-akd');
 
+    printAkdBtn.disabled = copyBtn.disabled = xlsxBtn.disabled = true;
     printAkdBtn.addEventListener('click', () => {
       if (!akademikMatrix) return;
       printRekapNilaiAkademik({
         kelas: selectedKelas,
         tahunPelajaran: tp,
         semester: sem,
-        kodeColumns: KODE_AKADEMIK_COLUMNS,
+        kodeColumns,
         rows: akademikMatrix,
         config: cfg,
         user,
@@ -686,22 +686,26 @@ export function renderEraporPage(container, appState) {
     });
 
     try {
+      if (!daftar.length) throw new Error('Belum ada mata pelajaran untuk kelas ini. Periksa menu Mapel & Kunci.');
+      const duplicate = kodeColumns.find((k,i) => kodeColumns.indexOf(k) !== i);
+      if (duplicate) throw new Error('Kode ' + duplicate + ' digunakan lebih dari sekali. Periksa menu Mapel & Kunci.');
       const results = await Promise.all(
-        mapelMeta.map(m =>
+        daftar.map(m =>
           callApi('getRekapPenilaianKelasMapel', {
-            kelas: selectedKelas,
-            mapel: m.mapel_db_gtk || m.nama_cetak_pts,
+            kelas: kelasRekap,
+            mapel: m.mapel,
             tahunPelajaran: tp,
             semester: sem
           }).then(res => ({ meta: m, res }))
         )
       );
 
+      if (!tableSlot.isConnected) return;
       const baseStudents = results[0]?.res?.siswa || [];
-      const scoreByKodeAndStudent = {};
+      const scoreByKodeAndStudent = Object.create(null);
       results.forEach(({ meta, res }) => {
-        const kode = String(meta.kode_nilai_akademik || meta.id_mapel).trim().toUpperCase();
-        scoreByKodeAndStudent[kode] = {};
+        const kode = meta.kode;
+        scoreByKodeAndStudent[kode] = Object.create(null);
         (res.siswa || []).forEach((s) => {
           scoreByKodeAndStudent[kode][s.nisn || s.kunci] = s.nilaiAkhirSemester;
         });
@@ -709,8 +713,8 @@ export function renderEraporPage(container, appState) {
 
       akademikMatrix = baseStudents.map((s) => {
         const sKey = s.nisn || s.kunci;
-        const scores = {};
-        KODE_AKADEMIK_COLUMNS.forEach((kode) => {
+        const scores = Object.create(null);
+        kodeColumns.forEach((kode) => {
           const val = scoreByKodeAndStudent[kode]?.[sKey];
           scores[kode] = (val !== null && val !== undefined) ? val : '';
         });
@@ -724,6 +728,7 @@ export function renderEraporPage(container, appState) {
         };
       });
 
+      printAkdBtn.disabled = copyBtn.disabled = xlsxBtn.disabled = !akademikMatrix.length;
       tableSlot.innerHTML = `
         <div tabindex="0" role="region" aria-label="Tabel rekap akhir semester format Nilai_Akademik" class="table-wrapper">
           <table class="data-table">
@@ -732,7 +737,7 @@ export function renderEraporPage(container, appState) {
                 <th scope="col">No</th>
                 <th scope="col" class="sticky-corner">Nama Siswa</th>
                 <th scope="col">NISN</th>
-                ${KODE_AKADEMIK_COLUMNS.map(k => `<th scope="col" style="text-align:center;">${k}</th>`).join('')}
+                ${daftar.map(m => `<th scope="col" title="${escapeHtml(m.nama)}" style="text-align:center;">${escapeHtml(m.kode)}</th>`).join('')}
               </tr>
             </thead>
             <tbody>
@@ -741,7 +746,7 @@ export function renderEraporPage(container, appState) {
                   <td class="mono">${i + 1}</td>
                   <th scope="row">${escapeHtml(row.nama)}</th>
                   <td class="mono">${escapeHtml(row.nisn || '-')}</td>
-                  ${KODE_AKADEMIK_COLUMNS.map(k => `<td class="mono" style="text-align:center;">${row.scores[k] !== '' ? row.scores[k] : '-'}</td>`).join('')}
+                  ${kodeColumns.map(k => `<td class="mono" style="text-align:center;">${row.scores[k] !== '' ? row.scores[k] : '-'}</td>`).join('')}
                 </tr>
               `).join('')}
             </tbody>
@@ -751,9 +756,9 @@ export function renderEraporPage(container, appState) {
 
       copyBtn.addEventListener('click', async () => {
         if (!akademikMatrix || akademikMatrix.length === 0) return;
-        const headerLine = ['NISN', 'Nama Siswa', 'Kelas', ...KODE_AKADEMIK_COLUMNS].join('\t');
+        const headerLine = ['NISN', 'Nama Siswa', 'Kelas', ...kodeColumns].join('\t');
         const bodyLines = akademikMatrix.map(r =>
-          [r.nisn, r.nama, r.kelas, ...KODE_AKADEMIK_COLUMNS.map(k => r.scores[k])].join('\t')
+          [r.nisn, r.nama, r.kelas, ...kodeColumns.map(k => r.scores[k])].join('\t')
         );
         const tsv = [headerLine, ...bodyLines].join('\n');
 
@@ -786,18 +791,18 @@ export function renderEraporPage(container, appState) {
           const ExcelJS = excelMod.default || excelMod;
           const wb = new ExcelJS.Workbook();
           const ws = wb.addWorksheet('Nilai_Akademik');
-          ws.addRow(['NIS', 'NISN', 'Nama Siswa', 'Kelas', 'Tahun Pelajaran', 'Semester', ...KODE_AKADEMIK_COLUMNS]);
+          ws.addRow(['NIS', 'NISN', 'Nama Siswa', 'Kelas', 'Tahun Pelajaran', 'Semester', ...kodeColumns]);
           ws.getRow(1).font = { bold: true };
           akademikMatrix.forEach((r) => {
             ws.addRow([
               r.nis, r.nisn, r.nama, r.kelas, tp, sem,
-              ...KODE_AKADEMIK_COLUMNS.map(k => (r.scores[k] !== '' ? Number(r.scores[k]) : null))
+              ...kodeColumns.map(k => (r.scores[k] !== '' ? Number(r.scores[k]) : null))
             ]);
           });
           ws.getColumn(2).width = 14;
           ws.getColumn(3).width = 28;
           const buf = await wb.xlsx.writeBuffer();
-          triggerExcelDownload(buf, `Nilai_Akademik_${selectedKelas.replace(/\s+/g, '_')}_Sem_${sem}.xlsx`);
+          triggerExcelDownload(buf, `Nilai_Akademik_${kelasRekap.replace(/\s+/g, '_')}_Sem_${sem}.xlsx`);
         } catch (err) {
           showBanner(err.message, 'is-error');
         } finally {
