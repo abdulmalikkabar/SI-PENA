@@ -268,6 +268,7 @@ export default async function aiHandler(req, res) {
       const modelPembelajaran = String(body.modelPembelajaran || 'Problem Based Learning (PBL)').trim();
       const pertemuanKe = Math.max(1, Number.parseInt(String(body.pertemuanKe || '1'), 10) || 1);
       const jpPertemuan = Number.parseInt(String(body.jpPertemuan || '0'), 10) || 0;
+      const promesSchedule = (body.promesSchedule && typeof body.promesSchedule === 'object') ? body.promesSchedule : null;
       const fokusPertemuan = String(body.fokusPertemuan || '').trim();
       const catatanGuru = String(body.catatanGuru || '').trim().slice(0, 600);
 
@@ -284,6 +285,7 @@ export default async function aiHandler(req, res) {
         mapel,
         semester,
         acuanJadwal,
+        promesSchedule,
         modelPembelajaran,
         pertemuanKe,
         jpPertemuan,
@@ -295,7 +297,8 @@ export default async function aiHandler(req, res) {
         acuanJadwal?.jpPerMinggu || 0,
         acuanJadwal?.polaPertemuan || '',
         pertemuanKe,
-        jpPertemuan
+        jpPertemuan,
+        promesSchedule
       );
       const fase = extractFaseFromKelas(kelas);
       const aturanMapel = getAturanKhususMapel(mapel);
@@ -319,6 +322,7 @@ export default async function aiHandler(req, res) {
           jumlahPertemuan: rencana.jumlahPertemuan,
           jpPertemuan: rencana.jpPertemuan,
           totalMenit: rencana.totalMenit,
+          jadwalPromes: rencana.jadwalPromes,
           rincianWaktuTerkunci: `MEMAHAMI ${rencana.menitMemahami} menit, MENGAPLIKASI ${rencana.menitMengaplikasi} menit, MEREFLEKSI ${rencana.menitMerefleksi} menit`,
           materi: p.materi,
           subMateriFokus: p.subMateri,
@@ -347,7 +351,7 @@ export default async function aiHandler(req, res) {
         '10. BAHASA & FORMAT: Bahasa Indonesia baku, ramah anak SD, tanpa markdown (** atau #), tanpa tanda em-dash, dan tanpa mengosongkan bidang atau menulis "-".',
         '',
         'Kembalikan HANYA 1 objek JSON murni dengan semua kunci berikut:',
-        '{"judul":"...","karakteristik":"...","capaianPembelajaran":"...","kompetensiAwal":"...","dimensiProfil":"...","materi":"...","subMateri":"...","tujuanPembelajaran":"...","peranPertemuan":"...","kktp":"...","pemahamanBermakna":"...","pertanyaanPemantik":"...","modelPembelajaran":"...","saranaPrasarana":"...","pemanfaatanDigital":"...","tahapMemahami":"...","tahapMengaplikasi":"...","tahapMerefleksi":"...","asesmenAwal":"...","asesmenFormatif":"...","asesmenSumatif":"...","rubrikPenilaian":["Aspek 1 | ... | ... | ... | ...","Aspek 2 | ... | ... | ... | ...","Aspek 3 | ... | ... | ... | ..."],"lkpdPetunjuk":"...","lkpdAktivitas":"...","lkpdPertanyaan":"...","lkpdProduk":"...","pengayaan":"...","penyederhanaan":"...","refleksiGuru":"...","refleksiMurid":"...","bahanBacaan":"...","glosarium":"...","daftarPustaka":"..."}'
+        '{"judul":"...","karakteristik":"...","capaianPembelajaran":"...","kompetensiAwal":"...","dimensiProfil":"...","materi":"...","subMateri":"...","tujuanPembelajaran":"...","peranPertemuan":"...","kktp":"...","pemahamanBermakna":"...","pertanyaanPemantik":"...","modelPembelajaran":"...","kemitraanPembelajaran":"...","saranaPrasarana":"...","pemanfaatanDigital":"...","tahapMemahami":"...","tahapMengaplikasi":"...","tahapMerefleksi":"...","asesmenAwal":"...","asesmenFormatif":"...","asesmenSumatif":"...","rubrikPenilaian":["Aspek 1 | ... | ... | ... | ...","Aspek 2 | ... | ... | ... | ...","Aspek 3 | ... | ... | ... | ..."],"lkpdPetunjuk":"...","lkpdAktivitas":"...","lkpdPertanyaan":"...","lkpdProduk":"...","pengayaan":"...","penyederhanaan":"...","refleksiGuru":"...","refleksiMurid":"...","bahanBacaan":"...","glosarium":"...","daftarPustaka":"..."}'
       ].join('\n');
 
       const { model, data } = await callGeminiJson([{ text: prompt }], apiKey, 12288);
@@ -364,6 +368,7 @@ export default async function aiHandler(req, res) {
           alokasiJp: rencana.jpPertemuan,
           totalJpAtp: rencana.totalJpAtp,
           totalMenit: rencana.totalMenit,
+          jadwalPromes: rencana.jadwalPromes,
           alokasiWaktu: rencana.label
         },
         p

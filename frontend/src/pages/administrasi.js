@@ -10,9 +10,10 @@ import { isMapelApplicableForKelas } from '../../lib/jadwalEngine.js';
 import {
   MODEL_PEMBELAJARAN_OPTIONS,
   buildModulAjarDraftFromAtp,
-  hitungRencanaPertemuan,
+  buildPertemuanScheduleFromPromes,
   normalizeModulAjarPayload
 } from '../../lib/modulAjarEngine.js';
+import { buildPromesViewModel } from '../../lib/protaPromesEngine.js';
 
 async function callAiApi(action, payload = {}) {
   const sess = getSession();
@@ -227,6 +228,8 @@ export function renderAdministrasiPage(container, appState) {
 
   let atpOptionsCache = [];
   let acuanJadwalCache = null;
+  let promesVmCache = null;
+  let currentPromesSchedule = null;
   let modulMetaDraft = {};
 
   function populateDokMapelOptions(currentValue = '') {
@@ -251,14 +254,33 @@ export function renderAdministrasiPage(container, appState) {
     atpSel.innerHTML = '<option value="">Memuat Data ATP...</option>';
     atpSel.disabled = true;
     try {
-      const res = await callApi('getAtpList', {
-        kelas: selectedKelas,
-        mapel: dokMapelSel.value,
-        tahunPelajaran: tp,
-        semester: sem
-      });
+      const [res, ppRes] = await Promise.all([
+        callApi('getAtpList', {
+          kelas: selectedKelas,
+          mapel: dokMapelSel.value,
+          tahunPelajaran: tp,
+          semester: sem
+        }),
+        callApi('getProtaPromesData', {
+          kelas: selectedKelas,
+          mapel: dokMapelSel.value,
+          tahunPelajaran: tp
+        }).catch(() => null)
+      ]);
       atpOptionsCache = Array.isArray(res?.items) ? res.items : [];
       acuanJadwalCache = res?.acuanJadwal || null;
+
+      if (ppRes) {
+        const kalSem = sem === 'II' ? ppRes.kalenderSem2 : ppRes.kalenderSem1;
+        promesVmCache = buildPromesViewModel({
+          semester: sem,
+          atpItems: atpOptionsCache,
+          jadwalMapelAcuan: ppRes.jadwalMapelAcuan || acuanJadwalCache,
+          kalenderSemester: kalSem
+        });
+      } else {
+        promesVmCache = null;
+      }
 
       if (atpOptionsCache.length === 0) {
         atpSel.innerHTML = '<option value="">Belum ada Data ATP untuk mapel & semester ini</option>';
@@ -267,17 +289,20 @@ export function renderAdministrasiPage(container, appState) {
         atpSel.innerHTML = [
           '<option value="">-- Pilih Tujuan Pembelajaran (ATP) --</option>',
           ...atpOptionsCache.map((it) => {
-            const label = `${it.noAtp || '-'} | ${String(it.materi || it.tp || '').slice(0, 68)} (${it.alokasiJp || 2} JP)`;
+            const sch = buildPertemuanScheduleFromPromes({ atpItem: it, promesVm: promesVmCache, acuanJadwal: acuanJadwalCache });
+            const promesTag = sch.rentangPromes ? ` | ${sch.rentangPromes}` : '';
+            const label = `${it.noAtp || '-'} | ${String(it.materi || it.tp || '').slice(0, 56)} (${it.alokasiJp || 2} JP, ${sch.jumlahPertemuan} Ptn${promesTag})`;
             return `<option value="${escapeHtml(it.id)}" ${it.id === preselectAtpId ? 'selected' : ''}>${escapeHtml(label)}</option>`;
           })
         ].join('');
         const jjmInfo = acuanJadwalCache?.jpPerMinggu
-          ? `Acuan Jadwal: ${acuanJadwalCache.jpPerMinggu} JP/minggu (pola ${acuanJadwalCache.polaPertemuan || '-'}).`
+          ? `Tersinkron Promes & Jadwal (${acuanJadwalCache.jpPerMinggu} JP/mg, pola ${acuanJadwalCache.polaPertemuan || '-'}).`
           : 'Alokasi waktu dihitung otomatis (1 JP = 35 menit).';
         if (infoEl) infoEl.textContent = `${atpOptionsCache.length} TP tersedia di Semester ${sem}. ${jjmInfo}`;
       }
     } catch (err) {
       atpOptionsCache = [];
+      promesVmCache = null;
       atpSel.innerHTML = '<option value="">Gagal memuat Data ATP</option>';
       if (infoEl) infoEl.textContent = err.message;
     } finally {
@@ -297,8 +322,10 @@ export function renderAdministrasiPage(container, appState) {
         jumlahPertemuan: Number(payload.jumlahPertemuan || 1) || 1,
         alokasiJp: Number(payload.alokasiJp || 2) || 2,
         totalJpAtp: Number(payload.totalJpAtp || payload.alokasiJp || 2) || 2,
-        totalMenit: Number(payload.totalMenit || 70) || 70
+        totalMenit: Number(payload.totalMenit || 70) || 70,
+        jadwalPromes: payload.jadwalPromes || ''
       };
+      currentPromesSchedule = null;
       const selectedModel = payload.modelPembelajaran || MODEL_PEMBELAJARAN_OPTIONS[0];
       dokDynamicSlot.innerHTML = `
         <div class="panel-muted" style="margin-bottom:12px;">
@@ -411,9 +438,13 @@ export function renderAdministrasiPage(container, appState) {
               <label for="ma-pemantik">Pertanyaan Pemantik</label>
               <textarea id="ma-pemantik" rows="2">${escapeHtml(payload.pertanyaanPemantik || '')}</textarea>
             </div>
+            <div class="field">
+              <label for="ma-kemitraan">Kemitraan Pembelajaran</label>
+              <textarea id="ma-kemitraan" rows="2">${escapeHtml(payload.kemitraanPembelajaran || '')}</textarea>
+            </div>
             <div class="split-2col">
               <div class="field">
-                <label for="ma-sarana">Sarana &amp; Prasarana</label>
+                <label for="ma-sarana">Lingkungan Belajar / Sarana &amp; Prasarana</label>
                 <textarea id="ma-sarana" rows="2">${escapeHtml(payload.saranaPrasarana || '')}</textarea>
               </div>
               <div class="field">
@@ -531,17 +562,19 @@ export function renderAdministrasiPage(container, appState) {
         const ptnSel = dokDynamicSlot.querySelector('#ma-ptn-ke');
         const jpInp = dokDynamicSlot.querySelector('#ma-jp-ptn');
         if (!ptnSel || !atpItem) return;
-        const r = hitungRencanaPertemuan(
-          atpItem.alokasiJp,
-          acuanJadwalCache?.jpPerMinggu || 0,
-          acuanJadwalCache?.polaPertemuan || '',
-          keepPtn
-        );
-        ptnSel.innerHTML = Array.from({ length: r.jumlahPertemuan }, (_, idx) => {
-          const n = idx + 1;
-          return `<option value="${n}" ${n === r.pertemuanKe ? 'selected' : ''}>Pertemuan ${n} dari ${r.jumlahPertemuan}</option>`;
+        const sch = buildPertemuanScheduleFromPromes({
+          atpItem,
+          promesVm: promesVmCache,
+          acuanJadwal: acuanJadwalCache
+        });
+        currentPromesSchedule = sch;
+        const selectedPtn = Math.max(1, Math.min(sch.jumlahPertemuan, Number(keepPtn || 1) || 1));
+        ptnSel.innerHTML = sch.meetings.map((m) => {
+          const promesPart = m.jadwalLabel ? ` - ${m.jadwalLabel}` : '';
+          return `<option value="${m.pertemuanKe}" ${m.pertemuanKe === selectedPtn ? 'selected' : ''}>Pertemuan ${m.pertemuanKe}/${sch.jumlahPertemuan}${promesPart} (${m.jpPertemuan} JP)</option>`;
         }).join('');
-        if (jpInp) jpInp.value = String(r.jpPertemuan);
+        const activeSlot = sch.meetings[selectedPtn - 1];
+        if (jpInp && activeSlot) jpInp.value = String(activeSlot.jpPertemuan);
       };
 
       const applyModulValuesToDom = (judulText, nextPayload) => {
@@ -555,7 +588,8 @@ export function renderAdministrasiPage(container, appState) {
           jumlahPertemuan: Number(nextPayload.jumlahPertemuan || 1) || 1,
           alokasiJp: Number(nextPayload.alokasiJp || 2) || 2,
           totalJpAtp: Number(nextPayload.totalJpAtp || nextPayload.alokasiJp || 2) || 2,
-          totalMenit: Number(nextPayload.totalMenit || 70) || 70
+          totalMenit: Number(nextPayload.totalMenit || 70) || 70,
+          jadwalPromes: nextPayload.jadwalPromes || ''
         };
         const setVal = (sel, val) => {
           const el = dokDynamicSlot.querySelector(sel);
@@ -574,6 +608,7 @@ export function renderAdministrasiPage(container, appState) {
         setVal('#ma-kktp', nextPayload.kktp);
         setVal('#ma-bermakna', nextPayload.pemahamanBermakna);
         setVal('#ma-pemantik', nextPayload.pertanyaanPemantik);
+        setVal('#ma-kemitraan', nextPayload.kemitraanPembelajaran);
         setVal('#ma-sarana', nextPayload.saranaPrasarana);
         setVal('#ma-digital', nextPayload.pemanfaatanDigital);
         setVal('#ma-memahami', nextPayload.tahapMemahami);
@@ -628,6 +663,13 @@ export function renderAdministrasiPage(container, appState) {
         if (picked) syncPertemuanSelector(picked, 1);
       });
 
+      dokDynamicSlot.querySelector('#ma-ptn-ke')?.addEventListener('change', (e) => {
+        const ptnNum = Number(e.target.value || 1) || 1;
+        const slot = currentPromesSchedule?.meetings?.[ptnNum - 1];
+        const jpInp = dokDynamicSlot.querySelector('#ma-jp-ptn');
+        if (slot && jpInp) jpInp.value = String(slot.jpPertemuan);
+      });
+
       dokDynamicSlot.querySelector('#ma-btn-ai-cfg')?.addEventListener('click', () => {
         openAiSettingsModal({ user });
       });
@@ -647,6 +689,7 @@ export function renderAdministrasiPage(container, appState) {
           mapel: dokMapelSel.value,
           semester: sem,
           acuanJadwal: acuanJadwalCache,
+          promesSchedule: currentPromesSchedule,
           modelPembelajaran: dokDynamicSlot.querySelector('#ma-model')?.value,
           pertemuanKe: ptnKe,
           jpPertemuan: jpPtn
@@ -677,6 +720,7 @@ export function renderAdministrasiPage(container, appState) {
             semester: sem,
             atpItem: picked,
             acuanJadwal: acuanJadwalCache,
+            promesSchedule: currentPromesSchedule,
             modelPembelajaran: dokDynamicSlot.querySelector('#ma-model')?.value || MODEL_PEMBELAJARAN_OPTIONS[0],
             pertemuanKe: ptnKe,
             jpPertemuan: jpPtn,
@@ -863,6 +907,7 @@ export function renderAdministrasiPage(container, appState) {
         kktp: dokDynamicSlot.querySelector('#ma-kktp')?.value.trim() || '',
         pemahamanBermakna: dokDynamicSlot.querySelector('#ma-bermakna')?.value.trim() || '',
         pertanyaanPemantik: dokDynamicSlot.querySelector('#ma-pemantik')?.value.trim() || '',
+        kemitraanPembelajaran: dokDynamicSlot.querySelector('#ma-kemitraan')?.value.trim() || '',
         saranaPrasarana: dokDynamicSlot.querySelector('#ma-sarana')?.value.trim() || '',
         pemanfaatanDigital: dokDynamicSlot.querySelector('#ma-digital')?.value.trim() || '',
         tahapMemahami: dokDynamicSlot.querySelector('#ma-memahami')?.value.trim() || '',

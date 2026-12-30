@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   buildModulAjarDraftFromAtp,
+  buildPertemuanScheduleFromPromes,
   extractFaseFromKelas,
   getAturanKhususMapel,
   hitungEstimasiPertemuan,
@@ -10,6 +11,7 @@ import {
   normalizeModulAjarPayload,
   parseRubrikRows
 } from '../lib/modulAjarEngine.js';
+import { buildPromesViewModel } from '../lib/protaPromesEngine.js';
 
 test('extractFaseFromKelas memetakan kelas 1-6 ke Fase A/B/C', () => {
   assert.equal(extractFaseFromKelas('Kelas 1 A'), 'Fase A');
@@ -75,6 +77,31 @@ test('buildModulAjarDraftFromAtp menghasilkan seluruh 6 bagian (33 bidang standa
   assert.equal(parseRubrikRows(p.rubrikPenilaian).length, 3);
   assert.ok(p.lkpdPetunjuk && p.lkpdAktivitas && p.lkpdPertanyaan && p.lkpdProduk);
   assert.ok(p.bahanBacaan && p.pengayaan && p.penyederhanaan && p.refleksiGuru && p.refleksiMurid && p.glosarium && p.daftarPustaka);
+});
+
+test('buildPertemuanScheduleFromPromes menyinkronkan pertemuan dengan distribusi Promes (pola 3+2 melewati libur)', () => {
+  const promesVm = buildPromesViewModel({
+    semester: 'I',
+    atpItems: [{ noAtp: '1.1', tp: 'TP 1', materi: 'Bilangan', alokasiJp: 5 }],
+    jadwalMapelAcuan: { jpPerMinggu: 5, polaPertemuan: [3, 2], totalJpEfektifS1: 5 },
+    kalenderSemester: {
+      rincianMingguan: [
+        { namaBulan: 'Juli', mulai: '2026-07-06', selesai: '2026-07-11', statusMinggu: 'LIBUR', hariEfektifReguler: 0, hariLibur: 6 },
+        { namaBulan: 'Juli', mulai: '2026-07-13', selesai: '2026-07-18', statusMinggu: 'EFEKTIF', hariEfektifReguler: 6, hariLibur: 0 }
+      ]
+    }
+  });
+
+  const sch = buildPertemuanScheduleFromPromes({
+    atpItem: { noAtp: '1.1', alokasiJp: 5 },
+    promesVm
+  });
+  assert.equal(sch.sumberJadwal, 'PROMES');
+  assert.equal(sch.jumlahPertemuan, 2);
+  assert.equal(sch.meetings[0].jpPertemuan, 3);
+  assert.equal(sch.meetings[0].jadwalLabel, 'Juli M2');
+  assert.equal(sch.meetings[1].jpPertemuan, 2);
+  assert.equal(sch.meetings[1].jadwalLabel, 'Juli M2');
 });
 
 test('normalizeModulAjarPayload menormalisasi array rubrik AI dan menghapus em-dash', () => {

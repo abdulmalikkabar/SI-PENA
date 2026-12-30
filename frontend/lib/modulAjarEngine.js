@@ -158,36 +158,168 @@ export function getAturanKhususMapel(mapel) {
 }
 
 /**
+ * Memecah alokasi JP dalam 1 minggu mengikuti polaPertemuan Jadwal Pelajaran (maks 4 JP/pertemuan).
+ */
+function splitWeeklyJpByPola(jpMinggu, polaNums = []) {
+  let rem = Math.max(0, Number.parseInt(String(jpMinggu || '0'), 10) || 0);
+  if (rem <= 0) return [];
+  const validPola = (Array.isArray(polaNums) ? polaNums : [])
+    .map(n => Number.parseInt(String(n), 10))
+    .filter(n => Number.isFinite(n) && n >= 1 && n <= 4);
+
+  const chunks = [];
+  let idx = 0;
+  while (rem > 0) {
+    const step = validPola.length > 0 ? validPola[idx % validPola.length] : (rem <= 4 ? rem : 2);
+    const take = Math.min(rem, Math.min(4, step));
+    chunks.push(take);
+    rem -= take;
+    idx += 1;
+  }
+  return chunks;
+}
+
+/**
+ * Menyusun daftar pertemuan aktual dari ViewModel Promes (Jadwal Pelajaran x Kalender Akademik).
+ * Setiap pertemuan memuat nomor pertemuan, JP aktual, menit (x35), dan Bulan/Minggu Efektif Promes.
+ * Otomatis mundur halus (fallback) ke perhitungan JP ATP jika Promes belum tersedia.
+ */
+export function buildPertemuanScheduleFromPromes({
+  atpItem = {},
+  promesVm = null,
+  acuanJadwal = null
+} = {}) {
+  const totalJpAtp = Math.max(1, Number.parseInt(String(atpItem.alokasiJp || '2'), 10) || 2);
+  const polaRaw = Array.isArray(promesVm?.polaPertemuan) && promesVm.polaPertemuan.length > 0
+    ? promesVm.polaPertemuan
+    : String(acuanJadwal?.polaPertemuan || '')
+      .split('+')
+      .map(x => Number.parseInt(x.trim(), 10))
+      .filter(n => Number.isFinite(n) && n >= 1 && n <= 4);
+
+  const noAtpNorm = cleanStr(atpItem.noAtp).toLowerCase();
+  const promesRow = Array.isArray(promesVm?.rows)
+    ? promesVm.rows.find((r) => cleanStr(r.noAtp).toLowerCase() === noAtpNorm)
+    : null;
+
+  const weekColumns = Array.isArray(promesVm?.weekColumns) ? promesVm.weekColumns : [];
+  const meetings = [];
+
+  if (promesRow && promesRow.alokasiMingguan && weekColumns.length > 0) {
+    for (const col of weekColumns) {
+      const jpWeek = Number(promesRow.alokasiMingguan[col.key] || 0);
+      if (jpWeek <= 0) continue;
+      const chunks = splitWeeklyJpByPola(jpWeek, polaRaw);
+      for (const jpPtn of chunks) {
+        meetings.push({
+          pertemuanKe: meetings.length + 1,
+          jpPertemuan: jpPtn,
+          totalMenit: jpPtn * 35,
+          bulan: col.bulan || '',
+          minggu: col.minggu || 0,
+          jadwalLabel: col.bulan && col.minggu ? `${col.bulan} M${col.minggu}` : '',
+          rentangTanggal: col.mulai && col.selesai ? `${col.mulai} s.d. ${col.selesai}` : '',
+          sumberJadwal: 'PROMES'
+        });
+      }
+    }
+    // Jika masih ada sisa JP belum terjadwal di Promes, tambahkan di akhir agar total JP tetap utuh
+    const belum = Math.max(0, Number(promesRow.belumTerjadwalJp || 0));
+    if (belum > 0) {
+      for (const jpPtn of splitWeeklyJpByPola(belum, polaRaw)) {
+        meetings.push({
+          pertemuanKe: meetings.length + 1,
+          jpPertemuan: jpPtn,
+          totalMenit: jpPtn * 35,
+          bulan: '',
+          minggu: 0,
+          jadwalLabel: 'Cadangan Semester',
+          rentangTanggal: '',
+          sumberJadwal: 'PROMES'
+        });
+      }
+    }
+  }
+
+  if (meetings.length === 0) {
+    const chunks = splitWeeklyJpByPola(totalJpAtp, polaRaw);
+    for (const jpPtn of chunks) {
+      meetings.push({
+        pertemuanKe: meetings.length + 1,
+        jpPertemuan: jpPtn,
+        totalMenit: jpPtn * 35,
+        bulan: '',
+        minggu: 0,
+        jadwalLabel: '',
+        rentangTanggal: '',
+        sumberJadwal: 'ATP_JADWAL'
+      });
+    }
+  }
+
+  return {
+    totalJpAtp,
+    jumlahPertemuan: meetings.length,
+    sumberJadwal: meetings[0]?.sumberJadwal || 'ATP_JADWAL',
+    rentangPromes: promesRow && promesRow.mulai && promesRow.mulai !== '-'
+      ? (promesRow.mulai === promesRow.selesai ? promesRow.mulai : `${promesRow.mulai} s.d. ${promesRow.selesai}`)
+      : '',
+    meetings
+  };
+}
+
+/**
  * Menghitung pembagian pertemuan (maksimal 4 JP per pertemuan, 1 JP = 35 menit)
  * dan durasi terkunci Memahami (22%), Mengaplikasi (64%), Merefleksi (14%).
  */
-export function hitungRencanaPertemuan(alokasiJp, jpPerMinggu = 0, polaPertemuan = '', pertemuanKe = 1, jpPertemuanOverride = 0) {
+export function hitungRencanaPertemuan(
+  alokasiJp,
+  jpPerMinggu = 0,
+  polaPertemuan = '',
+  pertemuanKe = 1,
+  jpPertemuanOverride = 0,
+  promesSchedule = null
+) {
   const totalJpAtp = Math.max(1, Number.parseInt(String(alokasiJp || '2'), 10) || 2);
-  const polaNums = String(polaPertemuan || '')
-    .split('+')
-    .map(x => Number.parseInt(x.trim(), 10))
-    .filter(n => Number.isFinite(n) && n > 0 && n <= 4);
+  let jumlahPertemuan = 1;
+  let ptnKe = 1;
+  let jpPertemuan = 2;
+  let jadwalPromes = '';
 
-  let defaultJpPerPertemuan = 2;
-  if (polaNums.length > 0) {
-    const avg = polaNums.reduce((a, b) => a + b, 0) / polaNums.length;
-    defaultJpPerPertemuan = Math.max(1, Math.min(4, Math.round(avg)));
-  } else if (Number(jpPerMinggu) > 0) {
-    defaultJpPerPertemuan = Number(jpPerMinggu) <= 3 ? Number(jpPerMinggu) : 2;
-  }
+  if (promesSchedule && Array.isArray(promesSchedule.meetings) && promesSchedule.meetings.length > 0) {
+    jumlahPertemuan = promesSchedule.meetings.length;
+    ptnKe = Math.max(1, Math.min(jumlahPertemuan, Number.parseInt(String(pertemuanKe || '1'), 10) || 1));
+    const slot = promesSchedule.meetings[ptnKe - 1];
+    jpPertemuan = Number.parseInt(String(jpPertemuanOverride || '0'), 10) || 0;
+    if (jpPertemuan < 1 || jpPertemuan > 4) jpPertemuan = slot.jpPertemuan;
+    jadwalPromes = slot.jadwalLabel || '';
+  } else {
+    const polaNums = String(polaPertemuan || '')
+      .split('+')
+      .map(x => Number.parseInt(x.trim(), 10))
+      .filter(n => Number.isFinite(n) && n > 0 && n <= 4);
 
-  const jumlahPertemuan = Math.max(1, Math.ceil(totalJpAtp / defaultJpPerPertemuan));
-  const ptnKe = Math.max(1, Math.min(jumlahPertemuan, Number.parseInt(String(pertemuanKe || '1'), 10) || 1));
+    let defaultJpPerPertemuan = 2;
+    if (polaNums.length > 0) {
+      const avg = polaNums.reduce((a, b) => a + b, 0) / polaNums.length;
+      defaultJpPerPertemuan = Math.max(1, Math.min(4, Math.round(avg)));
+    } else if (Number(jpPerMinggu) > 0) {
+      defaultJpPerPertemuan = Number(jpPerMinggu) <= 3 ? Number(jpPerMinggu) : 2;
+    }
 
-  let jpPertemuan = Number.parseInt(String(jpPertemuanOverride || '0'), 10) || 0;
-  if (jpPertemuan < 1 || jpPertemuan > 4) {
-    if (jumlahPertemuan === 1) {
-      jpPertemuan = Math.min(4, totalJpAtp);
-    } else if (ptnKe === jumlahPertemuan) {
-      const sisa = totalJpAtp - defaultJpPerPertemuan * (jumlahPertemuan - 1);
-      jpPertemuan = Math.max(1, Math.min(4, sisa > 0 ? sisa : defaultJpPerPertemuan));
-    } else {
-      jpPertemuan = defaultJpPerPertemuan;
+    jumlahPertemuan = Math.max(1, Math.ceil(totalJpAtp / defaultJpPerPertemuan));
+    ptnKe = Math.max(1, Math.min(jumlahPertemuan, Number.parseInt(String(pertemuanKe || '1'), 10) || 1));
+
+    jpPertemuan = Number.parseInt(String(jpPertemuanOverride || '0'), 10) || 0;
+    if (jpPertemuan < 1 || jpPertemuan > 4) {
+      if (jumlahPertemuan === 1) {
+        jpPertemuan = Math.min(4, totalJpAtp);
+      } else if (ptnKe === jumlahPertemuan) {
+        const sisa = totalJpAtp - defaultJpPerPertemuan * (jumlahPertemuan - 1);
+        jpPertemuan = Math.max(1, Math.min(4, sisa > 0 ? sisa : defaultJpPerPertemuan));
+      } else {
+        jpPertemuan = defaultJpPerPertemuan;
+      }
     }
   }
 
@@ -195,6 +327,7 @@ export function hitungRencanaPertemuan(alokasiJp, jpPerMinggu = 0, polaPertemuan
   const menitMemahami = Math.max(10, Math.round(totalMenit * 0.22));
   const menitMengaplikasi = Math.max(20, Math.round(totalMenit * 0.64));
   const menitMerefleksi = Math.max(5, totalMenit - menitMemahami - menitMengaplikasi);
+  const jadwalSuffix = jadwalPromes ? ` | Promes: ${jadwalPromes}` : '';
 
   return {
     totalJpAtp,
@@ -205,7 +338,8 @@ export function hitungRencanaPertemuan(alokasiJp, jpPerMinggu = 0, polaPertemuan
     menitMemahami,
     menitMengaplikasi,
     menitMerefleksi,
-    label: `Pertemuan ${ptnKe} dari ${jumlahPertemuan} (${jpPertemuan} JP = ${totalMenit} menit | Total ATP: ${totalJpAtp} JP)`
+    jadwalPromes,
+    label: `Pertemuan ${ptnKe} dari ${jumlahPertemuan} (${jpPertemuan} JP = ${totalMenit} menit${jadwalSuffix})`
   };
 }
 
@@ -232,6 +366,7 @@ export function buildModulAjarDraftFromAtp({
   mapel = '',
   semester = 'I',
   acuanJadwal = null,
+  promesSchedule = null,
   modelPembelajaran = MODEL_PEMBELAJARAN_OPTIONS[0],
   pertemuanKe = 1,
   jpPertemuan = 0,
@@ -252,7 +387,8 @@ export function buildModulAjarDraftFromAtp({
     acuanJadwal?.jpPerMinggu || 0,
     acuanJadwal?.polaPertemuan || '',
     pertemuanKe,
-    jpPertemuan
+    jpPertemuan,
+    promesSchedule
   );
 
   const judulTopik = materi
@@ -319,6 +455,7 @@ export function buildModulAjarDraftFromAtp({
       alokasiJp: r.jpPertemuan,
       totalJpAtp: r.totalJpAtp,
       totalMenit: r.totalMenit,
+      jadwalPromes: r.jadwalPromes,
       alokasiWaktu: r.label,
 
       // Bagian I: Identifikasi
@@ -336,6 +473,7 @@ export function buildModulAjarDraftFromAtp({
       pemahamanBermakna: `Memahami ${materi || 'materi ini'} membantu peserta didik menerapkannya secara bijak dan nyata dalam kehidupan sehari-hari di sekolah maupun di rumah.`,
       pertanyaanPemantik: `1. Pernahkah kalian menjumpai situasi yang berkaitan dengan ${subMateri || 'topik ini'} di sekitar rumah atau sekolah?\n2. Mengapa kita perlu memahami ${subMateri || 'materi ini'} dengan benar?`,
       modelPembelajaran: cleanStr(modelPembelajaran, MODEL_PEMBELAJARAN_OPTIONS[0]),
+      kemitraanPembelajaran: 'Kolaborasi antarpeserta didik dalam kelompok kecil, bimbingan guru kelas, dan dukungan orang tua untuk penguatan pembiasaan di rumah.',
       saranaPrasarana: 'Ruang kelas, papan tulis, spidol, buku teks siswa, lembar LKPD cetak, alat tulis, dan benda konkret di sekitar sekolah.',
       pemanfaatanDigital: 'Menampilkan gambar/slide materi bila proyektor tersedia; alternatif non-digital menggunakan kartu bergambar cetak dan papan tulis.',
 
@@ -410,6 +548,7 @@ export function normalizeModulAjarPayload(raw = {}, fallback = {}) {
     alokasiJp: Number(raw.alokasiJp || fallback.alokasiJp || 2) || 2,
     totalJpAtp: Number(raw.totalJpAtp || fallback.totalJpAtp || raw.alokasiJp || 2) || 2,
     totalMenit: Number(raw.totalMenit || fallback.totalMenit || 70) || 70,
+    jadwalPromes: pick('jadwalPromes'),
     alokasiWaktu: pick('alokasiWaktu', 'Pertemuan 1 dari 1 (2 JP = 70 menit)'),
 
     // I. Identifikasi
@@ -427,6 +566,7 @@ export function normalizeModulAjarPayload(raw = {}, fallback = {}) {
     pemahamanBermakna: pick('pemahamanBermakna'),
     pertanyaanPemantik: pick('pertanyaanPemantik'),
     modelPembelajaran: pick('modelPembelajaran', MODEL_PEMBELAJARAN_OPTIONS[0]),
+    kemitraanPembelajaran: pick('kemitraanPembelajaran'),
     saranaPrasarana: pick('saranaPrasarana', pick('lingkunganBelajar')),
     pemanfaatanDigital: pick('pemanfaatanDigital'),
 

@@ -90,8 +90,9 @@ export function printDokumenPembelajaran({
       p.kktp ? `<tr><th>KKTP</th><td style="white-space:pre-line;">${escapeHtml(p.kktp)}</td></tr>` : '',
       p.pemahamanBermakna ? `<tr><th>Pemahaman Bermakna</th><td style="white-space:pre-line;">${escapeHtml(p.pemahamanBermakna)}</td></tr>` : '',
       p.pertanyaanPemantik ? `<tr><th>Pertanyaan Pemantik</th><td style="white-space:pre-line;">${escapeHtml(p.pertanyaanPemantik)}</td></tr>` : '',
-      p.modelPembelajaran ? `<tr><th>Model Pembelajaran</th><td style="white-space:pre-line;">${escapeHtml(p.modelPembelajaran)}</td></tr>` : '',
-      p.saranaPrasarana ? `<tr><th>Sarana &amp; Prasarana</th><td style="white-space:pre-line;">${escapeHtml(p.saranaPrasarana)}</td></tr>` : '',
+      p.modelPembelajaran ? `<tr><th>Praktik Pedagogis / Model</th><td style="white-space:pre-line;">${escapeHtml(p.modelPembelajaran)}</td></tr>` : '',
+      p.kemitraanPembelajaran ? `<tr><th>Kemitraan Pembelajaran</th><td style="white-space:pre-line;">${escapeHtml(p.kemitraanPembelajaran)}</td></tr>` : '',
+      p.saranaPrasarana ? `<tr><th>Lingkungan &amp; Sarana Prasarana</th><td style="white-space:pre-line;">${escapeHtml(p.saranaPrasarana)}</td></tr>` : '',
       p.pemanfaatanDigital ? `<tr><th>Pemanfaatan Digital</th><td style="white-space:pre-line;">${escapeHtml(p.pemanfaatanDigital)}</td></tr>` : ''
     ].filter(Boolean).join('');
 
