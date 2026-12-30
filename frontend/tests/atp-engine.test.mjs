@@ -8,6 +8,7 @@ import {
   parseAtpExcelRows,
   rebalanceAtpJpToTarget
 } from '../lib/atpEngine.js';
+import { parseWordDocumentXml } from '../lib/docxParser.js';
 
 test('Parser Excel ATP membaca Template ATS, memperbaiki typo aman, dan memulihkan No_ATP Date', () => {
   const rows = [
@@ -41,4 +42,72 @@ test('Audit dan Rebalance Alokasi JP ATP menyesuaikan tepat ke Target JP Jadwal 
   const rebalanced = rebalanceAtpJpToTarget(items, audit.targetJp, audit.polaPertemuan);
   const sum = rebalanced.reduce((s, r) => s + r.alokasiJp, 0);
   assert.equal(sum, 88);
+});
+
+test('Parser ATP 2 semester: Excel Pesisir Selatan (header baris 12, merged semester, skip STS/SAS/Total)', () => {
+  const rows = [
+    ['ALUR TUJUAN PEMBELAJARAN TAHUNAN FASE C'],
+    [''], [''], [''],
+    ['Mata Pelajaran', '', ': Matematika'],
+    ['Fase/Kelas', '', ': C / 6'],
+    [''], [''], [''], [''], [''],
+    ['Semester', 'No. ATP', 'Tujuan Pembelajaran', 'KKTP', 'Materi', 'Sub Materi', 'Alokasi Waktu (JP)', 'Dimensi Profil Lulusan', 'Pengalaman Memahami', 'Pengalaman Mengaplikasi', 'Pengalaman Merefleksi'],
+    ['1', 'C.6.1.1', 'Memahami konsep rasio', 'Menjelaskan 3 contoh rasio', 'Rasio', 'Konsep Rasio', '5', 'Penalaran Kritis', 'Diskusi', 'Latihan', 'Refleksi'],
+    ['', 'C.6.1.2', 'Menentukan kesamaan rasio', 'Mengisi tabel rasio', 'Rasio', 'Kesamaan Rasio', '5', 'Kolaborasi', 'Observasi', 'Isi tabel', 'Refleksi'],
+    ['', 'SUMATIF TENGAH SEMESTER 1', '', '', '', '', '', '', '', '', ''],
+    ['', 'C.6.2.1', 'Memahami konsep durasi waktu', 'Menjelaskan durasi', 'Waktu', 'Durasi', '10', 'Kemandirian', 'Diskusi', 'Hitung', 'Refleksi'],
+    ['', 'SUMATIF AKHIR SEMESTER 1', '', '', '', '', '', '', '', '', ''],
+    ['', 'Total JP Semester 1', '', '', '', '', '20', '', '', '', ''],
+    ['2', 'C.6.4.1', 'Menentukan keliling dan luas bangun datar', 'Menghitung 6 bangun', 'Bangun Datar', 'Luas', '10', 'Kreativitas', 'Rumus', 'Hitung', 'Refleksi'],
+    ['', 'C.6.5.1', 'Mengonstruksi bangun ruang', 'Merakit model kubus', 'Bangun Ruang', 'Kubus', '10', 'Kolaborasi', 'Model', 'Rakit', 'Refleksi'],
+    ['', 'SUMATIF AKHIR SEMESTER 2', '', '', '', '', '', '', '', '', ''],
+    ['', 'Total JP Semester 2', '', '', '', '', '20', '', '', '', '']
+  ];
+  const parsed = parseAtpExcelRows(rows, { kelas: 'Kelas 6 A', mapel: 'Matematika' });
+  assert.equal(parsed.length, 5);
+  assert.deepEqual(parsed.filter(r => r.semester === 'I').map(r => r.noAtp), ['C.6.1.1', 'C.6.1.2', 'C.6.2.1']);
+  assert.deepEqual(parsed.filter(r => r.semester === 'II').map(r => r.noAtp), ['C.6.4.1', 'C.6.5.1']);
+  assert.equal(parsed[0].memahami, 'Diskusi');
+});
+
+test('Parser ATP 2 semester: Word (.docx) tanpa kolom Semester dipisah otomatis lewat Asesmen Sumatif Semester 1', () => {
+  const xml = `<w:document><w:body><w:tbl>
+    <w:tr>
+      <w:tc><w:p><w:r><w:t>No. ATP</w:t></w:r></w:p></w:tc>
+      <w:tc><w:p><w:r><w:t>Tujuan Pembelajaran</w:t></w:r></w:p></w:tc>
+      <w:tc><w:p><w:r><w:t>Indikator Ketercapaian Tujuan Pembelajaran (SMART)</w:t></w:r></w:p></w:tc>
+      <w:tc><w:p><w:r><w:t>Materi</w:t></w:r></w:p></w:tc>
+      <w:tc><w:p><w:r><w:t>Alokasi Waktu (JP)</w:t></w:r></w:p></w:tc>
+    </w:tr>
+    <w:tr>
+      <w:tc><w:p><w:r><w:t>1</w:t></w:r></w:p></w:tc>
+      <w:tc><w:p><w:r><w:t>Memahami kronologi sejarah kelahiran Pancasila</w:t></w:r></w:p></w:tc>
+      <w:tc><w:p><w:r><w:t>1. Mengidentifikasi peristiwa penting.</w:t></w:r></w:p></w:tc>
+      <w:tc><w:p><w:r><w:t>Sejarah Pancasila</w:t></w:r></w:p></w:tc>
+      <w:tc><w:p><w:r><w:t>12</w:t></w:r></w:p></w:tc>
+    </w:tr>
+    <w:tr><w:tc><w:p><w:r><w:t>Asesmen Sumatif Tengah Semester 1</w:t></w:r></w:p></w:tc></w:tr>
+    <w:tr>
+      <w:tc><w:p><w:r><w:t>2</w:t></w:r></w:p></w:tc>
+      <w:tc><w:p><w:r><w:t>Menerapkan norma, hak, dan kewajiban</w:t></w:r></w:p></w:tc>
+      <w:tc><w:p><w:r><w:t>1. Membedakan norma dan hak.</w:t></w:r></w:p></w:tc>
+      <w:tc><w:p><w:r><w:t>Norma</w:t></w:r></w:p></w:tc>
+      <w:tc><w:p><w:r><w:t>16</w:t></w:r></w:p></w:tc>
+    </w:tr>
+    <w:tr><w:tc><w:p><w:r><w:t>Asesmen Sumatif Semester 1</w:t></w:r></w:p></w:tc></w:tr>
+    <w:tr>
+      <w:tc><w:p><w:r><w:t>3</w:t></w:r></w:p></w:tc>
+      <w:tc><w:p><w:r><w:t>Menggambarkan wilayah NKRI</w:t></w:r></w:p></w:tc>
+      <w:tc><w:p><w:r><w:t>1. Membuat peta sederhana.</w:t></w:r></w:p></w:tc>
+      <w:tc><w:p><w:r><w:t>Wilayah NKRI</w:t></w:r></w:p></w:tc>
+      <w:tc><w:p><w:r><w:t>14</w:t></w:r></w:p></w:tc>
+    </w:tr>
+    <w:tr><w:tc><w:p><w:r><w:t>Asesmen Sumatif Semester 2</w:t></w:r></w:p></w:tc></w:tr>
+  </w:tbl></w:body></w:document>`;
+  const doc = parseWordDocumentXml(xml);
+  const parsed = parseAtpExcelRows(doc.rows, { kelas: 'Kelas 6 A', mapel: 'Pendidikan Pancasila' });
+  assert.equal(parsed.length, 3);
+  assert.deepEqual(parsed.filter(r => r.semester === 'I').map(r => r.noAtp), ['1', '2']);
+  assert.deepEqual(parsed.filter(r => r.semester === 'II').map(r => r.noAtp), ['3']);
+  assert.equal(parsed[0].kktp, '1. Mengidentifikasi peristiwa penting.');
 });

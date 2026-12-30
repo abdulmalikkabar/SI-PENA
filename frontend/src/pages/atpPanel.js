@@ -7,6 +7,7 @@ import {
   isKktpEmpty,
   parseAtpExcelRows
 } from '../../lib/atpEngine.js';
+import { extractDocxFromBuffer } from '../../lib/docxParser.js';
 
 async function callAiApi(action, payload = {}) {
   const sess = getSession();
@@ -214,12 +215,12 @@ export function renderAtpPanel({
             <button type="button" id="btn-atp-add" class="btn btn-primary btn-sm">${iconSvg('plus')}<span>Tambah ATP Manual</span></button>
             <button type="button" id="btn-atp-tpl" class="btn btn-ghost btn-sm">Unduh Template Excel</button>
             <label class="btn btn-tertiary btn-sm" style="margin:0;cursor:pointer;">
-              <span>Impor Excel Langsung</span>
-              <input type="file" id="atp-excel-input" accept=".xlsx,.csv" style="display:none;">
+              <span>Impor Langsung (Excel / Word)</span>
+              <input type="file" id="atp-excel-input" accept=".xlsx,.csv,.docx" style="display:none;">
             </label>
             <label class="btn btn-ghost btn-sm" style="margin:0;cursor:pointer;">
-              <span>Upload dengan AI (PDF/TXT/Excel)</span>
-              <input type="file" id="atp-ai-input" accept=".pdf,.txt,.csv,.xlsx,.png,.jpg,.jpeg" style="display:none;">
+              <span>Upload dengan AI (PDF / Word / Excel)</span>
+              <input type="file" id="atp-ai-input" accept=".pdf,.docx,.txt,.csv,.xlsx,.png,.jpg,.jpeg" style="display:none;">
             </label>
             <button type="button" id="btn-atp-ai-key" class="btn btn-ghost btn-sm">${iconSvg('settings')}<span>Pengaturan AI</span></button>
             <button type="button" id="btn-atp-sync-tp" class="btn btn-secondary btn-sm" ${items.length === 0 ? 'disabled' : ''}>Sinkron ke Master TP Penilaian</button>
@@ -234,12 +235,18 @@ export function renderAtpPanel({
         </div>
       </div>
 
-      ${stagingRows.length > 0 ? `
+      ${stagingRows.length > 0 ? (() => {
+        const cntS1 = stagingRows.filter(r => r.semester === 'I').length;
+        const cntS2 = stagingRows.filter(r => r.semester === 'II').length;
+        return `
         <section class="panel" style="margin-bottom:20px;border:1px solid var(--accent-primary);">
           <div class="section-head" style="margin-bottom:10px;">
             <div>
               <h3 class="section-title">Pratinjau Staging Impor (${stagingRows.length} baris)</h3>
-              <p class="section-desc">Periksa hasil pembacaan sebelum menyetujui dan menyimpan ke Master ATP Supabase.</p>
+              <p class="section-desc">
+                Terdeteksi: <strong>Semester I: ${cntS1} TP</strong> | <strong>Semester II: ${cntS2} TP</strong>.
+                Periksa kolom Semester dan isi TP sebelum menyetujui dan menyimpan ke Master ATP.
+              </p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button type="button" id="btn-stg-kktp-ai" class="btn btn-ghost btn-sm">Buat Draf KKTP Kosong (AI)</button>
@@ -251,6 +258,7 @@ export function renderAtpPanel({
             <table class="data-table">
               <thead>
                 <tr>
+                  <th scope="col" style="width:76px;">Sem.</th>
                   <th scope="col">No. ATP</th>
                   <th scope="col">Tujuan Pembelajaran</th>
                   <th scope="col">Materi</th>
@@ -262,6 +270,12 @@ export function renderAtpPanel({
               <tbody>
                 ${stagingRows.map((r, i) => `
                   <tr>
+                    <td>
+                      <select class="stg-sem-sel" data-idx="${i}" aria-label="Semester baris ${i + 1}" style="min-height:32px;padding:4px 6px;">
+                        <option value="I" ${r.semester !== 'II' ? 'selected' : ''}>Sem I</option>
+                        <option value="II" ${r.semester === 'II' ? 'selected' : ''}>Sem II</option>
+                      </select>
+                    </td>
                     <td class="mono">${escapeHtml(r.noAtp)}</td>
                     <td>${escapeHtml(r.tp)}</td>
                     <td>${escapeHtml(r.materi || '-')}</td>
@@ -274,7 +288,8 @@ export function renderAtpPanel({
             </table>
           </div>
         </section>
-      ` : ''}
+      `;
+      })() : ''}
 
       ${items.length === 0 ? `
         <div class="state-box">
@@ -462,15 +477,33 @@ export function renderAtpPanel({
         .catch(err => showBanner(err.message, 'is-error'));
     });
 
+    host.querySelectorAll('.stg-sem-sel').forEach(sel => {
+      sel.addEventListener('change', (e) => {
+        const idx = Number(e.target.dataset.idx);
+        if (stagingRows[idx]) {
+          stagingRows[idx].semester = e.target.value === 'II' ? 'II' : 'I';
+          draw();
+        }
+      });
+    });
+
     host.querySelector('#atp-excel-input')?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
       try {
-        const rows = await readExcelRowsForAtp(file);
+        const name = String(file.name || '').toLowerCase();
+        let rows;
+        if (name.endsWith('.docx')) {
+          const parsedDoc = await extractDocxFromBuffer(await file.arrayBuffer());
+          rows = parsedDoc.rows;
+        } else {
+          rows = await readExcelRowsForAtp(file);
+        }
         const parsed = parseAtpExcelRows(rows, { tahunPelajaran, kelas, semester: selectedSem, mapel: selectedMapel });
-        stagingRows = parsed.filter(r => !r.semester || r.semester === selectedSem);
-        if (stagingRows.length === 0) stagingRows = parsed;
-        showBanner(`Excel terbaca: ${stagingRows.length} baris masuk Pratinjau Staging. Tinjau lalu klik Setujui & Simpan.`, 'is-success');
+        stagingRows = parsed;
+        const s1 = stagingRows.filter(r => r.semester === 'I').length;
+        const s2 = stagingRows.filter(r => r.semester === 'II').length;
+        showBanner(`Berkas terbaca: ${stagingRows.length} baris (Sem I: ${s1}, Sem II: ${s2}) masuk Pratinjau Staging.`, 'is-success');
         draw();
       } catch (err) {
         showBanner(err.message, 'is-error');
@@ -484,7 +517,12 @@ export function renderAtpPanel({
       try {
         const name = String(file.name || '').toLowerCase();
         let res;
-        if (name.endsWith('.xlsx') || name.endsWith('.csv')) {
+        if (name.endsWith('.docx')) {
+          const parsedDoc = await extractDocxFromBuffer(await file.arrayBuffer());
+          const textContent = parsedDoc.plainText;
+          if (!textContent) throw new Error('Teks di dalam dokumen Word (.docx) kosong.');
+          res = await callAiApi('extractAtp', { textContent, hints: { tahunPelajaran, kelas, semester: selectedSem, mapel: selectedMapel } });
+        } else if (name.endsWith('.xlsx') || name.endsWith('.csv')) {
           const rows = await readExcelRowsForAtp(file);
           const textContent = rows.map(r => r.join('\t')).join('\n');
           res = await callAiApi('extractAtp', { textContent, hints: { tahunPelajaran, kelas, semester: selectedSem, mapel: selectedMapel } });
@@ -496,7 +534,9 @@ export function renderAtpPanel({
           res = await callAiApi('extractAtp', { base64Data, mimeType: file.type || 'application/pdf', hints: { tahunPelajaran, kelas, semester: selectedSem, mapel: selectedMapel } });
         }
         stagingRows = res.data?.records || [];
-        showBanner(res.message || `AI mendeteksi ${stagingRows.length} baris ATP.`, 'is-success');
+        const s1 = stagingRows.filter(r => r.semester === 'I').length;
+        const s2 = stagingRows.filter(r => r.semester === 'II').length;
+        showBanner(`AI mendeteksi ${stagingRows.length} baris ATP (Sem I: ${s1}, Sem II: ${s2}). Periksa lalu klik Setujui & Simpan.`, 'is-success');
         draw();
       } catch (err) {
         showBanner(err.message, 'is-error');
@@ -548,7 +588,7 @@ export function renderAtpPanel({
       btn.disabled = true;
       btn.textContent = 'Menyimpan...';
       try {
-        await callApi('saveAtpBatch', {
+        const res = await callApi('saveAtpBatch', {
           tahunPelajaran,
           semester: selectedSem,
           kelas,
@@ -556,7 +596,9 @@ export function renderAtpPanel({
           items: valid
         });
         stagingRows = [];
-        showBanner(`${valid.length} baris ATP berhasil disimpan ke Supabase.`, 'is-success');
+        const bs = res?.bySemester || {};
+        const detail = (bs.I || bs.II) ? ` (Sem I: ${bs.I || 0} TP, Sem II: ${bs.II || 0} TP)` : '';
+        showBanner(`${valid.length} baris ATP berhasil disimpan ke Supabase${detail}.`, 'is-success');
         await loadAtp();
       } catch (err) {
         showBanner(err.message, 'is-error');

@@ -92,21 +92,21 @@ export function isKktpEmpty(val) {
 }
 
 const HEADER_ALIASES = {
-  tahunPelajaran: ['tahunpelajaran', 'tahunajaran', 'tp'],
+  tahunPelajaran: ['tahunpelajaran', 'tahunajaran'],
   kelas: ['kelas', 'kls'],
   fase: ['fase'],
   mapel: ['matapelajaran', 'mapel', 'muatanpelajaran'],
   semester: ['semester', 'sem', 'smt'],
   noAtp: ['noatp', 'nomoratp', 'kodetp', 'notp', 'kodeatp', 'no'],
   tp: ['tujuanpembelajaran', 'deskripsitp', 'tp', 'capaianpembelajarantp'],
-  kktp: ['kktp', 'indikatorketercapaian', 'kriteria'],
+  kktp: ['kktp', 'iktp', 'indikatorketercapaian', 'indikatorketercapaiantujuanpembelajaran', 'indikatorketercapaiantujuanpembelajaransmart', 'kriteria'],
   materi: ['materi', 'materipokok', 'elemenmateri', 'elemen'],
   subMateri: ['submateri', 'submateripokok', 'lingkupmateri'],
-  alokasiJp: ['alokasijp', 'alokasiwaktu', 'jp', 'jam', 'jampelajaran'],
+  alokasiJp: ['alokasijp', 'alokasiwaktu', 'alokasiwaktujp', 'jp', 'jam', 'jampelajaran'],
   dimensiProfil: ['dimensiprofil', 'dimensiprofillulusan', 'profilpelajar'],
-  memahami: ['memahami'],
-  mengaplikasi: ['mengaplikasi'],
-  merefleksi: ['merefleksi'],
+  memahami: ['memahami', 'pengalamanmemahami', 'pengalamanbelajarmemahami'],
+  mengaplikasi: ['mengaplikasi', 'pengalamanmengaplikasi', 'pengalamanbelajarmengaplikasi'],
+  merefleksi: ['merefleksi', 'pengalamanmerefleksi', 'pengalamanbelajarmerefleksi'],
   asesmenAwal: ['asesmenawal'],
   asesmenFormatif: ['asesmenformatif', 'formatif'],
   asesmenSumatif: ['asesmensumatif', 'sumatif'],
@@ -116,6 +116,45 @@ const HEADER_ALIASES = {
 
 function normHeader(val) {
   return String(val ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+
+function matchHeaderField(normCell) {
+  if (!normCell) return '';
+  for (const [field, aliases] of Object.entries(HEADER_ALIASES)) {
+    if (aliases.includes(normCell)) return field;
+  }
+  if (normCell.startsWith('indikatorketercapaian')) return 'kktp';
+  if (normCell.startsWith('alokasiwaktu')) return 'alokasiJp';
+  if (normCell.includes('pengalaman') && normCell.includes('memahami')) return 'memahami';
+  if (normCell.includes('pengalaman') && normCell.includes('mengaplikasi')) return 'mengaplikasi';
+  if (normCell.includes('pengalaman') && normCell.includes('merefleksi')) return 'merefleksi';
+  return '';
+}
+
+function classifySeparatorRow(row) {
+  const joined = (row || []).map(c => String(c ?? '').trim()).filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+  if (!joined) return { isSeparator: true, nextSemester: '' };
+  const up = joined.toUpperCase();
+
+  const isAssessmentOrTotal =
+    /(?:ASESMEN\s+)?SUMATIF\s+(?:TENGAH|AKHIR)?\s*SEMESTER/.test(up) ||
+    /^(?:TOTAL|JUMLAH)\s*(?:JP|ALOKASI|WAKTU)/.test(up) ||
+    /\b(?:TOTAL|JUMLAH)\s+JP\s+SEMESTER/.test(up) ||
+    /^(?:PTS|STS|PAS|SAS|UTS|UAS)\b/.test(up);
+
+  if (isAssessmentOrTotal) {
+    const isMidterm = /\b(?:TENGAH|PTS|STS|UTS)\b/.test(up);
+    const isSem1End = !isMidterm && /\b(?:SEMESTER\s*(?:1|I)\b|GANJIL\b)/.test(up);
+    return { isSeparator: true, nextSemester: isSem1End ? 'II' : '' };
+  }
+
+  if (/^SEMESTER\s*(?:2|II|GENAP)\b/.test(up) && joined.length < 40) {
+    return { isSeparator: true, nextSemester: 'II' };
+  }
+  if (/^SEMESTER\s*(?:1|I|GANJIL)\b/.test(up) && joined.length < 40) {
+    return { isSeparator: true, nextSemester: 'I' };
+  }
+  return { isSeparator: false, nextSemester: '' };
 }
 
 export function validateAtpRecord(rec) {
@@ -134,16 +173,15 @@ export function parseAtpExcelRows(rows, hints = {}) {
   let headerIdx = -1;
   let colMap = {};
 
-  for (let r = 0; r < Math.min(rows.length, 10); r++) {
+  for (let r = 0; r < Math.min(rows.length, 25); r++) {
     const line = rows[r] || [];
     const candidate = {};
     line.forEach((cell, idx) => {
       const n = normHeader(cell);
       if (!n) return;
-      for (const [field, aliases] of Object.entries(HEADER_ALIASES)) {
-        if (candidate[field] === undefined && aliases.includes(n)) {
-          candidate[field] = idx;
-        }
+      const field = matchHeaderField(n);
+      if (field && candidate[field] === undefined) {
+        candidate[field] = idx;
       }
     });
     if (candidate.tp !== undefined && (candidate.noAtp !== undefined || candidate.materi !== undefined)) {
@@ -158,19 +196,34 @@ export function parseAtpExcelRows(rows, hints = {}) {
   }
 
   const out = [];
+  let activeSemester = normalizeSemesterRoman(hints.semester || 'I');
+  const hasExplicitSemCol = colMap.semester !== undefined;
+
   for (let i = headerIdx + 1; i < rows.length; i++) {
     const row = rows[i] || [];
+    const sep = classifySeparatorRow(row);
+    if (sep.nextSemester) activeSemester = sep.nextSemester;
+    if (sep.isSeparator) continue;
+
     const get = (field) => (colMap[field] !== undefined ? row[colMap[field]] : '');
     const tp = applySafeTypoFix(get('tp'));
-    const noAtp = normalizeNoAtp(get('noAtp')) || `TP-${out.length + 1}`;
+    const noAtpRaw = normalizeNoAtp(get('noAtp'));
     const materi = applySafeTypoFix(get('materi'));
     if (!tp && !materi) continue;
+    // Hindari baris header berulang di halaman baru Word/Excel
+    if (normHeader(tp) === 'tujuanpembelajaran' || normHeader(noAtpRaw) === 'noatp') continue;
+
+    const noAtp = noAtpRaw || `TP-${out.length + 1}`;
+    const rawSemCell = hasExplicitSemCol ? String(get('semester') ?? '').trim() : '';
+    if (rawSemCell) {
+      activeSemester = normalizeSemesterRoman(rawSemCell);
+    }
 
     const rawKelas = String(get('kelas') || hints.kelas || '').trim();
     const tingkat = extractTingkatKelas(rawKelas) || extractTingkatKelas(hints.kelas || '');
     const kelas = tingkat ? `Kelas ${tingkat}` : (hints.kelas || rawKelas);
     const fase = String(get('fase') || faseFromTingkat(tingkat) || '').trim().toUpperCase();
-    const sem = normalizeSemesterRoman(get('semester') || hints.semester || 'I');
+    const sem = activeSemester;
     const jpRaw = String(get('alokasiJp') || '').replace(/[^\d]/g, '');
     const alokasiJp = Math.max(1, parseInt(jpRaw || '2', 10) || 2);
 

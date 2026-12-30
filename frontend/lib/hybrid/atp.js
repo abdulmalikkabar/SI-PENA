@@ -105,7 +105,7 @@ export async function getAtpList(params = {}, user) {
 export async function saveAtpBatch(payload = {}, user) {
   const [cfg, mapelMeta] = await Promise.all([getConfig(), getMapelMeta()]);
   const tp = normalizeTahunPelajaran(payload.tahunPelajaran || cfg.tahun_pelajaran || '2026/2027');
-  const sem = normalizeSemesterRoman(payload.semester || cfg.semester_aktif || 'I');
+  const fallbackSem = normalizeSemesterRoman(payload.semester || cfg.semester_aktif || 'I');
   const kelas = normalizeKelas(payload.kelas);
   const mapel = String(payload.mapel || '').trim();
   if (!kelas || !mapel) throw new ApiError('Kelas dan mata pelajaran wajib dipilih.', 'INVALID_INPUT', 400);
@@ -119,16 +119,16 @@ export async function saveAtpBatch(payload = {}, user) {
   const existingRows = await dbSelect('pn_rpp_prota_promes', {
     jenis_dok: eq(JENIS_ATP),
     tahun_pelajaran: eq(tp),
-    semester: eq(sem),
     kelas: eq(kelas),
     mapel_key: eq(mapelKey)
   });
 
-  const existingByNo = new Map();
+  const existingBySemNo = new Map();
   existingRows.forEach(r => {
     const p = parsePayload(r.payload);
+    const semKey = normalizeSemesterRoman(r.semester);
     const key = String(p.noAtp || '').trim().toUpperCase();
-    if (key) existingByNo.set(key, r.id);
+    if (key) existingBySemNo.set(`${semKey}::${key}`, r.id);
   });
 
   const nowIso = new Date().toISOString();
@@ -136,18 +136,21 @@ export async function saveAtpBatch(payload = {}, user) {
   const fase = getFaseByKelas(kelas);
 
   const toUpsert = [];
+  const bySemester = { I: 0, II: 0 };
   items.forEach((it, idx) => {
     const noAtp = normalizeNoAtp(it.noAtp) || `TP-${idx + 1}`;
     const tpText = applySafeTypoFix(it.tp);
     if (!tpText) return;
+    const itemSem = normalizeSemesterRoman(it.semester || fallbackSem);
     const materi = applySafeTypoFix(it.materi);
-    const existingId = String(it.id || '').trim() || existingByNo.get(noAtp.toUpperCase()) || makeId('ATP');
+    const existingId = String(it.id || '').trim() || existingBySemNo.get(`${itemSem}::${noAtp.toUpperCase()}`) || makeId('ATP');
 
+    bySemester[itemSem] = (bySemester[itemSem] || 0) + 1;
     toUpsert.push({
       id: existingId,
       jenis_dok: JENIS_ATP,
       tahun_pelajaran: tp,
-      semester: sem,
+      semester: itemSem,
       kelas,
       mapel_key: mapelKey,
       mapel,
@@ -182,7 +185,7 @@ export async function saveAtpBatch(payload = {}, user) {
     await dbUpsert('pn_rpp_prota_promes', toUpsert, { onConflict: 'id' });
   }
 
-  return { saved: toUpsert.length };
+  return { saved: toUpsert.length, bySemester };
 }
 
 export async function deleteAtpItem(idRaw, user) {

@@ -110,12 +110,14 @@ export default async function aiHandler(req, res) {
       const prompt = [
         'Anda adalah asisten ekstraksi Alur Tujuan Pembelajaran (ATP) Kurikulum Merdeka SD Indonesia.',
         'Ekstrak seluruh baris ATP dari dokumen berikut menjadi array JSON murni.',
-        'Abaikan judul dokumen, baris jumlah JP, baris PTS/STS/SAS, tanda tangan, dan catatan kaki.',
+        'Dokumen ATP dapat berisi 1 semester atau langsung 2 semester (Semester I dan Semester II dalam 1 berkas).',
+        'Deteksi semester setiap baris secara akurat dari kolom Semester atau dari baris pemisah seperti "Asesmen Sumatif Semester 1" / "Sumatif Akhir Semester 1" / "Total JP Semester 1" (baris TP setelah pemisah tersebut adalah Semester "II").',
+        'Abaikan judul dokumen, baris jumlah/total JP, baris PTS/STS/SAS/Asesmen Sumatif Tengah atau Akhir Semester, tanda tangan, dan catatan kaki.',
         'Jangan mengarang tujuan pembelajaran yang tidak ada pada dokumen.',
         'Petunjuk konteks: ' + JSON.stringify({
           tahunPelajaran: hints.tahunPelajaran || '2026/2027',
           kelas: hints.kelas || '',
-          semester: hints.semester || 'I',
+          semesterDefault: hints.semester || 'I',
           mapel: hints.mapel || ''
         }),
         'Kembalikan HANYA array JSON objek dengan field:',
