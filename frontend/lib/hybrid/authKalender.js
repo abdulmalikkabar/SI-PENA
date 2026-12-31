@@ -357,7 +357,7 @@ export async function setPinGuruMassal(payload = {}) {
     throw new ApiError('Mode PIN massal tidak dikenal.', 'INVALID_INPUT', 400);
   }
 
-  const accounts = await listAuthAccounts();
+  const accounts = await getDaftarAkunAuth();
   const now = new Date().toISOString();
   const rows = [];
   let skippedCount = 0;
