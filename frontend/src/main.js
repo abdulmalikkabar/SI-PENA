@@ -206,11 +206,37 @@ function renderShellAndMount() {
         <div>${escapeHtml(cfg.nama_sekolah || 'SDN 15 BUNGA PASANG')} · NPSN <span class="mono">${escapeHtml(cfg.npsn || '10302160')}</span></div>
         <div>SI-PENA · Pendamping e-Rapor</div>
       </footer>
+
+      <nav class="mobile-bottom-nav" aria-label="Navigasi Cepat Ponsel">
+        <a href="#dashboard" class="mobile-bottom-item ${currentHash === '#dashboard' ? 'is-active' : ''}" ${currentHash === '#dashboard' ? 'aria-current="page"' : ''}>
+          ${iconSvg('dashboard')}
+          <span>Beranda</span>
+        </a>
+        <a href="#absen" class="mobile-bottom-item ${currentHash === '#absen' ? 'is-active' : ''}" ${currentHash === '#absen' ? 'aria-current="page"' : ''}>
+          ${iconSvg('absen')}
+          <span>Absensi</span>
+        </a>
+        <a href="#penilaian" class="mobile-bottom-item ${['#penilaian', '#penilaian-pts', '#penilaian-sas'].includes(currentHash) ? 'is-active' : ''}" ${['#penilaian', '#penilaian-pts', '#penilaian-sas'].includes(currentHash) ? 'aria-current="page"' : ''}>
+          ${iconSvg('grade')}
+          <span>Penilaian</span>
+        </a>
+        <a href="#administrasi" class="mobile-bottom-item ${currentHash === '#administrasi' ? 'is-active' : ''}" ${currentHash === '#administrasi' ? 'aria-current="page"' : ''}>
+          ${iconSvg('folder')}
+          <span>Perangkat</span>
+        </a>
+        <button type="button" id="btn-bottom-menu" class="mobile-bottom-item" aria-controls="mobile-nav-drawer" aria-expanded="false">
+          ${iconSvg('menu')}
+          <span>Menu</span>
+        </button>
+      </nav>
     </div>
 
     <dialog id="mobile-nav-drawer" class="mobile-drawer" closedby="any" aria-label="Menu Navigasi Aplikasi">
       <div class="mobile-drawer-head">
-        <strong style="font-size:0.875rem;">Menu Navigasi</strong>
+        <div>
+          <strong style="font-size:0.875rem;display:block;">Menu Navigasi</strong>
+          <span style="font-size:0.75rem;color:var(--ink-muted);">TP ${escapeHtml(cfg.tahun_pelajaran || '2026/2027')} · Sem. ${escapeHtml(cfg.semester_aktif || 'I')}</span>
+        </div>
         <button type="button" id="btn-close-drawer" class="topbar-action-btn" aria-label="Tutup menu navigasi" autofocus>
           ${iconSvg('close')}
           <span>Tutup</span>
@@ -246,17 +272,30 @@ function renderShellAndMount() {
   });
 
   const mobileMenuBtn = appRoot.querySelector('#btn-mobile-menu');
+  const bottomMenuBtn = appRoot.querySelector('#btn-bottom-menu');
   const mobileDrawer = appRoot.querySelector('#mobile-nav-drawer');
   const closeDrawerBtn = appRoot.querySelector('#btn-close-drawer');
+  let lastDrawerTrigger = mobileMenuBtn;
 
-  mobileMenuBtn.addEventListener('click', () => {
+  const openMobileDrawer = (triggerBtn) => {
+    lastDrawerTrigger = triggerBtn || mobileMenuBtn;
     mobileMenuBtn.setAttribute('aria-expanded', 'true');
+    if (bottomMenuBtn) bottomMenuBtn.setAttribute('aria-expanded', 'true');
     openModal(mobileDrawer);
-  });
+  };
+
+  mobileMenuBtn.addEventListener('click', () => openMobileDrawer(mobileMenuBtn));
+  if (bottomMenuBtn) {
+    bottomMenuBtn.addEventListener('click', () => openMobileDrawer(bottomMenuBtn));
+  }
 
   closeDrawerBtn.addEventListener('click', () => mobileDrawer.close());
   mobileDrawer.addEventListener('close', () => {
     mobileMenuBtn.setAttribute('aria-expanded', 'false');
+    if (bottomMenuBtn) bottomMenuBtn.setAttribute('aria-expanded', 'false');
+    if (lastDrawerTrigger && lastDrawerTrigger.isConnected) {
+      lastDrawerTrigger.focus();
+    }
   });
   mobileDrawer.querySelectorAll('a.nav-link').forEach((link) => {
     link.addEventListener('click', () => mobileDrawer.close());
@@ -314,6 +353,15 @@ function updateActiveNavIndicators(activeHash) {
     } else {
       a.removeAttribute('aria-current');
     }
+  });
+
+  appRoot.querySelectorAll('.mobile-bottom-item[href]').forEach((a) => {
+    const href = a.getAttribute('href');
+    const active = href === activeHash ||
+      (href === '#penilaian' && ['#penilaian', '#penilaian-pts', '#penilaian-sas'].includes(activeHash));
+    a.classList.toggle('is-active', active);
+    if (active) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
   });
 }
 

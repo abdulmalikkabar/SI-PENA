@@ -1434,7 +1434,7 @@ export function renderAdministrasiPage(container, appState) {
 
     stageSlot.innerHTML = `
       <div class="panel" style="margin-bottom:12px;padding:12px 14px;display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;">
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:8px;flex:1 1 540px;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;flex:1 1 320px;min-width:0;width:100%;">
           <div class="field">
             <label for="adm-filter-sem">Semester</label>
             <select id="adm-filter-sem" style="min-height:38px;padding:6px 10px;">

@@ -1094,8 +1094,9 @@ textarea:focus {
 /* Tabel Data Responsif & Sticky Matrix */
 .table-wrapper {
   overflow: auto;
+  overscroll-behavior-x: contain;
   max-inline-size: 100%;
-  max-block-size: min(620px, 78vh);
+  max-block-size: min(620px, 78dvh);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-lg);
   background: var(--surface-card);
@@ -1949,8 +1950,26 @@ dialog[open].mobile-drawer {
 }
 
 @media (max-width: 671px) {
+  html {
+    scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+
   .main-stage {
-    padding: 14px 12px max(28px, env(safe-area-inset-bottom));
+    padding: 12px 12px calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .app-footer {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .section-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .section-head > div:last-child {
+    width: 100%;
   }
 
   .page-header {
@@ -2078,6 +2097,29 @@ dialog[open].mobile-drawer {
   /* Cegah kolom judul sticky menutupi atau memotong tombol aksi di layar ponsel */
   .table-wrapper {
     -webkit-overflow-scrolling: touch;
+    max-block-size: 65dvh;
+  }
+
+  .data-table input[type="text"],
+  .data-table input[type="number"],
+  .data-table input[type="date"],
+  .data-table select,
+  .data-table textarea {
+    font-size: 1rem;
+    min-height: 40px;
+  }
+
+  .score-grid-input {
+    min-width: 68px;
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .print-preview-dialog {
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
   }
 
   .data-table tbody th,
@@ -2423,5 +2465,114 @@ dialog[open].mobile-drawer {
   }
   .pnl-util-sep {
     display: none;
+  }
+}
+
+/* Adaptasi layar sentuh, safe-area, affordance, dan navigasi bawah ponsel */
+html {
+  scroll-padding-top: calc(var(--topbar-h) + 16px);
+  scroll-padding-bottom: max(24px, env(safe-area-inset-bottom, 0px));
+}
+body {
+  overflow-wrap: break-word;
+}
+:where(a, code) {
+  overflow-wrap: anywhere;
+}
+h1, h2, h3 {
+  text-wrap: balance;
+}
+p {
+  text-wrap: pretty;
+}
+:where(
+  button:not(:disabled),
+  select:not(:disabled),
+  summary,
+  [role="button"],
+  label:has(input[type="checkbox"], input[type="radio"])
+) {
+  cursor: pointer;
+}
+:where(button:disabled, input:disabled, select:disabled, textarea:disabled) {
+  cursor: not-allowed;
+}
+.btn:not(:disabled):active,
+.nav-link:active,
+.carbon-tab:active,
+.pnl-util-btn:active,
+.mobile-bottom-item:active {
+  transform: scale(0.98);
+}
+
+.mobile-bottom-nav {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .btn,
+  .carbon-tab,
+  .nav-link,
+  .checkbox-row,
+  .pnl-util-btn,
+  .pnl-util-link,
+  .pnl-formula-summary {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 671px) {
+  .mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    background: var(--surface-card, #ffffff);
+    border-top: 1px solid var(--hairline);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+    box-shadow: 0 -2px 8px rgba(25, 28, 33, 0.06);
+  }
+  .mobile-bottom-item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 54px;
+    padding: 6px 2px;
+    border: 0;
+    background: transparent;
+    color: var(--ink-muted);
+    font-family: var(--font-sans);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .mobile-bottom-item svg {
+    width: 19px;
+    height: 19px;
+  }
+  .mobile-bottom-item.is-active {
+    color: var(--primary);
+  }
+  .mobile-bottom-item.is-active::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 16%;
+    right: 16%;
+    height: 2.5px;
+    border-radius: 0 0 2px 2px;
+    background: var(--primary);
+  }
+  .mobile-bottom-item:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
   }
 }
