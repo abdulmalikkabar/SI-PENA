@@ -317,19 +317,19 @@ export function renderStrukturKurikulumPanel(panelSlot, { appState, showBanner }
         <table class="data-table" style="width:100%;">
           <thead>
             <tr>
-              <th scope="col" rowspan="2" style="width:38px;text-align:center;vertical-align:middle;">No</th>
-              <th scope="col" rowspan="2" style="min-width:240px;vertical-align:middle;">Mata Pelajaran &amp; Kategori</th>
+              <th scope="col" rowspan="2" style="width:44px;text-align:center;vertical-align:middle;">No</th>
+              <th scope="col" rowspan="2" style="width:36%;min-width:250px;vertical-align:middle;">Mata Pelajaran &amp; Kategori</th>
               <th scope="colgroup" colspan="3" style="text-align:center;white-space:normal;padding:6px 4px;border-bottom:1px solid var(--border-subtle);">Alokasi Per Tahun (${mg} mg)</th>
               <th scope="colgroup" colspan="3" style="text-align:center;white-space:normal;padding:6px 4px;background:rgba(250, 204, 21, 0.24);border-bottom:1px solid var(--border-subtle);">Alokasi Per Minggu</th>
-              <th scope="col" rowspan="2" style="width:46px;text-align:center;vertical-align:middle;">Aksi</th>
+              <th scope="col" rowspan="2" style="width:54px;text-align:center;vertical-align:middle;">Aksi</th>
             </tr>
             <tr>
-              <th scope="col" style="text-align:center;width:66px;white-space:normal;padding:5px 4px;">Intra</th>
-              <th scope="col" style="text-align:center;width:62px;white-space:normal;padding:5px 4px;">Ko</th>
-              <th scope="col" style="text-align:center;width:68px;white-space:normal;padding:5px 4px;">Total</th>
-              <th scope="col" style="text-align:center;width:72px;white-space:normal;padding:5px 4px;background:rgba(250, 204, 21, 0.24);">Intra</th>
-              <th scope="col" style="text-align:center;width:68px;white-space:normal;padding:5px 4px;background:rgba(250, 204, 21, 0.24);">Ko</th>
-              <th scope="col" style="text-align:center;width:60px;white-space:normal;padding:5px 4px;background:rgba(250, 204, 21, 0.24);">Total</th>
+              <th scope="col" style="text-align:center;width:9%;white-space:normal;padding:5px 4px;">Intra</th>
+              <th scope="col" style="text-align:center;width:9%;white-space:normal;padding:5px 4px;">Ko</th>
+              <th scope="col" style="text-align:center;width:9%;white-space:normal;padding:5px 4px;">Total</th>
+              <th scope="col" style="text-align:center;width:10%;white-space:normal;padding:5px 4px;background:rgba(250, 204, 21, 0.24);">Intra</th>
+              <th scope="col" style="text-align:center;width:10%;white-space:normal;padding:5px 4px;background:rgba(250, 204, 21, 0.24);">Ko</th>
+              <th scope="col" style="text-align:center;width:9%;white-space:normal;padding:5px 4px;background:rgba(250, 204, 21, 0.24);">Total</th>
             </tr>
           </thead>
           <tbody>
@@ -570,7 +570,7 @@ export function renderStrukturKurikulumPanel(panelSlot, { appState, showBanner }
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <label for="sk-filter-kelas" class="sr-only">Filter Kelas</label>
-            <select id="sk-filter-kelas" style="min-width:155px;height:36px;">
+            <select id="sk-filter-kelas" style="width:auto;min-width:155px;height:36px;">
               <option value="ALL" ${selectedKelasFilter === 'ALL' ? 'selected' : ''}>Semua Kelas (1-6)</option>
               ${[1, 2, 3, 4, 5, 6].map(k => `<option value="${k}" ${selectedKelasFilter === String(k) ? 'selected' : ''}>Kelas ${k} (${ROMAN_GRADE[String(k)]})</option>`).join('')}
             </select>
