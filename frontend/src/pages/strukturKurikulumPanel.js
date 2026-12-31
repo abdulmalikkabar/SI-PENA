@@ -242,6 +242,7 @@ export function renderStrukturKurikulumPanel(panelSlot, { appState, showBanner }
     '6': current.tingkat['6'].mingguPerTahun || 32
   };
   let selectedKelasFilter = '1';
+  let showJuknisConfig = false;
   let aiStatusMsg = '';
   let aiStatusKind = 'is-info';
 
@@ -508,58 +509,63 @@ export function renderStrukturKurikulumPanel(panelSlot, { appState, showBanner }
 
   function draw() {
     panelSlot.innerHTML = `
-      <div class="panel" style="margin-bottom:16px;">
-        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;">
-          <div>
-            <h2 class="section-title">Upload Juknis / Surat Struktur Kurikulum (Pindai AI)</h2>
-            <p class="section-desc">
-              Unggah surat Permendikdasmen, Permendikbudristek, atau Juknis Dinas Pendidikan (format <strong>PDF</strong>, <strong>Word .docx</strong>, atau <strong>Gambar JPG/PNG</strong>, maks. 4 MB).
-              Gemini AI akan membaca tabel alokasi waktu Kelas 1 s.d. 6 agar otomatis menjadi acuan validasi di menu <strong>Jadwal 6 Hari</strong>.
-            </p>
+      <details id="sk-juknis-details" class="panel" style="margin-bottom:14px;" ${showJuknisConfig ? 'open' : ''}>
+        <summary style="cursor:pointer;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;list-style:none;">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+            <strong>Upload Juknis AI &amp; Identitas Dasar Hukum</strong>
+            <span style="font-size:0.8125rem;color:var(--ink-muted);">
+              ${escapeHtml(meta.namaDokumen)} (${escapeHtml(meta.nomorSurat)} | TP ${escapeHtml(meta.tahunBerlaku)} | ${meta.durasiJpMenit} mnt/JP)
+            </span>
           </div>
-          <span class="tag-pill ${current.isCustom ? 'is-blue' : 'is-green'}">
-            ${current.isCustom ? 'Acuan Kustom Sekolah Aktif' : 'Standar Bawaan SD Aktif'}
-          </span>
-        </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="tag-pill ${current.isCustom ? 'is-blue' : 'is-green'}">
+              ${current.isCustom ? 'Acuan Kustom Aktif' : 'Standar Bawaan SD'}
+            </span>
+            <span class="btn btn-ghost btn-sm" style="pointer-events:none;">${showJuknisConfig ? 'Tutup' : 'Buka Pengaturan'}</span>
+          </div>
+        </summary>
 
-        <div class="toolbar-row" style="margin-top:12px;align-items:flex-end;gap:10px;">
-          <div class="field" style="flex:2 1 280px;">
-            <label for="sk-upload-file">Pilih Berkas Juknis / Surat Struktur Kurikulum</label>
-            <input type="file" id="sk-upload-file" accept=".pdf,.docx,.png,.jpg,.jpeg,.webp,.txt">
-          </div>
-          <button type="button" id="sk-btn-scan-ai" class="btn btn-primary btn-sm">
-            Pindai Surat dengan AI
-          </button>
-          <button type="button" id="sk-btn-reset-default" class="btn btn-ghost btn-sm">
-            Muat Standar Bawaan SD
-          </button>
-        </div>
+        <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border-subtle);">
+          <p class="section-desc" style="margin-bottom:10px;">
+            Unggah surat Permendikdasmen, Permendikbudristek, atau Juknis Dinas Pendidikan (format <strong>PDF</strong>, <strong>Word .docx</strong>, atau <strong>Gambar JPG/PNG</strong>, maks. 4 MB) agar Gemini AI membaca tabel alokasi waktu Kelas 1 s.d. 6.
+          </p>
 
-        <div id="sk-ai-status" aria-live="polite" style="margin-top:10px;">
-          ${aiStatusMsg ? `<div class="notice-banner ${aiStatusKind}"><div>${escapeHtml(aiStatusMsg)}</div></div>` : ''}
-        </div>
-      </div>
+          <div class="toolbar-row" style="align-items:flex-end;gap:10px;margin-bottom:14px;">
+            <div class="field" style="flex:2 1 280px;">
+              <label for="sk-upload-file">Pilih Berkas Juknis / Surat Struktur Kurikulum</label>
+              <input type="file" id="sk-upload-file" accept=".pdf,.docx,.png,.jpg,.jpeg,.webp,.txt">
+            </div>
+            <button type="button" id="sk-btn-scan-ai" class="btn btn-primary btn-sm">
+              Pindai Surat dengan AI
+            </button>
+            <button type="button" id="sk-btn-reset-default" class="btn btn-ghost btn-sm">
+              Muat Standar Bawaan SD
+            </button>
+          </div>
 
-      <div class="panel" style="margin-bottom:16px;">
-        <h3 class="section-title" style="margin-bottom:10px;">Identitas Dasar Hukum Kurikulum</h3>
-        <div class="toolbar-row" style="gap:12px;">
-          <div class="field" style="flex:2 1 260px;">
-            <label for="sk-nama-dok">Nama Dokumen / Juknis</label>
-            <input type="text" id="sk-nama-dok" value="${escapeHtml(meta.namaDokumen)}">
-          </div>
-          <div class="field" style="flex:2 1 220px;">
-            <label for="sk-nomor-surat">Nomor Surat / Peraturan</label>
-            <input type="text" id="sk-nomor-surat" value="${escapeHtml(meta.nomorSurat)}">
-          </div>
-          <div class="field" style="max-width:140px;">
-            <label for="sk-tahun">Tahun Berlaku</label>
-            <input type="text" id="sk-tahun" value="${escapeHtml(meta.tahunBerlaku)}">
-          </div>
-          <div class="field" style="max-width:130px;">
-            <label for="sk-durasi">Menit / JP</label>
-            <input type="number" id="sk-durasi" min="20" max="60" value="${meta.durasiJpMenit}">
+          <div class="toolbar-row" style="gap:12px;">
+            <div class="field" style="flex:2 1 260px;">
+              <label for="sk-nama-dok">Nama Dokumen / Juknis</label>
+              <input type="text" id="sk-nama-dok" value="${escapeHtml(meta.namaDokumen)}">
+            </div>
+            <div class="field" style="flex:2 1 220px;">
+              <label for="sk-nomor-surat">Nomor Surat / Peraturan</label>
+              <input type="text" id="sk-nomor-surat" value="${escapeHtml(meta.nomorSurat)}">
+            </div>
+            <div class="field" style="max-width:140px;">
+              <label for="sk-tahun">Tahun Berlaku</label>
+              <input type="text" id="sk-tahun" value="${escapeHtml(meta.tahunBerlaku)}">
+            </div>
+            <div class="field" style="max-width:130px;">
+              <label for="sk-durasi">Menit / JP</label>
+              <input type="number" id="sk-durasi" min="20" max="60" value="${meta.durasiJpMenit}">
+            </div>
           </div>
         </div>
+      </details>
+
+      <div id="sk-ai-status" aria-live="polite" style="margin-bottom:${aiStatusMsg ? '14px' : '0'};">
+        ${aiStatusMsg ? `<div class="notice-banner ${aiStatusKind}"><div>${escapeHtml(aiStatusMsg)}</div></div>` : ''}
       </div>
 
       <div class="panel">
@@ -586,6 +592,12 @@ export function renderStrukturKurikulumPanel(panelSlot, { appState, showBanner }
         ${selectedKelasFilter === 'ALL' ? renderAllGradesTable() : renderPerKelasTable(String(selectedKelasFilter))}
       </div>
     `;
+
+    panelSlot.querySelector('#sk-juknis-details')?.addEventListener('toggle', (e) => {
+      showJuknisConfig = Boolean(e.currentTarget.open);
+      const toggleBadge = e.currentTarget.querySelector('summary .btn');
+      if (toggleBadge) toggleBadge.textContent = showJuknisConfig ? 'Tutup' : 'Buka Pengaturan';
+    });
 
     panelSlot.querySelector('#sk-filter-kelas')?.addEventListener('change', (e) => {
       selectedKelasFilter = e.target.value;
