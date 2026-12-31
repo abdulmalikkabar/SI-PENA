@@ -2122,11 +2122,33 @@ dialog[open].mobile-drawer {
     border-radius: 0 !important;
   }
 
-  .data-table tbody th,
-  .data-table thead th.sticky-corner {
+  .table-wrapper:not(.mobile-card-table) .data-table {
+    width: max-content;
+    min-width: 100%;
+  }
+
+  .table-wrapper:not(.mobile-card-table) .data-table thead th,
+  .table-wrapper:not(.mobile-card-table) .data-table thead th.sticky-corner {
+    position: sticky;
+    inset-block-start: 0;
+    inset-inline-start: auto;
+    z-index: 3;
+    white-space: nowrap;
+  }
+
+  .table-wrapper:not(.mobile-card-table) .data-table tbody th {
     position: static;
+    min-width: 165px;
+    max-width: 240px;
     white-space: normal;
-    word-break: break-word;
+    word-break: normal;
+    overflow-wrap: break-word;
+  }
+
+  .table-wrapper:not(.mobile-card-table) .data-table tbody td {
+    word-break: normal;
+    overflow-wrap: break-word;
+    max-width: 280px;
   }
 
   .data-table thead th,
