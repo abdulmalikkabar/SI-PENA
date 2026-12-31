@@ -360,6 +360,7 @@ export function printBundelModulAjar({
   list = [],
   kelas = '',
   mapelFilter = '',
+  tpFilter = '',
   semester = 'I',
   tahunPelajaran = '2026/2027',
   config = {},
@@ -414,11 +415,25 @@ export function printBundelModulAjar({
     `;
   }).join('');
 
+  const uniqueMapels = Array.from(new Set(modulList.map(d => String(d.mapel || '').trim()).filter(Boolean)));
+  const uniqueAtps = Array.from(new Set(modulList.map(d => String(d.payload?.noAtp || '').trim()).filter(Boolean)));
+  const mapelNama = String(mapelFilter || (uniqueMapels.length === 1 ? uniqueMapels[0] : '')).trim();
+  const tpRaw = String(tpFilter || (uniqueAtps.length === 1 ? uniqueAtps[0] : '')).trim();
+  const tpClean = tpRaw.replace(/^TP[\s.-]*/i, '').trim();
+  const tpTag = tpClean ? `TP.${tpClean}` : '';
+  const kelasRaw = String(kelas || '').trim();
+  const kelasNama = kelasRaw ? (/^kelas\s+/i.test(kelasRaw) ? kelasRaw : `Kelas ${kelasRaw}`) : '';
+
+  const prefixFile = ['Modul Ajar', mapelNama, kelasNama].filter(Boolean).join(' ');
+  const fileTitle = tpTag
+    ? `${prefixFile}: ${tpTag}`
+    : `${prefixFile}${semester ? ` Semester ${semester}` : ''}`;
+
   const html = `<!doctype html>
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <title>${escapeHtml(judulBundel)} - ${escapeHtml(kelas)}</title>
+  <title>${escapeHtml(fileTitle)}</title>
   <style>${MODUL_PRINT_CSS}</style>
 </head>
 <body>

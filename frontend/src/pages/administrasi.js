@@ -1552,6 +1552,7 @@ export function renderAdministrasiPage(container, appState) {
         list: modulAjarList,
         kelas: selectedKelas,
         mapelFilter: filterMapelDok,
+        tpFilter: filterTpDok,
         semester: filterSemDok,
         tahunPelajaran: tp,
         config: cfg,
