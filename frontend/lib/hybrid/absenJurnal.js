@@ -80,7 +80,7 @@ export async function getAbsenBulanan(kelasRaw, tahun, bulan, tahunPelajaranRaw,
   const { ym, startDate, endDate } = monthDateRange(tahunNum, bulanNum);
 
   const [rosterData, kalItems, refGtk, logRows, rekapRows] = await Promise.all([
-    getRosterKelasFiltered(kelas, tahunNum, bulanNum),
+    getRosterKelasFiltered(kelas, tahunNum, bulanNum, tp),
     getKalender(tp),
     getReferensiGtk(),
     dbSelect('pn_absen_log', {
@@ -479,7 +479,7 @@ export async function getPeringatanAlpa(tahunPelajaranRaw, semesterRaw, allowedK
 
   const [rekapRows, roster] = await Promise.all([
     dbSelect('pn_absen_rekap', query),
-    getRosterRekonsiliasi()
+    getRosterRekonsiliasi(tp)
   ]);
 
   const alpaByKey = {};
@@ -540,7 +540,7 @@ export async function hitungRingkasanHadirTanggal(kelasRaw, tanggalRaw) {
   const [tahun, bulan, hari] = tgl.split('-').map(Number);
 
   const [rosterBulan, logRows] = await Promise.all([
-    getRosterKelasFiltered(kelas, tahun, bulan),
+    getRosterKelasFiltered(kelas, tahun, bulan, tp),
     dbSelect('pn_absen_log', {
       kelas: eq(kelas),
       tanggal: eq(tgl)

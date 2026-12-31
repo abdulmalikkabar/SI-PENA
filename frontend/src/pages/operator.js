@@ -277,7 +277,9 @@ export function renderOperatorPage(container, appState) {
           ${CONFIG_FIELDS.map(f => {
             const val = f.key === 'semester_aktif'
               ? (cfg.semester_aktif_sekolah || cfg.semester_aktif || 'I')
-              : (cfg[f.key] ?? '');
+              : (f.key === 'tahun_pelajaran'
+                ? (cfg.tahun_pelajaran_sekolah || cfg.tahun_pelajaran || '2026/2027')
+                : (cfg[f.key] ?? ''));
             if (f.type === 'select') {
               return `
                 <div class="field">
@@ -296,7 +298,8 @@ export function renderOperatorPage(container, appState) {
             `;
           }).join('')}
         </div>
-        <div style="margin-top:24px;display:flex;justify-content:flex-end;">
+        <p class="section-desc" style="margin-top:12px;">Saat mengganti Tahun Pelajaran, daftar siswa tahun sebelumnya otomatis diarsipkan agar nilai, absensi, dan siswa lulus tetap dapat dibuka melalui pemilih periode di bilah atas.</p>
+        <div style="margin-top:16px;display:flex;justify-content:flex-end;">
           <button type="submit" id="cfg-submit-btn" class="btn btn-primary">Simpan Konfigurasi</button>
         </div>
       </form>
@@ -347,12 +350,19 @@ export function renderOperatorPage(container, appState) {
           value: cfgForm.elements[f.key].value.trim()
         }));
         const updatedCfg = await callApi('saveConfigBatch', { updates });
+        const newSchoolTp = String(updatedCfg.tahun_pelajaran || '2026/2027').trim();
         const newSchoolSem = String(updatedCfg.semester_aktif || 'I').toUpperCase() === 'II' ? 'II' : 'I';
+        updatedCfg.tahun_pelajaran_sekolah = newSchoolTp;
         updatedCfg.semester_aktif_sekolah = newSchoolSem;
+        appState.activeSchoolTp = newSchoolTp;
+        appState.viewTp = newSchoolTp;
         appState.activeSchoolSemester = newSchoolSem;
         appState.viewSemester = newSchoolSem;
         appState.bootstrap.config = updatedCfg;
-        showBanner('Konfigurasi sekolah berhasil diperbarui. Memuat ulang periode aktif...', 'is-success');
+        if (Array.isArray(appState.bootstrap.tahunPelajaranList) && !appState.bootstrap.tahunPelajaranList.includes(newSchoolTp)) {
+          appState.bootstrap.tahunPelajaranList.unshift(newSchoolTp);
+        }
+        showBanner('Konfigurasi sekolah berhasil diperbarui. Arsip tahun sebelumnya tersimpan otomatis.', 'is-success');
       } catch (err) {
         showBanner('Gagal menyimpan konfigurasi: ' + err.message, 'is-error');
       } finally {

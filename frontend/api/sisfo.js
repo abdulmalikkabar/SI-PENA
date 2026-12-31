@@ -2,6 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { normalizeGasUrl } from '../lib/gasUrl.js';
 import { requireAuth } from '../lib/hybrid/authKalender.js';
 import { ApiError } from '../lib/hybrid/db.js';
+import { archiveSisfoSnapshotForTp, getConfig } from '../lib/hybrid/roster.js';
 
 const project = 'https://mtzcnnjyhqpznrcvddhv.supabase.co';
 const groups = ['siswa', 'gtk', 'masuk', 'keluar'];
@@ -68,6 +69,13 @@ export default async function sisfo(req, res) {
       body: JSON.stringify({ key: `master:v1:${digest}`, payload, synced_by: operator })
     });
     if (!db.ok) return fail(502, 'DATABASE', 'Supabase belum mengonfirmasi penyimpanan.');
+    try {
+      const cfg = await getConfig();
+      const tpAktif = cfg.tahun_pelajaran || '2026/2027';
+      await archiveSisfoSnapshotForTp(tpAktif, payload, operator);
+    } catch {
+      // Snapshot utama sudah tersimpan; arsip TP akan diperbarui saat sinkronisasi berikutnya
+    }
     return res.status(200).json({ ok: true, data: { counts: summary } });
   } catch {
     return fail(502, 'SYNC_FAILED', 'Sinkronisasi belum terverifikasi. Periksa koneksi dan konfigurasi server.');

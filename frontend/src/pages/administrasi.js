@@ -1922,7 +1922,7 @@ export function renderAdministrasiPage(container, appState) {
         callApi('getDokumenPembelajaran', { tahunPelajaran: tp, semester: filterSemDok, kelas: selectedKelas }),
         callApi('getJadwalPiket', { tahunPelajaran: tp, kelas: selectedKelas }),
         callApi('getInventarisKelas', { tahunPelajaran: tp, kelas: selectedKelas }),
-        callApi('getRosterByKelas', { kelas: selectedKelas })
+        callApi('getRosterByKelas', { kelas: selectedKelas, tahunPelajaran: tp })
       ]);
       dokList = dokRes || [];
       jadwalBundle = jwRes || { JADWAL_PELAJARAN: null, JADWAL_PIKET: null };

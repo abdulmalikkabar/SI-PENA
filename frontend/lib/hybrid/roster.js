@@ -54,7 +54,10 @@ export async function saveConfigBatch(updates) {
   const list = Array.isArray(updates) ? updates : [];
   if (list.length === 0) return getConfig();
 
-  const existingRows = await dbSelect('pn_config', { select: 'key,keterangan' });
+  const [existingRows, currentCfg] = await Promise.all([
+    dbSelect('pn_config', { select: 'key,keterangan' }),
+    getConfig()
+  ]);
   const existingKet = new Map();
   for (const r of existingRows) {
     const k = String(r.key || '').trim();
@@ -74,6 +77,18 @@ export async function saveConfigBatch(updates) {
       keterangan: ket || existingKet.get(key) || '',
       updated_at: now
     });
+  }
+
+  // Jika Tahun Pelajaran berubah, arsipkan snapshot roster TP lama otomatis sebelum berpindah.
+  const oldTp = normalizeTahunPelajaran(currentCfg.tahun_pelajaran || '');
+  const nextTpEntry = byKey.get('tahun_pelajaran');
+  const nextTp = nextTpEntry ? normalizeTahunPelajaran(nextTpEntry.value) : '';
+  if (oldTp && nextTp && oldTp !== nextTp) {
+    try {
+      await archiveSisfoSnapshotForTp(oldTp);
+    } catch {
+      // Tetap lanjutkan simpan konfigurasi bila snapshot belum tersedia
+    }
   }
 
   const rows = Array.from(byKey.values());
@@ -131,7 +146,69 @@ export async function saveMapelMetaBatch(items) {
   return getMapelMeta();
 }
 
-export async function getLatestSisfoSnapshot() {
+export async function archiveSisfoSnapshotForTp(tahunPelajaranRaw, payloadOverride = null, syncedBy = 'auto-archive') {
+  const tpNorm = normalizeTahunPelajaran(tahunPelajaranRaw);
+  if (!tpNorm) return null;
+
+  let payload = payloadOverride;
+  let actor = syncedBy;
+  if (!payload) {
+    const latest = await dbSelectOne('sisfo_snapshot', {
+      select: 'payload,synced_by',
+      key: 'like.master:v1:*',
+      order: 'synced_at.desc'
+    });
+    if (!latest || !latest.payload) return null;
+    payload = latest.payload;
+    actor = latest.synced_by || syncedBy;
+  }
+
+  const archiveKey = `archive:tp:${tpNorm}`;
+  await dbUpsert('sisfo_snapshot', [{
+    key: archiveKey,
+    payload,
+    synced_by: actor,
+    synced_at: new Date().toISOString()
+  }], { onConflict: 'key' });
+  return archiveKey;
+}
+
+export async function getAvailableTahunPelajaran(activeTpRaw = '') {
+  const tpSet = new Set();
+  const activeNorm = normalizeTahunPelajaran(activeTpRaw);
+  if (activeNorm) tpSet.add(activeNorm);
+
+  const [snapRows, kalRows, nilaiRows] = await Promise.all([
+    dbSelect('sisfo_snapshot', { select: 'key', key: 'like.archive:tp:*' }).catch(() => []),
+    dbSelect('pn_kalender', { select: 'tahun_pelajaran' }).catch(() => []),
+    dbSelect('pn_nilai_harian_header', { select: 'tahun_pelajaran' }).catch(() => [])
+  ]);
+
+  for (const r of snapRows) {
+    const raw = String(r.key || '').replace(/^archive:tp:/, '');
+    const norm = normalizeTahunPelajaran(raw);
+    if (norm) tpSet.add(norm);
+  }
+  for (const r of [...kalRows, ...nilaiRows]) {
+    const norm = normalizeTahunPelajaran(r.tahun_pelajaran);
+    if (norm) tpSet.add(norm);
+  }
+
+  return Array.from(tpSet).sort((a, b) => getTahunAwal(b) - getTahunAwal(a) || b.localeCompare(a));
+}
+
+export async function getLatestSisfoSnapshot(tahunPelajaranRaw = '') {
+  const tpNorm = normalizeTahunPelajaran(tahunPelajaranRaw);
+  if (tpNorm) {
+    const archived = await dbSelectOne('sisfo_snapshot', {
+      select: 'key,payload,synced_by,synced_at',
+      key: eq(`archive:tp:${tpNorm}`)
+    });
+    if (archived && archived.payload) {
+      return archived;
+    }
+  }
+
   const row = await dbSelectOne('sisfo_snapshot', {
     select: 'key,payload,synced_by,synced_at',
     key: 'like.master:v1:*',
@@ -292,14 +369,13 @@ function normalizeMutasiEntry(m) {
   };
 }
 
-export async function getRosterRekonsiliasi() {
-  const [snapshot, cfg, overrideRows] = await Promise.all([
-    getLatestSisfoSnapshot(),
-    getConfig(),
+export async function getRosterRekonsiliasi(tahunPelajaranRaw = '') {
+  const cfg = await getConfig();
+  const taAktif = normalizeTahunPelajaran(tahunPelajaranRaw || cfg.tahun_pelajaran || '2026/2027');
+  const [snapshot, overrideRows] = await Promise.all([
+    getLatestSisfoSnapshot(taAktif),
     dbSelect('pn_siswa_non_dapodik', { select: '*' })
   ]);
-
-  const taAktif = normalizeTahunPelajaran(cfg.tahun_pelajaran || '2026/2027');
   const awalTa = `${getTahunAwal(taAktif)}-07-01`;
   const statusMasukValid = splitConfigList(cfg.status_masuk_diterima || 'SELESAI')
     .map(s => s.toUpperCase());
@@ -537,9 +613,9 @@ export async function getRosterRekonsiliasi() {
   };
 }
 
-export async function getRosterKelasFiltered(kelasRaw, tahun, bulan) {
+export async function getRosterKelasFiltered(kelasRaw, tahun, bulan, tahunPelajaranRaw = '') {
   const kelas = normalizeKelas(kelasRaw);
-  const roster = await getRosterRekonsiliasi();
+  const roster = await getRosterRekonsiliasi(tahunPelajaranRaw);
   const y = Number(tahun || 0);
   const m = Number(bulan || 0);
 

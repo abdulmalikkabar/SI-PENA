@@ -2571,9 +2571,8 @@ p {
 }
 .drawer-period-bar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  flex-direction: column;
+  gap: 6px;
   padding: 10px 14px;
   background: var(--surface-1);
   border-bottom: 1px solid var(--hairline);

@@ -218,6 +218,7 @@ export function renderRosterPage(container, appState) {
       const tahun = getTahunDariBulan(tp, selectedBulan);
       currentRoster = await callApi('getRosterByKelas', {
         kelas: selectedKelas,
+        tahunPelajaran: tp,
         ...(selectedBulan > 0 ? { tahun, bulan: selectedBulan } : {})
       });
       appState.selectedKelas = selectedKelas;

@@ -439,12 +439,12 @@ export async function setKunciPeriodeAdmin(payload, user) {
     throw new ApiError('FORBIDDEN: Hanya Operator (ADMIN) yang dapat mengunci periode.', 'FORBIDDEN', 403);
   }
 
-  const [cfg, roster, metaList] = await Promise.all([
+  const [cfg, metaList] = await Promise.all([
     getConfig(),
-    getRosterRekonsiliasi(),
     getMapelMeta()
   ]);
   const { tp, sem } = resolveTpSem(payload.tahunPelajaran, payload.semester, cfg);
+  const roster = await getRosterRekonsiliasi(tp);
   const dikunci = payload.dikunci === true || String(payload.dikunci || '').toUpperCase() === 'YA';
   const kelasTarget = payload.kelas ? normalizeKelas(payload.kelas) : '';
   const mapelTarget = payload.mapel ? String(payload.mapel).trim() : '';
@@ -1064,7 +1064,7 @@ export async function getRekapPenilaianKelasMapel(
   const compEraporKey = `${kelas}|${mapelKey}`;
 
   const [rosterData, settingRow, tpRows, headerRows, ujianRows, eraporRows] = await Promise.all([
-    getRosterKelasFiltered(kelas, 0, 0),
+    getRosterKelasFiltered(kelas, 0, 0, tp),
     dbSelectOne('pn_periode_setting', {
       tahun_pelajaran: eq(tp),
       semester: eq(sem),
@@ -1279,13 +1279,13 @@ export async function getRaporPtsKelas(kelasRaw, tahunPelajaranRaw, semesterRaw)
   const kelas = normalizeKelas(kelasRaw);
   const fase = getFaseByKelas(kelas);
 
-  const [cfg, mapelMeta, rosterData, refGtk] = await Promise.all([
+  const [cfg, mapelMeta, refGtk] = await Promise.all([
     getConfig(),
     getMapelMeta(),
-    getRosterKelasFiltered(kelas, 0, 0),
     getReferensiGtk()
   ]);
   const { tp, sem } = resolveTpSem(tahunPelajaranRaw, semesterRaw, cfg);
+  const rosterData = await getRosterKelasFiltered(kelas, 0, 0, tp);
 
   const katRank = (k) => {
     const u = String(k || 'WAJIB').toUpperCase();
@@ -1484,12 +1484,12 @@ export async function getRaporPtsKelas(kelasRaw, tahunPelajaranRaw, semesterRaw)
  * Matriks Progres Setor Nilai (Kelas x Mapel) untuk Dashboard Kepsek / Operator / Guru.
  */
 export async function getProgresSetorNilai(tahunPelajaranRaw, semesterRaw, user) {
-  const [cfg, roster, metaList] = await Promise.all([
+  const [cfg, metaList] = await Promise.all([
     getConfig(),
-    getRosterRekonsiliasi(),
     getMapelMeta()
   ]);
   const { tp, sem } = resolveTpSem(tahunPelajaranRaw, semesterRaw, cfg);
+  const roster = await getRosterRekonsiliasi(tp);
   const kelasList = roster.kelasList.filter(kls => canViewKelas(user, kls));
 
   const activeCountByKelas = {};

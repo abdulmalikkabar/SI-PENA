@@ -31,6 +31,8 @@ initFormValidationSync();
 const appState = {
   bootstrap: null,
   selectedKelas: '',
+  activeSchoolTp: '2026/2027',
+  viewTp: '',
   activeSchoolSemester: 'I',
   viewSemester: '',
   sidebarCollapsed: localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1',
@@ -116,13 +118,23 @@ function renderShellAndMount() {
   const { bootstrap } = appState;
   const user = bootstrap.user || {};
   const cfg = bootstrap.config || {};
+  const schoolTp = String(cfg.tahun_pelajaran_sekolah || cfg.tahun_pelajaran || '2026/2027').trim();
   const schoolSem = String(cfg.semester_aktif_sekolah || cfg.semester_aktif || 'I').toUpperCase() === 'II' ? 'II' : 'I';
+  appState.activeSchoolTp = schoolTp;
   appState.activeSchoolSemester = schoolSem;
+  cfg.tahun_pelajaran_sekolah = schoolTp;
   cfg.semester_aktif_sekolah = schoolSem;
+  if (!appState.viewTp) appState.viewTp = schoolTp;
   if (!appState.viewSemester) appState.viewSemester = schoolSem;
+  const viewTp = appState.viewTp;
   const viewSem = appState.viewSemester;
+  cfg.tahun_pelajaran = viewTp;
   cfg.semester_aktif = viewSem;
-  const isArchiveMode = viewSem !== schoolSem;
+  const tpOptions = Array.from(new Set([
+    schoolTp,
+    ...(Array.isArray(bootstrap.tahunPelajaranList) ? bootstrap.tahunPelajaranList : [])
+  ].filter(Boolean)));
+  const isArchiveMode = viewTp !== schoolTp || viewSem !== schoolSem;
   const currentHash = resolveValidHash(window.location.hash, user.role);
   const navGroups = getNavGroups(user.role);
   const navGroupsHtml = navGroups.map(g => `
@@ -167,10 +179,14 @@ function renderShellAndMount() {
 
         <div class="topbar-right">
           <div id="topbar-period-box" class="topbar-period-box ${isArchiveMode ? 'is-archive' : ''}">
-            <span class="topbar-tp-text">TP ${escapeHtml(cfg.tahun_pelajaran || '2026/2027')}</span>
+            ${tpOptions.length > 1
+              ? `<select id="topbar-tp-sel" class="topbar-sem-sel" aria-label="Pilih tahun pelajaran tampilan">
+                  ${tpOptions.map(tpOpt => `<option value="${escapeHtml(tpOpt)}" ${viewTp === tpOpt ? 'selected' : ''}>TP ${escapeHtml(tpOpt)}${tpOpt === schoolTp ? ' (Aktif)' : ' (Arsip)'}</option>`).join('')}
+                </select>`
+              : `<span class="topbar-tp-text">TP ${escapeHtml(viewTp)}</span>`}
             <select id="topbar-sem-sel" class="topbar-sem-sel" aria-label="Pilih semester tampilan">
-              <option value="I" ${viewSem === 'I' ? 'selected' : ''}>Sem. I${schoolSem === 'I' ? ' (Aktif)' : ' (Arsip)'}</option>
-              <option value="II" ${viewSem === 'II' ? 'selected' : ''}>Sem. II${schoolSem === 'II' ? ' (Aktif)' : ' (Arsip)'}</option>
+              <option value="I" ${viewSem === 'I' ? 'selected' : ''}>Sem. I${viewTp === schoolTp && schoolSem === 'I' ? ' (Aktif)' : ' (Arsip)'}</option>
+              <option value="II" ${viewSem === 'II' ? 'selected' : ''}>Sem. II${viewTp === schoolTp && schoolSem === 'II' ? ' (Aktif)' : ' (Arsip)'}</option>
             </select>
           </div>
 
@@ -259,11 +275,21 @@ function renderShellAndMount() {
         </button>
       </div>
       <div class="drawer-period-bar">
-        <label for="drawer-sem-sel">Tampilkan Semester</label>
-        <select id="drawer-sem-sel">
-          <option value="I" ${viewSem === 'I' ? 'selected' : ''}>Semester I${schoolSem === 'I' ? ' (Aktif)' : ' (Arsip)'}</option>
-          <option value="II" ${viewSem === 'II' ? 'selected' : ''}>Semester II${schoolSem === 'II' ? ' (Aktif)' : ' (Arsip)'}</option>
-        </select>
+        ${tpOptions.length > 1 ? `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin-bottom:6px;">
+            <label for="drawer-tp-sel">Tahun Pelajaran</label>
+            <select id="drawer-tp-sel">
+              ${tpOptions.map(tpOpt => `<option value="${escapeHtml(tpOpt)}" ${viewTp === tpOpt ? 'selected' : ''}>${escapeHtml(tpOpt)}${tpOpt === schoolTp ? ' (Aktif)' : ' (Arsip)'}</option>`).join('')}
+            </select>
+          </div>
+        ` : ''}
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">
+          <label for="drawer-sem-sel">Tampilkan Semester</label>
+          <select id="drawer-sem-sel">
+            <option value="I" ${viewSem === 'I' ? 'selected' : ''}>Semester I${viewTp === schoolTp && schoolSem === 'I' ? ' (Aktif)' : ' (Arsip)'}</option>
+            <option value="II" ${viewSem === 'II' ? 'selected' : ''}>Semester II${viewTp === schoolTp && schoolSem === 'II' ? ' (Aktif)' : ' (Arsip)'}</option>
+          </select>
+        </div>
       </div>
       <nav aria-label="Navigasi Ponsel" style="padding:12px 0;">
         ${navGroupsHtml}
@@ -324,18 +350,24 @@ function renderShellAndMount() {
     link.addEventListener('click', () => mobileDrawer.close());
   });
 
+  const topbarTpSel = appRoot.querySelector('#topbar-tp-sel');
+  const drawerTpSel = appRoot.querySelector('#drawer-tp-sel');
   const topbarSemSel = appRoot.querySelector('#topbar-sem-sel');
   const drawerSemSel = appRoot.querySelector('#drawer-sem-sel');
   const topbarPeriodBox = appRoot.querySelector('#topbar-period-box');
   const archiveSlot = appRoot.querySelector('#archive-period-slot');
 
   const renderArchiveBanner = () => {
+    const activeTp = appState.activeSchoolTp || '2026/2027';
     const activeSem = appState.activeSchoolSemester || 'I';
-    const currentView = appState.viewSemester || activeSem;
-    const isArch = currentView !== activeSem;
+    const currentTp = appState.viewTp || activeTp;
+    const currentSem = appState.viewSemester || activeSem;
+    const isArch = currentTp !== activeTp || currentSem !== activeSem;
     if (topbarPeriodBox) topbarPeriodBox.classList.toggle('is-archive', isArch);
-    if (topbarSemSel) topbarSemSel.value = currentView;
-    if (drawerSemSel) drawerSemSel.value = currentView;
+    if (topbarTpSel) topbarTpSel.value = currentTp;
+    if (drawerTpSel) drawerTpSel.value = currentTp;
+    if (topbarSemSel) topbarSemSel.value = currentSem;
+    if (drawerSemSel) drawerSemSel.value = currentSem;
     if (!archiveSlot) return;
     if (!isArch) {
       archiveSlot.innerHTML = '';
@@ -344,24 +376,27 @@ function renderShellAndMount() {
     archiveSlot.innerHTML = `
       <div class="archive-period-banner">
         <div>
-          <strong>Mode Arsip Semester ${escapeHtml(currentView)}</strong>
-          <span>(TP ${escapeHtml(cfg.tahun_pelajaran || '2026/2027')}). Semester aktif sekolah saat ini: Semester ${escapeHtml(activeSem)}.</span>
+          <strong>Mode Arsip TP ${escapeHtml(currentTp)} Semester ${escapeHtml(currentSem)}</strong>
+          <span>Periode aktif sekolah saat ini: TP ${escapeHtml(activeTp)} Semester ${escapeHtml(activeSem)}.</span>
         </div>
         <button type="button" id="btn-return-active-sem" class="btn btn-secondary btn-sm">
-          Kembali ke Sem. ${escapeHtml(activeSem)}
+          Kembali ke Periode Aktif
         </button>
       </div>
     `;
     archiveSlot.querySelector('#btn-return-active-sem')?.addEventListener('click', () => {
-      switchViewSemester(activeSem);
+      switchViewPeriod(activeTp, activeSem);
     });
   };
 
-  const switchViewSemester = (nextSemRaw) => {
-    const nextSem = String(nextSemRaw || 'I').toUpperCase() === 'II' ? 'II' : 'I';
-    if (nextSem === appState.viewSemester) return;
+  const switchViewPeriod = (nextTpRaw, nextSemRaw) => {
+    const nextTp = String(nextTpRaw || appState.activeSchoolTp || '2026/2027').trim();
+    const nextSem = String(nextSemRaw || appState.activeSchoolSemester || 'I').toUpperCase() === 'II' ? 'II' : 'I';
+    if (nextTp === appState.viewTp && nextSem === appState.viewSemester) return;
+    appState.viewTp = nextTp;
     appState.viewSemester = nextSem;
     if (appState.bootstrap?.config) {
+      appState.bootstrap.config.tahun_pelajaran = nextTp;
       appState.bootstrap.config.semester_aktif = nextSem;
     }
     invalidateReadCache();
@@ -370,9 +405,14 @@ function renderShellAndMount() {
     mountPageContent(activeHash);
   };
 
-  topbarSemSel?.addEventListener('change', (e) => switchViewSemester(e.target.value));
+  topbarTpSel?.addEventListener('change', (e) => switchViewPeriod(e.target.value, appState.viewSemester));
+  drawerTpSel?.addEventListener('change', (e) => {
+    switchViewPeriod(e.target.value, appState.viewSemester);
+    mobileDrawer.close();
+  });
+  topbarSemSel?.addEventListener('change', (e) => switchViewPeriod(appState.viewTp, e.target.value));
   drawerSemSel?.addEventListener('change', (e) => {
-    switchViewSemester(e.target.value);
+    switchViewPeriod(appState.viewTp, e.target.value);
     mobileDrawer.close();
   });
   renderArchiveBanner();
@@ -399,6 +439,7 @@ function renderShellAndMount() {
     }
     clearSession();
     appState.bootstrap = null;
+    appState.viewTp = '';
     appState.viewSemester = '';
     mountLogin('');
   });

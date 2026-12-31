@@ -1,6 +1,7 @@
 import { ApiError } from '../lib/hybrid/db.js';
 import { normalizeKelas, todayWib } from '../lib/hybrid/utils.js';
 import {
+  getAvailableTahunPelajaran,
   getConfig,
   saveConfigBatch,
   getMapelMeta,
@@ -110,11 +111,12 @@ export default async function appHandler(req, res) {
 
     if (action === 'getBootstrap') {
       const user = await requireAuth(token);
-      const [cfg, refGtk, roster, mapelMeta] = await Promise.all([
-        getConfig(),
+      const cfg = await getConfig();
+      const [refGtk, roster, mapelMeta, tahunPelajaranList] = await Promise.all([
         getReferensiGtk(),
-        getRosterRekonsiliasi(),
-        getMapelMeta()
+        getRosterRekonsiliasi(cfg.tahun_pelajaran),
+        getMapelMeta(),
+        getAvailableTahunPelajaran(cfg.tahun_pelajaran)
       ]);
 
       const visibleKelas = (user.role === 'ADMIN' || user.role === 'KEPSEK')
@@ -132,6 +134,7 @@ export default async function appHandler(req, res) {
         config: cfg,
         kelasList: visibleKelas,
         allKelasList: roster.kelasList,
+        tahunPelajaranList,
         mapelMeta,
         guruMapelByKelas: refGtk.guruMapelByKelas || {},
         kepsek: refGtk.kepsek,
@@ -155,7 +158,7 @@ export default async function appHandler(req, res) {
       const user = await requireAuth(token);
       const kelas = assertViewKelas(user, body.kelas);
       const [filtered, refGtk] = await Promise.all([
-        getRosterKelasFiltered(kelas, body.tahun, body.bulan),
+        getRosterKelasFiltered(kelas, body.tahun, body.bulan, body.tahunPelajaran || ''),
         getReferensiGtk()
       ]);
       return ok({
@@ -176,7 +179,7 @@ export default async function appHandler(req, res) {
 
     if (action === 'getRekonsiliasiMutasi') {
       await requireAuth(token, ['ADMIN', 'KEPSEK']);
-      return ok((await getRosterRekonsiliasi()).rekonsiliasi);
+      return ok((await getRosterRekonsiliasi(body.tahunPelajaran || '')).rekonsiliasi);
     }
 
     if (action === 'saveOverrideNonDapodik') {

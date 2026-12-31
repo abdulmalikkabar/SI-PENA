@@ -311,7 +311,7 @@ export function renderPortofolioPage(container, appState) {
     `;
     try {
       const [rosRes, portoRes] = await Promise.all([
-        callApi('getRosterByKelas', { kelas: selectedKelas }),
+        callApi('getRosterByKelas', { kelas: selectedKelas, tahunPelajaran: tp }),
         callApi('getPortofolio', { kelas: selectedKelas, tahunPelajaran: tp, semester: sem })
       ]);
       rosterSiswa = rosRes.siswa || [];
