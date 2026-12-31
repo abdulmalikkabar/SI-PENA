@@ -252,21 +252,21 @@ export function renderStrukturKurikulumPanel(panelSlot, { appState, showBanner }
 
     const renderDataRow = (x) => `
       <tr data-row-idx="${x.idx}">
-        <td class="mono" style="text-align:center;">${rowNo++}</td>
-        <td>
+        <td class="mono" style="text-align:center;padding:6px 4px;">${rowNo++}</td>
+        <td style="padding:6px 8px;">
           <div style="display:flex;gap:6px;align-items:center;">
-            <input type="text" class="sk-inp-mapel" data-idx="${x.idx}" value="${escapeHtml(x.row.mapel)}" style="flex:1;min-width:160px;">
-            <select class="sk-sel-kat" data-idx="${x.idx}" style="width:94px;" aria-label="Kategori ${escapeHtml(x.row.mapel)}">
+            <input type="text" class="sk-inp-mapel" data-idx="${x.idx}" value="${escapeHtml(x.row.mapel)}" style="flex:1;min-width:150px;padding:6px 8px;">
+            <select class="sk-sel-kat" data-idx="${x.idx}" style="width:92px;padding:6px 4px;" aria-label="Kategori ${escapeHtml(x.row.mapel)}">
               <option value="WAJIB" ${x.row.kategori === 'WAJIB' ? 'selected' : ''}>WAJIB</option>
               <option value="PILIHAN" ${x.row.kategori === 'PILIHAN' ? 'selected' : ''}>PILIHAN</option>
               <option value="MULOK" ${x.row.kategori === 'MULOK' ? 'selected' : ''}>MULOK</option>
             </select>
           </div>
         </td>
-        <td class="mono sk-cell-in-yr" data-idx="${x.idx}" style="text-align:center;font-weight:600;">${fmtNumId(x.jpIn * mg)}</td>
-        <td class="mono sk-cell-ko-yr" data-idx="${x.idx}" style="text-align:center;font-weight:600;">${fmtNumId(x.jpKo * mg)}</td>
-        <td class="mono sk-cell-tot-yr" data-idx="${x.idx}" style="text-align:center;font-weight:700;">${fmtNumId(x.totalMg * mg)}</td>
-        <td style="text-align:center;background:rgba(250, 204, 21, 0.14);">
+        <td class="mono sk-cell-in-yr" data-idx="${x.idx}" style="text-align:center;font-weight:600;padding:6px 6px;">${fmtNumId(x.jpIn * mg)}</td>
+        <td class="mono sk-cell-ko-yr" data-idx="${x.idx}" style="text-align:center;font-weight:600;padding:6px 6px;">${fmtNumId(x.jpKo * mg)}</td>
+        <td class="mono sk-cell-tot-yr" data-idx="${x.idx}" style="text-align:center;font-weight:700;padding:6px 6px;">${fmtNumId(x.totalMg * mg)}</td>
+        <td style="text-align:center;padding:6px 4px;background:rgba(250, 204, 21, 0.14);">
           <input
             type="number"
             min="0"
@@ -275,10 +275,11 @@ export function renderStrukturKurikulumPanel(panelSlot, { appState, showBanner }
             data-idx="${x.idx}"
             data-kls="${kStr}"
             value="${x.jpIn}"
+            style="width:58px;text-align:center;padding:5px 4px;"
             aria-label="Intrakurikuler per minggu ${escapeHtml(x.row.mapel)} Kelas ${kStr}"
           >
         </td>
-        <td style="text-align:center;background:rgba(250, 204, 21, 0.14);">
+        <td style="text-align:center;padding:6px 4px;background:rgba(250, 204, 21, 0.14);">
           <input
             type="number"
             min="0"
@@ -287,11 +288,12 @@ export function renderStrukturKurikulumPanel(panelSlot, { appState, showBanner }
             data-idx="${x.idx}"
             data-kls="${kStr}"
             value="${x.jpKo}"
+            style="width:54px;text-align:center;padding:5px 4px;"
             aria-label="Kokurikuler per minggu ${escapeHtml(x.row.mapel)} Kelas ${kStr}"
           >
         </td>
-        <td class="mono sk-cell-tot-mg" data-idx="${x.idx}" style="text-align:center;font-weight:700;background:rgba(250, 204, 21, 0.14);">${x.totalMg || '-'}</td>
-        <td style="text-align:center;">
+        <td class="mono sk-cell-tot-mg" data-idx="${x.idx}" style="text-align:center;font-weight:700;padding:6px 6px;background:rgba(250, 204, 21, 0.14);">${x.totalMg || '-'}</td>
+        <td style="text-align:center;padding:6px 4px;">
           <button type="button" class="btn btn-ghost btn-sm sk-btn-del" data-idx="${x.idx}" aria-label="Hapus baris ${escapeHtml(x.row.mapel)}">&times;</button>
         </td>
       </tr>
@@ -305,25 +307,29 @@ export function renderStrukturKurikulumPanel(panelSlot, { appState, showBanner }
             Asumsi 1 Tahun = <strong>${mg} minggu</strong> dan 1 JP = <strong>${meta.durasiJpMenit} menit</strong>. Ubah angka kolom Per Minggu untuk menghitung otomatis Per Tahun.
           </div>
         </div>
-        <div class="field" style="max-width:170px;margin:0;">
-          <label for="sk-minggu-kls">Minggu Efektif / Tahun (Kls ${kStr})</label>
-          <input type="number" id="sk-minggu-kls" min="16" max="48" value="${mg}">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <label for="sk-minggu-kls" style="font-size:0.8125rem;font-weight:600;white-space:nowrap;">Minggu / Tahun:</label>
+          <input type="number" id="sk-minggu-kls" min="16" max="48" value="${mg}" style="width:74px;text-align:center;padding:6px 8px;">
         </div>
       </div>
 
       <div tabindex="0" role="region" aria-label="Tabel Alokasi Waktu Mata Pelajaran Kelas ${kStr}" class="table-wrapper">
-        <table class="data-table">
+        <table class="data-table" style="width:100%;">
           <thead>
             <tr>
-              <th scope="col" style="width:44px;text-align:center;">No</th>
-              <th scope="col" style="min-width:260px;">Mata Pelajaran &amp; Kategori</th>
-              <th scope="col" style="text-align:center;width:105px;">Alokasi Intrakurikuler Per Tahun</th>
-              <th scope="col" style="text-align:center;width:105px;">Alokasi Kokurikuler Per Tahun</th>
-              <th scope="col" style="text-align:center;width:96px;">Total JP Per Tahun</th>
-              <th scope="col" style="text-align:center;width:105px;background:rgba(250, 204, 21, 0.24);">Alokasi Intrakurikuler Per Minggu</th>
-              <th scope="col" style="text-align:center;width:105px;background:rgba(250, 204, 21, 0.24);">Alokasi Kokurikuler Per Minggu</th>
-              <th scope="col" style="text-align:center;width:96px;background:rgba(250, 204, 21, 0.24);">Total JP Per Minggu</th>
-              <th scope="col" style="width:52px;text-align:center;">Hapus</th>
+              <th scope="col" rowspan="2" style="width:38px;text-align:center;vertical-align:middle;">No</th>
+              <th scope="col" rowspan="2" style="min-width:240px;vertical-align:middle;">Mata Pelajaran &amp; Kategori</th>
+              <th scope="colgroup" colspan="3" style="text-align:center;white-space:normal;padding:6px 4px;border-bottom:1px solid var(--border-subtle);">Alokasi Per Tahun (${mg} mg)</th>
+              <th scope="colgroup" colspan="3" style="text-align:center;white-space:normal;padding:6px 4px;background:rgba(250, 204, 21, 0.24);border-bottom:1px solid var(--border-subtle);">Alokasi Per Minggu</th>
+              <th scope="col" rowspan="2" style="width:46px;text-align:center;vertical-align:middle;">Aksi</th>
+            </tr>
+            <tr>
+              <th scope="col" style="text-align:center;width:66px;white-space:normal;padding:5px 4px;">Intra</th>
+              <th scope="col" style="text-align:center;width:62px;white-space:normal;padding:5px 4px;">Ko</th>
+              <th scope="col" style="text-align:center;width:68px;white-space:normal;padding:5px 4px;">Total</th>
+              <th scope="col" style="text-align:center;width:72px;white-space:normal;padding:5px 4px;background:rgba(250, 204, 21, 0.24);">Intra</th>
+              <th scope="col" style="text-align:center;width:68px;white-space:normal;padding:5px 4px;background:rgba(250, 204, 21, 0.24);">Ko</th>
+              <th scope="col" style="text-align:center;width:60px;white-space:normal;padding:5px 4px;background:rgba(250, 204, 21, 0.24);">Total</th>
             </tr>
           </thead>
           <tbody>
