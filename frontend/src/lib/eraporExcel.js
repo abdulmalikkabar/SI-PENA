@@ -104,7 +104,7 @@ export function evaluateEraporRowValidity(nilaiAkhir, trByColMap, tpColumns) {
     excelFormulaValid = (jmlR > 0) && ((jmlR + jmlT) > 0);
   }
 
-  const needBothTR = g < 100 && (tpColumns || []).length >= 2;
+  const needBothTR = g > 75 && g < 100 && (tpColumns || []).length >= 2;
   const specValid = excelFormulaValid && (!needBothTR || jmlT >= 1);
 
   let reason = 'Memenuhi rumus validasi e-Rapor.';
@@ -114,7 +114,7 @@ export function evaluateEraporRowValidity(nilaiAkhir, trByColMap, tpColumns) {
     else if (g < 100 && jmlR === 0) reason = 'Nilai di bawah 100 wajib memiliki minimal 1 TP bertanda R.';
     else reason = 'Minimal 1 TP wajib diisi T atau R.';
   } else if (!specValid) {
-    reason = 'Disarankan memilih minimal 1 TP bertanda T dan 1 TP bertanda R untuk nilai < 100.';
+    reason = 'Disarankan memilih minimal 1 TP bertanda T dan 1 TP bertanda R untuk nilai 76-99.';
   }
 
   return {
@@ -157,10 +157,13 @@ export function computeAutoTrForTemplateTps(nilaiAkhirInt, tpColumns, appTpScore
   });
 
   if (g === 100) {
-    const sorted = scored.slice().sort((a, b) =>
-      ((b.score !== null ? b.score : -1) - (a.score !== null ? a.score : -1)) || (a.idx - b.idx)
-    );
-    out[sorted[0].colLetter] = 'T';
+    const topTwo = scored
+      .slice()
+      .sort((a, b) => ((b.score !== null ? b.score : -1) - (a.score !== null ? a.score : -1)) || (a.idx - b.idx))
+      .slice(0, Math.min(2, scored.length));
+    topTwo.forEach((item) => {
+      out[item.colLetter] = 'T';
+    });
     return out;
   }
 
@@ -169,6 +172,19 @@ export function computeAutoTrForTemplateTps(nilaiAkhirInt, tpColumns, appTpScore
     return out;
   }
 
+  // Rentang <= 75: pilih hingga 2 TP terendah sebagai R (Perlu Bimbingan)
+  if (g <= 75) {
+    const bottomTwo = scored
+      .slice()
+      .sort((a, b) => ((a.score !== null ? a.score : 999) - (b.score !== null ? b.score : 999)) || (a.idx - b.idx))
+      .slice(0, Math.min(2, scored.length));
+    bottomTwo.forEach((item) => {
+      out[item.colLetter] = 'R';
+    });
+    return out;
+  }
+
+  // Rentang 76 - 99: 1 TP tertinggi (T) + 1 TP terendah (R) agar valid di Kolom L e-Rapor
   const withScore = scored.filter(x => x.score !== null);
   if (withScore.length >= 2) {
     const sortedDesc = withScore.slice().sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
@@ -187,7 +203,7 @@ export function computeAutoTrForTemplateTps(nilaiAkhirInt, tpColumns, appTpScore
   if (withScore.length === 1) {
     const known = withScore[0];
     const other = scored.find(x => x.colLetter !== known.colLetter);
-    if (known.score >= 70) {
+    if (known.score >= 76) {
       out[known.colLetter] = 'T';
       if (other) out[other.colLetter] = 'R';
     } else {

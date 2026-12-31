@@ -202,11 +202,6 @@ export function renderEraporPage(container, appState) {
       let trByCol = {};
       if (hasManualOverride && Object.keys(savedTrByCol).length > 0) {
         trByCol = { ...savedTrByCol };
-      } else if (
-        Object.keys(savedTrByCol).length > 0 &&
-        evaluateEraporRowValidity(nilaiG, savedTrByCol, parsedTemplate.tpColumns).excelFormulaValid
-      ) {
-        trByCol = { ...savedTrByCol };
       } else if (nilaiG !== null && nilaiG !== '') {
         trByCol = { ...autoTr };
       } else if (!matched && tStu.existingTr) {
@@ -460,52 +455,12 @@ export function renderEraporPage(container, appState) {
           if (rp.nilaiG === null || rp.nilaiG === '') return;
           const ev = evaluateEraporRowValidity(rp.nilaiG, rp.trByCol, tpCols);
           if (ev.excelFormulaValid) return;
-
-          const scored = tpCols.map((tc, idx) => {
-            const raw = rp.scoresByCol ? rp.scoresByCol[tc.colLetter] : null;
-            return {
-              colLetter: tc.colLetter,
-              idx,
-              score: (raw !== null && raw !== undefined && isFinite(Number(raw))) ? Number(raw) : null
-            };
-          });
-
-          if (rp.nilaiG === 100) {
-            tpCols.forEach((tc) => {
-              if (rp.trByCol[tc.colLetter] === 'R') delete rp.trByCol[tc.colLetter];
-            });
-            const hasT = tpCols.some(tc => rp.trByCol[tc.colLetter] === 'T');
-            if (!hasT && scored.length > 0) {
-              const best = scored.slice().sort((a, b) =>
-                ((b.score !== null ? b.score : -1) - (a.score !== null ? a.score : -1)) || (a.idx - b.idx)
-              )[0];
-              rp.trByCol[best.colLetter] = 'T';
-            }
-          } else {
-            const hasR = tpCols.some(tc => rp.trByCol[tc.colLetter] === 'R');
-            let rCol = tpCols.find(tc => rp.trByCol[tc.colLetter] === 'R')?.colLetter || '';
-            if (!hasR && scored.length > 0) {
-              const worst = scored.slice().sort((a, b) =>
-                ((a.score !== null ? a.score : 999) - (b.score !== null ? b.score : 999)) || (b.idx - a.idx)
-              )[0];
-              rp.trByCol[worst.colLetter] = 'R';
-              rCol = worst.colLetter;
-            }
-            const hasT = tpCols.some(tc => rp.trByCol[tc.colLetter] === 'T');
-            if (!hasT && scored.length >= 2) {
-              const best = scored
-                .filter(x => x.colLetter !== rCol)
-                .sort((a, b) =>
-                  ((b.score !== null ? b.score : -1) - (a.score !== null ? a.score : -1)) || (a.idx - b.idx)
-                )[0];
-              if (best) rp.trByCol[best.colLetter] = 'T';
-            }
-          }
+          rp.trByCol = computeAutoTrForTemplateTps(rp.nilaiG, tpCols, rp.scoresByCol);
           fixed++;
         });
         renderFeederPreviewBox(previewContainer);
         showBanner(
-          `${fixed} baris siswa dilengkapi T/R otomatis sesuai aturan validasi e-Rapor. Periksa tabel lalu klik "Unduh File Siap Import e-Rapor (.xlsx)".`,
+          `${fixed} baris siswa dilengkapi T/R otomatis (100: T+T, 76-99: T+R, <=75: R+R). Periksa tabel lalu klik "Unduh File Siap Import e-Rapor (.xlsx)".`,
           'is-success'
         );
       });
