@@ -707,6 +707,66 @@ export function printCatatanWaliPts({ raporData, waliExtraMap = {}, tempatTangga
   }));
 }
 
+export function printCatatanWaliSemester({
+  kelas,
+  tahunPelajaran,
+  semester,
+  rows = [],
+  config = {},
+  user = null,
+  kepsek = null
+}) {
+  if (!rows || !rows.length) return;
+  const wali = user && user.role === 'WALI'
+    ? { nama: user.nama, nip: user.nip }
+    : { nama: '.........................', nip: '-' };
+
+  const bodyHtml = `
+    ${renderKopPenilaian(config, 'REKAP CATATAN WALI KELAS SEMESTER (e-RAPOR)', `Kelas ${kelas} | Semester ${semester} Tahun Pelajaran ${tahunPelajaran}`)}
+    <table class="p-tbl">
+      <colgroup>
+        <col style="width:9mm;">
+        <col style="width:24mm;">
+        <col style="width:42mm;">
+        <col style="width:16mm;">
+        <col>
+      </colgroup>
+      <thead>
+        <tr>
+          <th>No</th>
+          <th>NISN</th>
+          <th>Nama Peserta Didik</th>
+          <th>Rerata</th>
+          <th>Catatan Wali Kelas</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows.map((r, idx) => `
+          <tr>
+            <td class="c">${idx + 1}</td>
+            <td class="c mono">${escapeHtml(r.nisn || '-')}</td>
+            <td>${escapeHtml(r.nama)}</td>
+            <td class="c mono">${r.profil?.rataRata !== null && r.profil?.rataRata !== undefined ? r.profil.rataRata : '-'}</td>
+            <td>${escapeHtml(r.catatanWali || '-')}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+    ${renderTtdPenilaian({
+      kepsek,
+      waliKelas: wali,
+      labelKanan: `Wali ${kelas}`,
+      tanggalKota: config?.tempat_tanggal_pts || 'Bunga Pasang, ........................'
+    })}
+  `;
+
+  printHtmlDocument(basePrintShell({
+    title: `Catatan Wali Kelas Semester ${semester} - ${kelas}`,
+    orientation: 'portrait',
+    bodyHtml
+  }));
+}
+
 export function printPratinjauFeederErapor({
   kelas = '',
   mapel = '',

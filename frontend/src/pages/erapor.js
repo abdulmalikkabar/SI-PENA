@@ -1,4 +1,5 @@
 import { renderTpErapor } from './tpErapor.js';
+import { renderCatatanWaliErapor } from './catatanWaliErapor.js';
 import { callApi } from '../lib/api.js';
 import { escapeHtml, iconSvg, announcePolite } from '../lib/ui.js';
 import {
@@ -91,6 +92,9 @@ export function renderEraporPage(container, appState) {
       ${canViewAkademikAll ? `
         <button type="button" role="tab" class="carbon-tab" id="erp-tab-akademik" data-tab="akademik" aria-selected="false" aria-controls="erp-stage">
           3. Rekap Akhir Semester
+        </button>
+        <button type="button" role="tab" class="carbon-tab" id="erp-tab-catatan" data-tab="catatan" aria-selected="false" aria-controls="erp-stage">
+          4. Catatan Wali Kelas
         </button>
       ` : ''}
     </div>
@@ -829,6 +833,17 @@ export function renderEraporPage(container, appState) {
     showBanner('');
     if (tabName === 'tp') renderTpErapor(stageSlot, { kelasList, mapelMeta, selectedKelas, selectedMapel, tp, sem, tpDrafts, canUseAi: user.role !== 'KEPSEK' });
     else if (tabName === 'akademik') renderAkademikTab();
+    else if (tabName === 'catatan') renderCatatanWaliErapor(stageSlot, {
+      kelasList,
+      mapelMeta,
+      selectedKelas,
+      tp,
+      sem,
+      user,
+      cfg,
+      kepsek,
+      onKelasChange: (k) => { selectedKelas = k; appState.selectedKelas = k; }
+    });
     else loadFeederData();
   }
 

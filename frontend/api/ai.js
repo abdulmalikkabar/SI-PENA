@@ -1,4 +1,5 @@
 import { promptTpEsensial, validasiPilihan } from '../lib/tpEsensial.js';
+import { buildPromptCatatanWali } from '../lib/catatanWaliEngine.js';
 import { requireAuth } from '../lib/hybrid/authKalender.js';
 import { ApiError } from '../lib/hybrid/db.js';
 import { resolveActiveGeminiKey } from '../lib/hybrid/aiKeyStore.js';
@@ -375,6 +376,32 @@ export default async function aiHandler(req, res) {
         { model, judul, payload },
         `Modul Ajar lengkap 6 bagian (Pertemuan ${rencana.pertemuanKe}/${rencana.jumlahPertemuan}, ${rencana.jpPertemuan} JP) selesai disusun oleh AI (${model}).`
       );
+    }
+
+    if (action === 'generateCatatanWali') {
+      const prompt = buildPromptCatatanWali({
+        kelas: body.kelas,
+        semester: body.semester,
+        tahunPelajaran: body.tahunPelajaran,
+        gaya: body.gaya,
+        items: body.items
+      });
+      if (!prompt) {
+        return fail(400, 'INVALID_INPUT', 'Kelas dan daftar ringkasan nilai siswa wajib diisi.');
+      }
+      const { model, data } = await callGeminiJson([{ text: prompt }], apiKey, 4096, 26000, resolved.source);
+      const rawArr = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
+      const cleaned = rawArr
+        .filter((r) => r && typeof r.id === 'string' && typeof r.catatan === 'string' && r.catatan.trim())
+        .slice(0, 15)
+        .map((r) => ({
+          id: r.id.trim(),
+          catatan: r.catatan.replace(/\u2014|\u2013/g, ', ').replace(/\s+/g, ' ').trim()
+        }));
+      if (cleaned.length === 0) {
+        return fail(422, 'AI_EMPTY', 'AI belum mengembalikan catatan wali kelas yang valid. Silakan coba lagi.');
+      }
+      return ok({ model, items: cleaned }, `Catatan Wali Kelas AI selesai dibuat untuk ${cleaned.length} siswa (${model}).`);
     }
 
     return fail(400, 'UNKNOWN_ACTION', `Action AI tidak dikenal: "${action}".`);
