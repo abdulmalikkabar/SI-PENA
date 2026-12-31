@@ -1,4 +1,4 @@
-import { callApi, getSession, prepareSession, clearSession, setOnUnauthorized } from './lib/api.js';
+import { callApi, getSession, prepareSession, clearSession, setOnUnauthorized, invalidateReadCache } from './lib/api.js';
 import {
   escapeHtml,
   initFormValidationSync,
@@ -31,6 +31,8 @@ initFormValidationSync();
 const appState = {
   bootstrap: null,
   selectedKelas: '',
+  activeSchoolSemester: 'I',
+  viewSemester: '',
   sidebarCollapsed: localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1',
   navigate(hash) {
     if (window.location.hash === hash) {
@@ -114,6 +116,13 @@ function renderShellAndMount() {
   const { bootstrap } = appState;
   const user = bootstrap.user || {};
   const cfg = bootstrap.config || {};
+  const schoolSem = String(cfg.semester_aktif_sekolah || cfg.semester_aktif || 'I').toUpperCase() === 'II' ? 'II' : 'I';
+  appState.activeSchoolSemester = schoolSem;
+  cfg.semester_aktif_sekolah = schoolSem;
+  if (!appState.viewSemester) appState.viewSemester = schoolSem;
+  const viewSem = appState.viewSemester;
+  cfg.semester_aktif = viewSem;
+  const isArchiveMode = viewSem !== schoolSem;
   const currentHash = resolveValidHash(window.location.hash, user.role);
   const navGroups = getNavGroups(user.role);
   const navGroupsHtml = navGroups.map(g => `
@@ -157,9 +166,13 @@ function renderShellAndMount() {
         </div>
 
         <div class="topbar-right">
-          <span class="topbar-meta-pill">
-            TP ${escapeHtml(cfg.tahun_pelajaran || '2026/2027')} · Sem. ${escapeHtml(cfg.semester_aktif || 'I')}
-          </span>
+          <div id="topbar-period-box" class="topbar-period-box ${isArchiveMode ? 'is-archive' : ''}">
+            <span class="topbar-tp-text">TP ${escapeHtml(cfg.tahun_pelajaran || '2026/2027')}</span>
+            <select id="topbar-sem-sel" class="topbar-sem-sel" aria-label="Pilih semester tampilan">
+              <option value="I" ${viewSem === 'I' ? 'selected' : ''}>Sem. I${schoolSem === 'I' ? ' (Aktif)' : ' (Arsip)'}</option>
+              <option value="II" ${viewSem === 'II' ? 'selected' : ''}>Sem. II${schoolSem === 'II' ? ' (Aktif)' : ' (Arsip)'}</option>
+            </select>
+          </div>
 
           <button
             type="button"
@@ -199,7 +212,10 @@ function renderShellAndMount() {
           </div>
         </nav>
 
-        <main id="main-content" class="main-stage" tabindex="-1"></main>
+        <div class="main-stage-wrap">
+          <div id="archive-period-slot" aria-live="polite"></div>
+          <main id="main-content" class="main-stage" tabindex="-1"></main>
+        </div>
       </div>
 
       <footer class="app-footer">
@@ -235,12 +251,19 @@ function renderShellAndMount() {
       <div class="mobile-drawer-head">
         <div>
           <strong style="font-size:0.875rem;display:block;">Menu Navigasi</strong>
-          <span style="font-size:0.75rem;color:var(--ink-muted);">TP ${escapeHtml(cfg.tahun_pelajaran || '2026/2027')} · Sem. ${escapeHtml(cfg.semester_aktif || 'I')}</span>
+          <span style="font-size:0.75rem;color:var(--ink-muted);">TP ${escapeHtml(cfg.tahun_pelajaran || '2026/2027')}</span>
         </div>
         <button type="button" id="btn-close-drawer" class="topbar-action-btn" aria-label="Tutup menu navigasi" autofocus>
           ${iconSvg('close')}
           <span>Tutup</span>
         </button>
+      </div>
+      <div class="drawer-period-bar">
+        <label for="drawer-sem-sel">Tampilkan Semester</label>
+        <select id="drawer-sem-sel">
+          <option value="I" ${viewSem === 'I' ? 'selected' : ''}>Semester I${schoolSem === 'I' ? ' (Aktif)' : ' (Arsip)'}</option>
+          <option value="II" ${viewSem === 'II' ? 'selected' : ''}>Semester II${schoolSem === 'II' ? ' (Aktif)' : ' (Arsip)'}</option>
+        </select>
       </div>
       <nav aria-label="Navigasi Ponsel" style="padding:12px 0;">
         ${navGroupsHtml}
@@ -301,6 +324,59 @@ function renderShellAndMount() {
     link.addEventListener('click', () => mobileDrawer.close());
   });
 
+  const topbarSemSel = appRoot.querySelector('#topbar-sem-sel');
+  const drawerSemSel = appRoot.querySelector('#drawer-sem-sel');
+  const topbarPeriodBox = appRoot.querySelector('#topbar-period-box');
+  const archiveSlot = appRoot.querySelector('#archive-period-slot');
+
+  const renderArchiveBanner = () => {
+    const activeSem = appState.activeSchoolSemester || 'I';
+    const currentView = appState.viewSemester || activeSem;
+    const isArch = currentView !== activeSem;
+    if (topbarPeriodBox) topbarPeriodBox.classList.toggle('is-archive', isArch);
+    if (topbarSemSel) topbarSemSel.value = currentView;
+    if (drawerSemSel) drawerSemSel.value = currentView;
+    if (!archiveSlot) return;
+    if (!isArch) {
+      archiveSlot.innerHTML = '';
+      return;
+    }
+    archiveSlot.innerHTML = `
+      <div class="archive-period-banner">
+        <div>
+          <strong>Mode Arsip Semester ${escapeHtml(currentView)}</strong>
+          <span>(TP ${escapeHtml(cfg.tahun_pelajaran || '2026/2027')}). Semester aktif sekolah saat ini: Semester ${escapeHtml(activeSem)}.</span>
+        </div>
+        <button type="button" id="btn-return-active-sem" class="btn btn-secondary btn-sm">
+          Kembali ke Sem. ${escapeHtml(activeSem)}
+        </button>
+      </div>
+    `;
+    archiveSlot.querySelector('#btn-return-active-sem')?.addEventListener('click', () => {
+      switchViewSemester(activeSem);
+    });
+  };
+
+  const switchViewSemester = (nextSemRaw) => {
+    const nextSem = String(nextSemRaw || 'I').toUpperCase() === 'II' ? 'II' : 'I';
+    if (nextSem === appState.viewSemester) return;
+    appState.viewSemester = nextSem;
+    if (appState.bootstrap?.config) {
+      appState.bootstrap.config.semester_aktif = nextSem;
+    }
+    invalidateReadCache();
+    renderArchiveBanner();
+    const activeHash = resolveValidHash(window.location.hash, user.role);
+    mountPageContent(activeHash);
+  };
+
+  topbarSemSel?.addEventListener('change', (e) => switchViewSemester(e.target.value));
+  drawerSemSel?.addEventListener('change', (e) => {
+    switchViewSemester(e.target.value);
+    mobileDrawer.close();
+  });
+  renderArchiveBanner();
+
   appRoot.querySelectorAll('.btn-sidebar-ai-key').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (mobileDrawer.open) mobileDrawer.close();
@@ -323,6 +399,7 @@ function renderShellAndMount() {
     }
     clearSession();
     appState.bootstrap = null;
+    appState.viewSemester = '';
     mountLogin('');
   });
 

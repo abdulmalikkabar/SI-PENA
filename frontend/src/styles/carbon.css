@@ -1898,7 +1898,8 @@ dialog[open].mobile-drawer {
     color: #c6c6c6;
   }
 
-  .topbar-meta-pill {
+  .topbar-meta-pill,
+  .topbar-period-box {
     display: none;
   }
 
@@ -2529,6 +2530,82 @@ p {
 
 .mobile-bottom-nav {
   display: none;
+}
+
+.main-stage-wrap {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar-period-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline);
+  background: var(--surface-1);
+  color: var(--ink-label);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.topbar-period-box.is-archive {
+  border-color: var(--status-warn-fg, #9a5700);
+  background: var(--status-warn-bg, #fbf4e6);
+  color: var(--status-warn-fg, #9a5700);
+}
+.topbar-tp-text {
+  white-space: nowrap;
+}
+.topbar-sem-sel {
+  width: auto;
+  min-height: 28px;
+  padding: 2px 22px 2px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 5px;
+  background: var(--surface-card, #ffffff);
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.drawer-period-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--hairline);
+}
+.drawer-period-bar label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+.drawer-period-bar select {
+  width: auto;
+  min-width: 140px;
+  min-height: 38px;
+  padding: 4px 10px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.archive-period-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 10px 18px;
+  background: var(--status-warn-bg, #fbf4e6);
+  color: var(--status-warn-fg, #9a5700);
+  border-bottom: 1px solid color-mix(in srgb, var(--status-warn-fg, #9a5700) 30%, transparent);
+  font-size: 0.84rem;
+}
+.archive-period-banner strong {
+  margin-right: 6px;
 }
 
 @media (pointer: coarse) {

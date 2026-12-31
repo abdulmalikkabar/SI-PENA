@@ -275,7 +275,9 @@ export function renderOperatorPage(container, appState) {
         </div>
         <div class="split-2col" style="margin-top:16px;">
           ${CONFIG_FIELDS.map(f => {
-            const val = cfg[f.key] ?? '';
+            const val = f.key === 'semester_aktif'
+              ? (cfg.semester_aktif_sekolah || cfg.semester_aktif || 'I')
+              : (cfg[f.key] ?? '');
             if (f.type === 'select') {
               return `
                 <div class="field">
@@ -345,8 +347,12 @@ export function renderOperatorPage(container, appState) {
           value: cfgForm.elements[f.key].value.trim()
         }));
         const updatedCfg = await callApi('saveConfigBatch', { updates });
+        const newSchoolSem = String(updatedCfg.semester_aktif || 'I').toUpperCase() === 'II' ? 'II' : 'I';
+        updatedCfg.semester_aktif_sekolah = newSchoolSem;
+        appState.activeSchoolSemester = newSchoolSem;
+        appState.viewSemester = newSchoolSem;
         appState.bootstrap.config = updatedCfg;
-        showBanner('Konfigurasi sekolah berhasil diperbarui.', 'is-success');
+        showBanner('Konfigurasi sekolah berhasil diperbarui. Memuat ulang periode aktif...', 'is-success');
       } catch (err) {
         showBanner('Gagal menyimpan konfigurasi: ' + err.message, 'is-error');
       } finally {
