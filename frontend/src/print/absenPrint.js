@@ -49,6 +49,8 @@ function enhancePrintHtml(rawHtml, opts = {}) {
     html.includes('<section class="page-sheet">') ||
     html.includes('<section class="absen-sheet">') ||
     html.includes('<section class="rapor-page">') ||
+    html.includes('<section class="cover-sheet">') ||
+    html.includes('cover-outer') ||
     html.includes('print-page-shell');
   const bodyPadRule = hasMultiSheet
     ? 'html, body { margin: 0 !important; padding: 0 !important; }'
@@ -63,6 +65,7 @@ function enhancePrintHtml(rawHtml, opts = {}) {
     @media print {
       ${bodyPadRule}
       .page-sheet, .absen-sheet, .rapor-page { padding: ${pagePadding} !important; box-sizing: border-box !important; }
+      .cover-sheet { padding: 12mm !important; box-sizing: border-box !important; }
       html, body { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     }
     .sipena-kop-banner { width: 100%; text-align: center; margin: 0 0 6px 0; padding: 0; }
@@ -291,11 +294,10 @@ export function printCoverDaftarHadir({
 <head>
   <meta charset="UTF-8">
   <title>Cover Daftar Hadir - ${escapeHtml(kelas)}</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&family=Source+Sans+3:wght@400;600;700&display=swap">
   <style>
     @page {
       size: A4 portrait;
-      margin: 12mm;
+      margin: 0;
     }
     * {
       box-sizing: border-box;
@@ -307,12 +309,18 @@ export function printCoverDaftarHadir({
       padding: 0;
       background: #ffffff;
       color: #161616;
-      font-family: 'Source Sans 3', 'Segoe UI', Arial, sans-serif;
+      font-family: 'Segoe UI', Arial, sans-serif;
+    }
+    .cover-sheet {
+      width: 210mm;
+      height: 297mm;
+      padding: 12mm;
+      margin: 0 auto;
+      display: flex;
     }
     .cover-outer {
-      width: 186mm;
-      height: 273mm;
-      margin: 0 auto;
+      width: 100%;
+      height: 100%;
       border: 4.5pt solid #16294d;
       padding: 4mm;
       display: flex;
@@ -354,7 +362,7 @@ export function printCoverDaftarHadir({
       text-align: center;
     }
     .doc-title {
-      font-family: 'Libre Baskerville', Georgia, serif;
+      font-family: Georgia, 'Times New Roman', serif;
       font-size: 20pt;
       font-weight: 700;
       color: #16294d;
@@ -426,7 +434,7 @@ export function printCoverDaftarHadir({
       margin-top: 6mm;
     }
     .school-foot-name {
-      font-family: 'Libre Baskerville', Georgia, serif;
+      font-family: Georgia, 'Times New Roman', serif;
       font-size: 13pt;
       font-weight: 700;
       color: #16294d;
@@ -439,6 +447,7 @@ export function printCoverDaftarHadir({
   </style>
 </head>
 <body>
+  <section class="cover-sheet">
   <div class="cover-outer">
     <div class="cover-inner">
       <div>
@@ -521,6 +530,7 @@ export function printCoverDaftarHadir({
       </div>
     </div>
   </div>
+  </section>
 </body>
 </html>`;
 

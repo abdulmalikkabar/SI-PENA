@@ -75,11 +75,10 @@ export function printCoverRaporPts({
 <head>
   <meta charset="UTF-8">
   <title>Cover Rapor PTS - ${escapeHtml(raporData.kelas)}</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&family=Source+Sans+3:wght@400;600;700&display=swap">
   <style>
     @page {
       size: A4 portrait;
-      margin: 12mm;
+      margin: 0;
     }
     * {
       box-sizing: border-box;
@@ -91,11 +90,12 @@ export function printCoverRaporPts({
       padding: 0;
       background: #ffffff;
       color: #111111;
-      font-family: 'Source Sans 3', Arial, sans-serif;
+      font-family: 'Segoe UI', Arial, sans-serif;
     }
     .cover-sheet {
-      width: 186mm;
-      height: 273mm;
+      width: 210mm;
+      height: 297mm;
+      padding: 12mm;
       margin: 0 auto;
       page-break-after: always;
       break-after: page;
@@ -133,7 +133,7 @@ export function printCoverRaporPts({
       color: #16294d;
     }
     .cover-main-title {
-      font-family: 'Libre Baskerville', Georgia, serif;
+      font-family: Georgia, 'Times New Roman', serif;
       font-size: 17pt;
       font-weight: 700;
       color: #16294d;
