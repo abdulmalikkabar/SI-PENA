@@ -190,3 +190,24 @@ test('normalizeModulAjarPayload menormalisasi array rubrik AI dan menghapus em-d
   assert.equal(rows[0].aspek, 'Pemahaman');
   assert.equal(rows[1].aspek, 'Kerja Sama');
 });
+
+test('parseRubrikRows dan normalizeModulAjarPayload menjaga rubrik dan karakteristik', () => {
+  const raw = [
+    '| Aspek | Skor 4 (Sangat Baik) | Skor 3 (Baik) | Skor 2 (Cukup) | Skor 1 (Perlu Bimbingan) |',
+    '| --- | --- | --- | --- | --- |',
+    '| Pemahaman | Skor 4 (Sangat Baik): Menjelaskan runtut | Skor 3 (Baik): Menjelaskan cukup | Cukup: Menjelaskan sebagian | Perlu Bimbingan: Butuh arahan |'
+  ].join('\n');
+  const rows = parseRubrikRows(raw);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].aspek, 'Pemahaman');
+  assert.equal(rows[0].skor4, 'Menjelaskan runtut');
+  assert.equal(rows[0].skor3, 'Menjelaskan cukup');
+  assert.equal(rows[0].skor2, 'Menjelaskan sebagian');
+  assert.equal(rows[0].skor1, 'Butuh arahan');
+
+  const norm = normalizeModulAjarPayload(
+    { karakteristik: 'Pendidikan Pancasila' },
+    { karakteristik: 'Peserta didik kelas tinggi mampu bernalar kritis dan berdiskusi mandiri.' }
+  );
+  assert.match(norm.karakteristik, /Peserta didik kelas tinggi/);
+});

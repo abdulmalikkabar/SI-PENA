@@ -384,6 +384,19 @@ export function hitungEstimasiPertemuan(alokasiJp, jpPerMinggu = 0, polaPertemua
 /**
  * Menyusun draf Modul Ajar 33 bidang lengkap langsung dari 1 baris Data ATP (tanpa AI, instan).
  */
+function pickSubMateriForPertemuan(subMateriRaw, pertemuanKe, jumlahPertemuan) {
+  const clean = cleanStr(subMateriRaw);
+  if (!clean || jumlahPertemuan <= 1) return clean;
+  const parts = clean
+    .split(/(?:^|\n|\s+)(?:\d+[.)]\s+|[-*]\s+)/)
+    .map(s => s.trim())
+    .filter(Boolean);
+  if (parts.length >= 2) {
+    return parts[(Math.max(1, pertemuanKe) - 1) % parts.length];
+  }
+  return clean;
+}
+
 export function buildModulAjarDraftFromAtp({
   atpItem = {},
   kelas = '',
@@ -398,17 +411,9 @@ export function buildModulAjarDraftFromAtp({
 } = {}) {
   const noAtp = cleanStr(atpItem.noAtp);
   const materi = cleanStr(atpItem.materi);
-  const subMateri = cleanStr(fokusPertemuan || atpItem.subMateri || materi);
   const tp = cleanStr(atpItem.tp || atpItem.tujuanPembelajaran);
   const kktp = cleanStr(atpItem.kktp);
   const fase = extractFaseFromKelas(kelas);
-  const cp = cleanStr(
-    atpItem.capaianPembelajaran,
-    resolveOfficialCpForAtp({ mapel, kelas, fase, tp, materi, subMateri })
-  );
-  const dimensi = cleanStr(atpItem.dimensiProfil, DEFAULT_DIMENSI_PROFIL);
-  const sumber = cleanStr(atpItem.sumberBelajar, 'Buku Siswa dan Buku Guru Kurikulum Merdeka Kemendikdasmen, papan tulis, kartu aktivitas, dan benda konkret di lingkungan sekolah.');
-
   const r = hitungRencanaPertemuan(
     atpItem.alokasiJp,
     acuanJadwal?.jpPerMinggu || 0,
@@ -417,6 +422,14 @@ export function buildModulAjarDraftFromAtp({
     jpPertemuan,
     promesSchedule
   );
+  const subMateriRaw = cleanStr(fokusPertemuan || atpItem.subMateri || materi);
+  const subMateri = fokusPertemuan ? subMateriRaw : pickSubMateriForPertemuan(subMateriRaw, r.pertemuanKe, r.jumlahPertemuan);
+  const cp = cleanStr(
+    atpItem.capaianPembelajaran,
+    resolveOfficialCpForAtp({ mapel, kelas, fase, tp, materi, subMateri })
+  );
+  const dimensi = cleanStr(atpItem.dimensiProfil, DEFAULT_DIMENSI_PROFIL);
+  const sumber = cleanStr(atpItem.sumberBelajar, 'Buku Siswa dan Buku Guru Kurikulum Merdeka Kemendikdasmen, papan tulis, kartu aktivitas, dan benda konkret di lingkungan sekolah.');
 
   const judulTopik = formatModulAjarJudul({
     mapel,
@@ -528,7 +541,7 @@ export function buildModulAjarDraftFromAtp({
       penyederhanaan: 'Siswa yang memerlukan dukungan diberikan kartu kata kunci, contoh pengerjaan nomor 1 secara terbimbing, dan pendampingan langkah demi langkah.',
       refleksiGuru: '1. Apakah seluruh langkah pembelajaran dan alokasi waktu berjalan sesuai rencana?\n2. Bagian materi mana yang paling mudah dan paling sulit dipahami peserta didik, serta perbaikan apa yang perlu dilakukan pada pertemuan berikutnya?',
       refleksiMurid: '1. Hal baru apa yang paling menarik yang kamu pelajari hari ini?\n2. Bagian mana yang masih membuatmu bingung dan ingin kamu tanyakan lagi?',
-      bahanBacaan: `Mengenal ${subMateri || materi || 'Materi Pembelajaran'}\n\nDalam kehidupan sehari-hari di lingkungan sekolah maupun rumah, kita sering menjumpai berbagai peristiwa yang berkaitan dengan ${subMateri || materi || 'topik ini'}. Memahami konsep dasarnya secara runtut membantu kita berpikir lebih teliti, mengambil keputusan yang tepat, serta bekerja sama dengan baik bersama teman.\n\nMelalui kegiatan pengamatan dan diskusi hari ini, peserta didik diajak mencermati contoh nyata, menghubungkan sebab dan akibat, lalu merumuskan simpulan berdasarkan bukti yang ditemukan. (Catatan: Gunakan tombol "Susun Lengkap dengan AI" agar bahan bacaan ini diperkaya menjadi stimulus tematik 150-250 kata yang spesifik sesuai materi).`,
+      bahanBacaan: `Mengenal ${subMateri || materi || 'Materi Pembelajaran'}\n\nDalam kehidupan sehari-hari di lingkungan sekolah maupun rumah, kita sering menjumpai berbagai peristiwa yang berkaitan dengan ${subMateri || materi || 'topik ini'}. Memahami konsep dasarnya secara runtut membantu kita berpikir lebih teliti, mengambil keputusan yang tepat, serta bekerja sama dengan baik bersama teman.\n\nMelalui kegiatan pengamatan dan diskusi pada pertemuan ini, peserta didik diajak mencermati contoh nyata, menghubungkan sebab dan akibat, lalu merumuskan simpulan berdasarkan bukti yang ditemukan.`,
       glosarium: `1. ${materi || 'Konsep Utama'}: Gagasan pokok yang dipelajari pada pertemuan ini.\n2. KKTP: Kriteria Ketercapaian Tujuan Pembelajaran sebagai acuan ketuntasan belajar.\n3. Refleksi: Kegiatan meninjau kembali proses dan hasil belajar untuk perbaikan diri.`,
       daftarPustaka: sumber
     }
@@ -581,7 +594,9 @@ export function normalizeModulAjarPayload(raw = {}, fallback = {}) {
     alokasiWaktu: pick('alokasiWaktu', 'Pertemuan 1 dari 1 (2 JP = 70 menit)'),
 
     // I. Identifikasi
-    karakteristik: pick('karakteristik'),
+    karakteristik: cleanStr(raw.karakteristik).length >= 25
+      ? cleanStr(raw.karakteristik)
+      : cleanStr(fallback.karakteristik, cleanStr(raw.karakteristik)),
     capaianPembelajaran: pick('capaianPembelajaran'),
     kompetensiAwal: pick('kompetensiAwal'),
     dimensiProfil: pick('dimensiProfil', DEFAULT_DIMENSI_PROFIL),
@@ -632,6 +647,13 @@ export function normalizeModulAjarPayload(raw = {}, fallback = {}) {
 /**
  * Mem-parse teks rubrik format "Aspek | Skor 4 | Skor 3 | Skor 2 | Skor 1" menjadi array baris tabel.
  */
+function cleanRubrikCell(val) {
+  return cleanStr(val)
+    .replace(/^(?:skor\s*[1-4]\s*(?:\([^)]*\))?\s*[:\-]?\s*)/i, '')
+    .replace(/^(?:sangat\s+baik|baik|cukup|perlu\s+bimbingan)\s*(?:\(skor\s*[1-4]\))?\s*[:\-]\s*/i, '')
+    .trim() || '-';
+}
+
 export function parseRubrikRows(rubrikText) {
   const lines = String(rubrikText || '')
     .split(/\r?\n/)
@@ -640,16 +662,19 @@ export function parseRubrikRows(rubrikText) {
 
   const rows = [];
   for (const line of lines) {
-    const cols = line.split('|').map(c => c.trim());
-    if (cols.length >= 5) {
-      rows.push({
-        aspek: cols[0],
-        skor4: cols[1],
-        skor3: cols[2],
-        skor2: cols[3],
-        skor1: cols[4]
-      });
-    }
+    const trimmedPipe = line.replace(/^\|+/, '').replace(/\|+$/, '').trim();
+    if (!trimmedPipe) continue;
+    const cols = trimmedPipe.split('|').map(c => c.trim());
+    if (cols.length < 5) continue;
+    if (cols.every(c => /^[:\-=\s]+$/.test(c))) continue;
+    if (/^aspek$/i.test(cols[0]) && /skor\s*4|sangat\s+baik/i.test(cols[1])) continue;
+    rows.push({
+      aspek: cleanStr(cols[0], '-'),
+      skor4: cleanRubrikCell(cols[1]),
+      skor3: cleanRubrikCell(cols[2]),
+      skor2: cleanRubrikCell(cols[3]),
+      skor1: cleanRubrikCell(cols[4])
+    });
   }
   return rows;
 }

@@ -1040,27 +1040,43 @@ export function renderAdministrasiPage(container, appState) {
             let judulFinal = '';
             let payloadFinal = null;
             if (!quotaExhausted) {
-              try {
-                const res = await callAiApi('generateModulAjar', {
-                  kelas: selectedKelas,
-                  mapel: dokMapelSel.value,
-                  tahunPelajaran: tp,
-                  semester: filterSemDok,
-                  atpItem: picked,
-                  acuanJadwal: acuanJadwalCache,
-                  promesSchedule: sch,
-                  modelPembelajaran: modelDipilih,
-                  pertemuanKe: ptnKe,
-                  jpPertemuan: slot.jpPertemuan,
-                  ringkasanSebelumnya,
-                  catatanGuru: catatanDipilih
-                });
-                judulFinal = res.data?.judul || '';
-                payloadFinal = res.data?.payload || null;
-                suksesAi += 1;
-              } catch (aiErr) {
-                if (aiErr?.code === 'AI_QUOTA_EXCEEDED' || aiErr?.code === 'AI_KEY_INVALID') {
-                  quotaExhausted = true;
+              if (i > 0) {
+                // Jeda ringan antar-pertemuan agar tidak terkena batas RPM API Gemini
+                await new Promise(resolve => setTimeout(resolve, 2500));
+              }
+              const aiPayload = {
+                kelas: selectedKelas,
+                mapel: dokMapelSel.value,
+                tahunPelajaran: tp,
+                semester: filterSemDok,
+                atpItem: picked,
+                acuanJadwal: acuanJadwalCache,
+                promesSchedule: sch,
+                modelPembelajaran: modelDipilih,
+                pertemuanKe: ptnKe,
+                jpPertemuan: slot.jpPertemuan,
+                ringkasanSebelumnya,
+                catatanGuru: catatanDipilih
+              };
+              for (let attempt = 1; attempt <= 2; attempt++) {
+                try {
+                  const res = await callAiApi('generateModulAjar', aiPayload);
+                  judulFinal = res.data?.judul || '';
+                  payloadFinal = res.data?.payload || null;
+                  suksesAi += 1;
+                  break;
+                } catch (aiErr) {
+                  if (aiErr?.code === 'AI_QUOTA_EXCEEDED' || aiErr?.code === 'AI_KEY_INVALID') {
+                    quotaExhausted = true;
+                    break;
+                  }
+                  if (attempt === 1) {
+                    setAiStatus(
+                      `Server AI sedang sibuk pada Pertemuan ${ptnKe}. Mencoba ulang otomatis dalam 4 detik...`,
+                      'is-warning'
+                    );
+                    await new Promise(resolve => setTimeout(resolve, 4000));
+                  }
                 }
               }
             }

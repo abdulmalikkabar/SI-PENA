@@ -17,27 +17,27 @@ function wrapWithPrintShell(innerHtml) {
 const MODUL_PRINT_CSS = `
     @page { size: A4 portrait; margin: 0; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    html, body { margin: 0; padding: 0; font-family: Arial, sans-serif; font-size: 9.2pt; color: #111; line-height: 1.42; background: #fff; }
+    html, body { margin: 0; padding: 0; font-family: Arial, sans-serif; font-size: 8.8pt; color: #111; line-height: 1.32; background: #fff; }
     .print-page-shell { width: 100%; border-collapse: collapse; border: 0; }
     .print-page-shell > thead > tr > td,
     .print-page-shell > tbody > tr > td,
     .print-page-shell > tfoot > tr > td { border: 0 !important; padding: 0; vertical-align: top; }
-    .print-margin-top { height: 12mm; }
-    .print-margin-bottom { height: 12mm; }
-    .print-page-body { padding: 0 14mm !important; }
-    .meta-bar { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4mm; margin-bottom: 3mm; font-size: 8.8pt; background: #f4f6f9; padding: 2mm 3mm; border: 0.6pt solid #94a3b8; }
-    .sec-h { font-size: 9.3pt; font-weight: 700; color: #16294d; margin: 4mm 0 1.8mm; text-transform: uppercase; letter-spacing: 0.2px; page-break-after: avoid; break-after: avoid; }
-    .tbl { width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 2.5mm; }
-    .tbl th, .tbl td { border: 0.6pt solid #222; padding: 1.8mm 2.5mm; vertical-align: top; text-align: left; overflow-wrap: break-word; word-break: break-word; }
+    .print-margin-top { height: 9mm; }
+    .print-margin-bottom { height: 9mm; }
+    .print-page-body { padding: 0 13mm !important; }
+    .meta-bar { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 3mm; margin-bottom: 2.2mm; font-size: 8.4pt; background: #f4f6f9; padding: 1.6mm 2.6mm; border: 0.6pt solid #94a3b8; }
+    .sec-h { font-size: 9pt; font-weight: 700; color: #16294d; margin: 2.8mm 0 1.2mm; text-transform: uppercase; letter-spacing: 0.2px; page-break-after: avoid; break-after: avoid; }
+    .tbl { width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 2mm; }
+    .tbl th, .tbl td { border: 0.6pt solid #222; padding: 1.3mm 2mm; vertical-align: top; text-align: left; overflow-wrap: break-word; word-break: break-word; }
     .tbl tr { page-break-inside: avoid; break-inside: avoid; }
     .tbl tr.allow-split { page-break-inside: auto; break-inside: auto; }
     .tbl thead th, .tbl tr > th { background: #e8eef7; font-weight: 700; }
-    .tbl-rubrik { font-size: 8.2pt; }
+    .tbl-rubrik { font-size: 8pt; }
     .tbl-rubrik thead th { text-align: center; }
     .lampiran-break { page-break-before: always; break-before: page; }
-    .lampiran-title { font-size: 10.5pt; font-weight: 700; text-align: center; color: #16294d; border-bottom: 1.2pt solid #16294d; padding-bottom: 1.5mm; margin-bottom: 3mm; }
-    .lkpd-id-box { border: 0.6pt solid #222; background: #f8fafc; padding: 2mm 3mm; margin-bottom: 3mm; font-size: 8.8pt; line-height: 1.6; }
-    .reading-box { border: 0.6pt solid #222; padding: 3mm 3.5mm; background: #fff; white-space: pre-line; text-align: justify; line-height: 1.48; font-size: 9pt; }
+    .lampiran-title { font-size: 10pt; font-weight: 700; text-align: center; color: #16294d; border-bottom: 1.2pt solid #16294d; padding-bottom: 1.2mm; margin-bottom: 2.4mm; }
+    .lkpd-id-box { border: 0.6pt solid #222; background: #f8fafc; padding: 1.6mm 2.5mm; margin-bottom: 2.2mm; font-size: 8.4pt; line-height: 1.45; }
+    .reading-box { border: 0.6pt solid #222; padding: 2.2mm 3mm; background: #fff; white-space: pre-line; text-align: justify; line-height: 1.38; font-size: 8.6pt; }
 `;
 function kopSekolahHtml(config = {}, subTitle = '') {
   const kopUrl = resolveKopSuratUrl(config);
