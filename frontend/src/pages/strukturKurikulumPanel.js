@@ -1,5 +1,5 @@
 import { callApi, getSession } from '../lib/api.js';
-import { escapeHtml, iconSvg } from '../lib/ui.js';
+import { escapeHtml, iconSvg, showConfirmDialog } from '../lib/ui.js';
 import { extractDocxFromBuffer } from '../../lib/docxParser.js';
 import {
   parseStrukturKurikulumConfig,
@@ -684,8 +684,15 @@ export function renderStrukturKurikulumPanel(panelSlot, { appState, showBanner }
       });
     });
 
-    panelSlot.querySelector('#sk-btn-reset-default')?.addEventListener('click', () => {
-      if (!window.confirm('Muat ulang tabel dengan Standar Bawaan SD (Permendikbudristek 12/2024 & KKA 13/2025)?')) return;
+    panelSlot.querySelector('#sk-btn-reset-default')?.addEventListener('click', async () => {
+      const okReset = await showConfirmDialog({
+        title: 'Muat Standar Bawaan SD',
+        message: 'Muat ulang tabel dengan Standar Bawaan SD (Permendikbudristek 12/2024 & KKA 13/2025)?',
+        note: 'Perubahan belum disimpan ke database sebelum Anda menekan tombol "Simpan Acuan Kurikulum".',
+        confirmText: 'Muat Standar',
+        tone: 'warning'
+      });
+      if (!okReset.confirmed) return;
       current = parseStrukturKurikulumConfig('');
       meta = {
         namaDokumen: current.namaDokumen,

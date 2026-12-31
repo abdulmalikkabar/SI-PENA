@@ -1,5 +1,5 @@
 import { callApi, getSession } from '../lib/api.js';
-import { escapeHtml, iconSvg, openModal } from '../lib/ui.js';
+import { escapeHtml, iconSvg, openModal, showConfirmDialog } from '../lib/ui.js';
 import { openAiSettingsModal } from '../lib/aiSettingsModal.js';
 import { printAtpOrKktp } from '../print/atpPrint.js';
 import {
@@ -422,7 +422,13 @@ export function renderAtpPanel({
 
     host.querySelectorAll('.btn-atp-del').forEach(btn => {
       btn.addEventListener('click', async () => {
-        if (!window.confirm('Hapus baris ATP ini?')) return;
+        const delConfirm = await showConfirmDialog({
+          title: 'Hapus Baris ATP',
+          message: 'Apakah Anda yakin ingin menghapus baris Tujuan Pembelajaran (ATP) ini?',
+          confirmText: 'Ya, Hapus',
+          tone: 'danger'
+        });
+        if (!delConfirm.confirmed) return;
         try {
           await callApi('deleteAtpItem', { id: btn.dataset.id });
           showBanner('Baris ATP dihapus.', 'is-success');
@@ -626,23 +632,21 @@ export function renderAtpPanel({
 
     host.querySelector('#btn-atp-copy-parallel')?.addEventListener('click', async (e) => {
       if (!parallelClasses.length) return;
-      let srcKelas = parallelClasses[0];
-      if (parallelClasses.length > 1) {
-        const picked = window.prompt(
-          `Pilih kelas paralel sumber untuk disalin ke ${kelas}:\n(${parallelClasses.join(', ')})`,
-          parallelClasses[0]
-        );
-        if (!picked) return;
-        const found = parallelClasses.find(k => k.toLowerCase() === picked.trim().toLowerCase());
-        if (!found) {
-          showBanner(`Kelas "${picked}" tidak ditemukan dalam daftar kelas paralel.`, 'is-warning');
-          return;
-        }
-        srcKelas = found;
-      }
-      if (!window.confirm(`Salin Data ATP ${selectedMapel} (Semester I & II) dari ${srcKelas} ke ${kelas}?\n\nProta & Promes ${kelas} akan otomatis terhitung setelah disalin.`)) {
-        return;
-      }
+      const dlgRes = await showConfirmDialog({
+        title: 'Salin Data ATP dari Kelas Paralel',
+        message: parallelClasses.length === 1
+          ? `Salin Data ATP ${selectedMapel} (Semester I & II) dari ${parallelClasses[0]} ke ${kelas}?`
+          : `Salin Data ATP ${selectedMapel} (Semester I & II) ke ${kelas}?`,
+        selectOptions: parallelClasses.length > 1
+          ? { label: 'Pilih Kelas Paralel Sumber', options: parallelClasses, defaultValue: parallelClasses[0] }
+          : null,
+        note: `Setelah disalin, Prota & Promes untuk ${kelas} akan otomatis terhitung mengikuti jadwal kelas ${kelas}.`,
+        confirmText: 'Salin ATP',
+        cancelText: 'Batal'
+      });
+      if (!dlgRes.confirmed) return;
+      const srcKelas = parallelClasses.length > 1 ? dlgRes.selectedValue : parallelClasses[0];
+
       const btn = e.currentTarget;
       const origHtml = btn.innerHTML;
       btn.disabled = true;

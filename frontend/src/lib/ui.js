@@ -189,3 +189,91 @@ export function formatRoleLabel(role) {
   };
   return map[role] || role || '-';
 }
+
+/**
+ * Dialog konfirmasi modern bergaya SISFO Corporate (<dialog class="carbon-dialog">).
+ * Menggantikan window.confirm / window.prompt bawaan browser.
+ */
+export function showConfirmDialog({
+  title = 'Konfirmasi',
+  message = '',
+  note = '',
+  selectOptions = null,
+  confirmText = 'Lanjutkan',
+  secondaryText = '',
+  cancelText = 'Batal',
+  tone = 'primary'
+} = {}) {
+  return new Promise((resolve) => {
+    const existing = document.getElementById('sipena-confirm-dialog');
+    if (existing) {
+      try { existing.close(); } catch {}
+      existing.remove();
+    }
+
+    const dlg = document.createElement('dialog');
+    dlg.id = 'sipena-confirm-dialog';
+    dlg.className = 'carbon-dialog';
+    dlg.setAttribute('closedby', 'any');
+    dlg.setAttribute('aria-labelledby', 'sipena-cd-title');
+    dlg.style.maxWidth = '480px';
+
+    const confirmBtnClass = tone === 'danger' ? 'btn-danger' : 'btn-primary';
+    const noteClass = tone === 'danger' ? 'is-error' : (tone === 'warning' ? 'is-warning' : 'is-info');
+
+    const selectHtml = selectOptions && Array.isArray(selectOptions.options) && selectOptions.options.length > 0
+      ? `
+        <div class="field" style="margin-top:12px;">
+          <label for="sipena-cd-select">${escapeHtml(selectOptions.label || 'Pilih')}</label>
+          <select id="sipena-cd-select">
+            ${selectOptions.options.map((opt) => {
+              const val = typeof opt === 'string' ? opt : opt.value;
+              const lbl = typeof opt === 'string' ? opt : opt.label;
+              const sel = selectOptions.defaultValue !== undefined && String(val) === String(selectOptions.defaultValue);
+              return `<option value="${escapeHtml(val)}" ${sel ? 'selected' : ''}>${escapeHtml(lbl)}</option>`;
+            }).join('')}
+          </select>
+        </div>
+      `
+      : '';
+
+    dlg.innerHTML = `
+      <div class="carbon-dialog-head">
+        <h1 id="sipena-cd-title">${escapeHtml(title)}</h1>
+        <button type="button" class="btn btn-ghost btn-sm" id="sipena-cd-x" aria-label="Tutup dialog">${iconSvg('close')}</button>
+      </div>
+      <div class="carbon-dialog-body">
+        <p style="margin:0;line-height:1.55;color:var(--ink-primary);font-size:0.9375rem;">${escapeHtml(message).replace(/\n/g, '<br>')}</p>
+        ${selectHtml}
+        ${note ? `<div class="notice-banner ${noteClass}" style="margin-top:12px;margin-bottom:0;"><div>${escapeHtml(note)}</div></div>` : ''}
+      </div>
+      <div class="carbon-dialog-foot" style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;">
+        <button type="button" class="btn btn-ghost" id="sipena-cd-cancel">${escapeHtml(cancelText)}</button>
+        ${secondaryText ? `<button type="button" class="btn btn-secondary" id="sipena-cd-secondary">${escapeHtml(secondaryText)}</button>` : ''}
+        <button type="button" class="btn ${confirmBtnClass}" id="sipena-cd-confirm">${escapeHtml(confirmText)}</button>
+      </div>
+    `;
+
+    document.body.appendChild(dlg);
+
+    let settled = false;
+    const finish = (confirmed, action) => {
+      if (settled) return;
+      settled = true;
+      const selEl = dlg.querySelector('#sipena-cd-select');
+      const selectedValue = selEl ? selEl.value : '';
+      if (dlg.open) dlg.close();
+      dlg.remove();
+      resolve({ confirmed, action, selectedValue });
+    };
+
+    dlg.querySelector('#sipena-cd-x')?.addEventListener('click', () => finish(false, 'cancel'));
+    dlg.querySelector('#sipena-cd-cancel')?.addEventListener('click', () => finish(false, 'cancel'));
+    dlg.querySelector('#sipena-cd-secondary')?.addEventListener('click', () => finish(true, 'secondary'));
+    dlg.querySelector('#sipena-cd-confirm')?.addEventListener('click', () => finish(true, 'confirm'));
+    dlg.addEventListener('close', () => finish(false, 'cancel'));
+
+    openModal(dlg);
+    dlg.querySelector('#sipena-cd-confirm')?.focus();
+  });
+}

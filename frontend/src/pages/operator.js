@@ -1,7 +1,7 @@
 import { callApi } from '../lib/api.js';
 import { callSisfo } from '../lib/sisfo.js';
 import { callMigration } from '../lib/migration.js';
-import { escapeHtml, openModal, iconSvg, announcePolite, formatRoleLabel } from '../lib/ui.js';
+import { escapeHtml, openModal, iconSvg, announcePolite, formatRoleLabel, showConfirmDialog } from '../lib/ui.js';
 import { openAiSettingsModal } from '../lib/aiSettingsModal.js';
 import { setGlobalKopSurat } from '../print/absenPrint.js';
 import { renderStrukturKurikulumPanel } from './strukturKurikulumPanel.js';
@@ -1084,7 +1084,14 @@ export function renderOperatorPage(container, appState) {
     }
 
     if (scope === 'SEMUA_NON_ADMIN') {
-      if (!window.confirm('Yakin ingin mereset PIN seluruh akun Guru & Kepala Sekolah (kecuali Admin)?')) return;
+      const okReset = await showConfirmDialog({
+        title: 'Konfirmasi Reset PIN Massal',
+        message: 'Yakin ingin mereset PIN seluruh akun Guru dan Kepala Sekolah?',
+        note: 'Akun Admin tetap aman dan tidak akan berubah.',
+        confirmText: 'Ya, Reset Semua',
+        tone: 'danger'
+      });
+      if (!okReset.confirmed) return;
     }
 
     const saveBtn = container.querySelector('#bulk-pin-save-btn');

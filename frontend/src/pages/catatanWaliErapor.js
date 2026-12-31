@@ -1,5 +1,5 @@
 import { callApi, getSession } from '../lib/api.js';
-import { escapeHtml, iconSvg, announcePolite } from '../lib/ui.js';
+import { escapeHtml, iconSvg, announcePolite, showConfirmDialog } from '../lib/ui.js';
 import { triggerExcelDownload } from '../lib/eraporExcel.js';
 import { mapelRekap } from '../../lib/rekapMapel.js';
 import {
@@ -277,15 +277,25 @@ export function renderCatatanWaliErapor(host, ctx) {
         const alreadyFilled = rows.filter(r => r.catatanWali.trim().length > 0).length;
         let targets = rows;
         if (alreadyFilled > 0 && alreadyFilled < rows.length) {
-          const onlyEmpty = window.confirm(
-            `Sudah ada ${alreadyFilled} siswa yang memiliki catatan.\n\nKlik OK untuk mengisi siswa yang MASIH KOSONG saja (${rows.length - alreadyFilled} siswa), atau klik Cancel untuk membuat ulang SEMUA siswa (${rows.length} siswa).`
-          );
-          if (onlyEmpty) {
+          const choice = await showConfirmDialog({
+            title: 'Susun Catatan Wali Kelas dengan AI',
+            message: `Sudah ada ${alreadyFilled} siswa yang memiliki catatan. Pilih mode penyusunan yang diinginkan:`,
+            confirmText: `Isi yang Kosong (${rows.length - alreadyFilled})`,
+            secondaryText: `Buat Ulang Semua (${rows.length})`,
+            cancelText: 'Batal'
+          });
+          if (!choice.confirmed) return;
+          if (choice.action === 'confirm') {
             targets = rows.filter(r => !r.catatanWali.trim());
           }
         } else if (alreadyFilled === rows.length) {
-          const overwrite = window.confirm(`Semua ${rows.length} siswa sudah memiliki catatan. Buat ulang seluruh catatan dengan AI?`);
-          if (!overwrite) return;
+          const overwrite = await showConfirmDialog({
+            title: 'Buat Ulang Semua Catatan (AI)',
+            message: `Semua ${rows.length} siswa sudah memiliki catatan. Apakah Anda ingin menyusun ulang seluruh catatan dengan AI?`,
+            confirmText: 'Ya, Buat Ulang Semua',
+            tone: 'warning'
+          });
+          if (!overwrite.confirmed) return;
         }
 
         const CHUNK_SIZE = 10;
@@ -352,17 +362,28 @@ export function renderCatatanWaliErapor(host, ctx) {
     }
 
     if (localAllBtn) {
-      localAllBtn.addEventListener('click', () => {
+      localAllBtn.addEventListener('click', async () => {
         if (!rows.length) return;
         const alreadyFilled = rows.filter(r => r.catatanWali.trim().length > 0).length;
         let targets = rows;
         if (alreadyFilled > 0 && alreadyFilled < rows.length) {
-          const onlyEmpty = window.confirm(
-            `Sudah ada ${alreadyFilled} catatan terisi. Klik OK untuk mengisi yang kosong saja, atau Cancel untuk menimpa semua.`
-          );
-          if (onlyEmpty) targets = rows.filter(r => !r.catatanWali.trim());
+          const choice = await showConfirmDialog({
+            title: 'Isi Draf Catatan Tanpa AI',
+            message: `Sudah ada ${alreadyFilled} catatan terisi. Pilih siswa yang ingin diisi draf otomatis:`,
+            confirmText: `Isi yang Kosong (${rows.length - alreadyFilled})`,
+            secondaryText: `Timpa Semua (${rows.length})`,
+            cancelText: 'Batal'
+          });
+          if (!choice.confirmed) return;
+          if (choice.action === 'confirm') targets = rows.filter(r => !r.catatanWali.trim());
         } else if (alreadyFilled === rows.length) {
-          if (!window.confirm('Timpa seluruh catatan yang sudah ada dengan draf otomatis berbasis nilai?')) return;
+          const ok = await showConfirmDialog({
+            title: 'Timpa Semua Catatan',
+            message: 'Timpa seluruh catatan yang sudah ada dengan draf otomatis berbasis nilai?',
+            confirmText: 'Ya, Timpa Semua',
+            tone: 'warning'
+          });
+          if (!ok.confirmed) return;
         }
 
         targets.forEach((r) => {

@@ -1,5 +1,5 @@
 import { callApi, getSession, invalidateReadCache } from '../lib/api.js';
-import { escapeHtml, openModal, iconSvg, announcePolite } from '../lib/ui.js';
+import { escapeHtml, openModal, iconSvg, announcePolite, showConfirmDialog } from '../lib/ui.js';
 import { openAiSettingsModal } from '../lib/aiSettingsModal.js';
 import { printDokumenPembelajaran, printBundelModulAjar, printJadwalKelas, printInventarisKelas } from '../print/admPrint.js';
 import { renderJadwalPelajaranPanel } from './jadwalPelajaranPanel.js';
@@ -1579,21 +1579,23 @@ export function renderAdministrasiPage(container, appState) {
       const allKls = bootstrap.allKelasList || kelasList;
       const par = allKls.filter(k => k && k !== selectedKelas && curTingkat > 0 && extractTingkatKelas(k) === curTingkat);
       if (!par.length) return;
-      let srcKelas = par[0];
-      if (par.length > 1) {
-        const picked = window.prompt(`Pilih kelas paralel sumber untuk disalin ke ${selectedKelas}:\n(${par.join(', ')})`, par[0]);
-        if (!picked) return;
-        const found = par.find(k => k.toLowerCase() === picked.trim().toLowerCase());
-        if (!found) {
-          showBanner(`Kelas "${picked}" tidak ditemukan dalam daftar kelas paralel.`, 'is-warning');
-          return;
-        }
-        srcKelas = found;
-      }
+
       const scopeLabel = filterMapelDok ? `mapel ${filterMapelDok}` : 'semua mapel yang Anda ampu';
-      if (!window.confirm(`Salin Perangkat Ajar (${scopeLabel}, Semester ${filterSemDok}) dari ${srcKelas} ke ${selectedKelas}?\n\nNama kelas dan identitas guru penyusun otomatis disesuaikan ke ${selectedKelas}.`)) {
-        return;
-      }
+      const dlgRes = await showConfirmDialog({
+        title: 'Salin Perangkat Ajar dari Kelas Paralel',
+        message: par.length === 1
+          ? `Salin Perangkat Ajar (${scopeLabel}, Semester ${filterSemDok}) dari ${par[0]} ke ${selectedKelas}?`
+          : `Salin Perangkat Ajar (${scopeLabel}, Semester ${filterSemDok}) ke ${selectedKelas}?`,
+        selectOptions: par.length > 1
+          ? { label: 'Pilih Kelas Paralel Sumber', options: par, defaultValue: par[0] }
+          : null,
+        note: `Nama kelas dan identitas guru penyusun akan otomatis disesuaikan ke ${selectedKelas}. Dokumen yang sudah ada tidak akan diduplikasi.`,
+        confirmText: 'Salin Perangkat',
+        cancelText: 'Batal'
+      });
+      if (!dlgRes.confirmed) return;
+      const srcKelas = par.length > 1 ? dlgRes.selectedValue : par[0];
+
       const btn = e.currentTarget;
       const origHtml = btn.innerHTML;
       btn.disabled = true;
