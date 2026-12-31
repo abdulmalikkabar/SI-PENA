@@ -132,7 +132,18 @@ export function evaluateEraporRowValidity(nilaiAkhir, trByColMap, tpColumns) {
  */
 export function computeAutoTrForTemplateTps(nilaiAkhirInt, tpColumns, appTpScoresByColLetter) {
   const out = {};
-  if (nilaiAkhirInt === null || nilaiAkhirInt === undefined || !tpColumns || tpColumns.length === 0) {
+  if (
+    nilaiAkhirInt === null ||
+    nilaiAkhirInt === undefined ||
+    nilaiAkhirInt === '' ||
+    !tpColumns ||
+    tpColumns.length === 0
+  ) {
+    return out;
+  }
+
+  const g = Math.round(Number(nilaiAkhirInt));
+  if (!Number.isFinite(g) || g < 1 || g > 100) {
     return out;
   }
 
@@ -141,11 +152,11 @@ export function computeAutoTrForTemplateTps(nilaiAkhirInt, tpColumns, appTpScore
     return {
       colLetter: tp.colLetter,
       idx,
-      score: (sc !== null && sc !== undefined && isFinite(Number(sc))) ? Number(sc) : null
+      score: (sc !== null && sc !== undefined && sc !== '' && isFinite(Number(sc))) ? Number(sc) : null
     };
   });
 
-  if (nilaiAkhirInt === 100) {
+  if (g === 100) {
     const sorted = scored.slice().sort((a, b) =>
       ((b.score !== null ? b.score : -1) - (a.score !== null ? a.score : -1)) || (a.idx - b.idx)
     );
@@ -153,18 +164,41 @@ export function computeAutoTrForTemplateTps(nilaiAkhirInt, tpColumns, appTpScore
     return out;
   }
 
-  const sortedDesc = scored.filter(x => x.score !== null).sort((a,b) => b.score - a.score);
-  if (sortedDesc.length < 2 || sortedDesc[0].score - sortedDesc[sortedDesc.length - 1].score < 1e-9) return out;
-
-  const highest = sortedDesc[0];
-  const lowest = sortedDesc[sortedDesc.length - 1];
-  out[highest.colLetter] = 'T';
-  if (lowest.colLetter !== highest.colLetter) {
-    out[lowest.colLetter] = 'R';
-  } else {
-    const fallbackSecond = scored.find(x => x.colLetter !== highest.colLetter);
-    if (fallbackSecond) out[fallbackSecond.colLetter] = 'R';
+  if (scored.length === 1) {
+    out[scored[0].colLetter] = 'R';
+    return out;
   }
+
+  const withScore = scored.filter(x => x.score !== null);
+  if (withScore.length >= 2) {
+    const sortedDesc = withScore.slice().sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
+    const highest = sortedDesc[0];
+    const lowest = sortedDesc[sortedDesc.length - 1];
+    out[highest.colLetter] = 'T';
+    if (lowest.colLetter !== highest.colLetter) {
+      out[lowest.colLetter] = 'R';
+    } else {
+      const fallbackSecond = scored.find(x => x.colLetter !== highest.colLetter);
+      if (fallbackSecond) out[fallbackSecond.colLetter] = 'R';
+    }
+    return out;
+  }
+
+  if (withScore.length === 1) {
+    const known = withScore[0];
+    const other = scored.find(x => x.colLetter !== known.colLetter);
+    if (known.score >= 70) {
+      out[known.colLetter] = 'T';
+      if (other) out[other.colLetter] = 'R';
+    } else {
+      out[known.colLetter] = 'R';
+      if (other) out[other.colLetter] = 'T';
+    }
+    return out;
+  }
+
+  out[scored[0].colLetter] = 'T';
+  out[scored[scored.length - 1].colLetter] = 'R';
   return out;
 }
 

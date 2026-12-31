@@ -186,17 +186,32 @@ export function renderEraporPage(container, appState) {
 
       const autoTr = computeAutoTrForTemplateTps(nilaiG, parsedTemplate.tpColumns, scoresByCol);
 
-      // Utamakan override T/R dari aplikasi atau nilai T/R yang sudah ada pada template
-      const trByCol = matched && matched.overrideTr !== undefined ? {} : { ...autoTr };
+      // Utamakan override manual guru jika ada; jika tidak, pakai capaian tersimpan yang valid, lalu fallback otomatis dari nilai
+      const hasManualOverride = Boolean(
+        matched && matched.overrideTr && typeof matched.overrideTr === 'object' && Object.keys(matched.overrideTr).length > 0
+      );
+      const savedTrByCol = {};
       parsedTemplate.tpColumns.forEach((tpCol) => {
         const appTpId = appTpIdByColLetter[tpCol.colLetter];
         const savedCode = matched && appTpId && matched.trByTp ? matched.trByTp[appTpId] : '';
-        if (matched?.overrideTr !== undefined && (savedCode === 'T' || savedCode === 'R')) {
-          trByCol[tpCol.colLetter] = savedCode;
-        } else if (!matched && !trByCol[tpCol.colLetter] && tStu.existingTr[tpCol.colLetter]) {
-          trByCol[tpCol.colLetter] = tStu.existingTr[tpCol.colLetter];
+        if (savedCode === 'T' || savedCode === 'R') {
+          savedTrByCol[tpCol.colLetter] = savedCode;
         }
       });
+
+      let trByCol = {};
+      if (hasManualOverride && Object.keys(savedTrByCol).length > 0) {
+        trByCol = { ...savedTrByCol };
+      } else if (
+        Object.keys(savedTrByCol).length > 0 &&
+        evaluateEraporRowValidity(nilaiG, savedTrByCol, parsedTemplate.tpColumns).excelFormulaValid
+      ) {
+        trByCol = { ...savedTrByCol };
+      } else if (nilaiG !== null && nilaiG !== '') {
+        trByCol = { ...autoTr };
+      } else if (!matched && tStu.existingTr) {
+        trByCol = { ...tStu.existingTr };
+      }
 
       return {
         rowNumber: tStu.rowNumber,
@@ -283,7 +298,7 @@ export function renderEraporPage(container, appState) {
               Simpan TP &amp; UUID Template ke Database
             </button>
             <button type="button" id="btn-auto-balance-tr" class="btn btn-tertiary btn-sm">
-              Pulihkan capaian tersimpan
+              Otomatiskan T/R dari Nilai
             </button>
             ${invalidCount > 0 ? `
               <button type="button" id="btn-fill-invalid-tr" class="btn btn-secondary btn-sm">
@@ -400,7 +415,13 @@ export function renderEraporPage(container, appState) {
       inp.addEventListener('change', () => {
         const pidx = Number(inp.dataset.pidx);
         const raw = inp.value.trim();
-        rowPlans[pidx].nilaiG = raw === '' ? null : Math.min(100, Math.max(1, Math.round(Number(raw))));
+        const nextVal = raw === '' ? null : Math.min(100, Math.max(1, Math.round(Number(raw))));
+        rowPlans[pidx].nilaiG = nextVal;
+        if (nextVal !== null && !evaluateEraporRowValidity(nextVal, rowPlans[pidx].trByCol, tpCols).excelFormulaValid) {
+          rowPlans[pidx].trByCol = computeAutoTrForTemplateTps(nextVal, tpCols, rowPlans[pidx].scoresByCol);
+        } else if (nextVal === null) {
+          rowPlans[pidx].trByCol = {};
+        }
         renderFeederPreviewBox(previewContainer);
       });
     });
@@ -420,9 +441,15 @@ export function renderEraporPage(container, appState) {
     previewContainer.querySelector('#btn-print-erapor-box').addEventListener('click', handlePrintFeederA4);
 
     previewContainer.querySelector('#btn-auto-balance-tr').addEventListener('click', () => {
-      matchTemplateWithApp();
+      rowPlans.forEach((rp) => {
+        if (rp.nilaiG === null || rp.nilaiG === '') {
+          rp.trByCol = {};
+        } else {
+          rp.trByCol = computeAutoTrForTemplateTps(rp.nilaiG, tpCols, rp.scoresByCol);
+        }
+      });
       renderFeederPreviewBox(previewContainer);
-      showBanner('Pilihan T/R kembali mengikuti data penilaian tersimpan.', 'is-success');
+      showBanner('Pilihan T/R seluruh siswa telah diisi otomatis berdasarkan nilai.', 'is-success');
     });
 
     const fillInvalidBtn = previewContainer.querySelector('#btn-fill-invalid-tr');
