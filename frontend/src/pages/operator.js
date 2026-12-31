@@ -4,6 +4,7 @@ import { callMigration } from '../lib/migration.js';
 import { escapeHtml, openModal, iconSvg, announcePolite, formatRoleLabel } from '../lib/ui.js';
 import { openAiSettingsModal } from '../lib/aiSettingsModal.js';
 import { setGlobalKopSurat } from '../print/absenPrint.js';
+import { renderStrukturKurikulumPanel } from './strukturKurikulumPanel.js';
 
 function resizeKopImageToDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -112,6 +113,9 @@ export function renderOperatorPage(container, appState) {
       </button>
       <button type="button" role="tab" class="carbon-tab" id="tab-btn-migration" data-tab="migration" aria-selected="false" aria-controls="op-tabpanel">
         6. Migrasi
+      </button>
+      <button type="button" role="tab" class="carbon-tab" id="tab-btn-kurikulum" data-tab="kurikulum" aria-selected="false" aria-controls="op-tabpanel">
+        7. Struktur Kurikulum
       </button>
     </div>
 
@@ -982,6 +986,7 @@ export function renderOperatorPage(container, appState) {
     else if (tabName === 'auth') loadAuthTab(false);
     else if (tabName === 'mapel') renderMapelTab();
     else if (tabName === 'mutasi') loadMutasiTab();
+    else if (tabName === 'kurikulum') renderStrukturKurikulumPanel(panelSlot, { appState, showBanner });
     else if (tabName === 'sisfo' || tabName === 'migration') {
       if (!transferPanels.has(tabName)) transferPanels.set(tabName, createTransferPanel(tabName));
       panelSlot.replaceChildren(transferPanels.get(tabName));

@@ -15,6 +15,17 @@ import {
   normalizeJadwalGrid,
   parseJadwalTabularRows
 } from '../../lib/jadwalEngine.js';
+import {
+  parseStrukturKurikulumConfig,
+  auditJadwalVsStrukturKurikulum
+} from '../../lib/strukturKurikulumEngine.js';
+
+function statusBadgeKurikulum(status, catatan) {
+  if (status === 'SESUAI') return `<span class="tag tag-ok">${escapeHtml(catatan || 'Sesuai')}</span>`;
+  if (status === 'KURANG' || status === 'TIDAK_TERJADWAL') return `<span class="tag tag-warn">${escapeHtml(catatan)}</span>`;
+  if (status === 'LEBIH' || status === 'TIDAK_BERLAKU') return `<span class="tag tag-err">${escapeHtml(catatan)}</span>`;
+  return `<span class="tag tag-info">${escapeHtml(catatan)}</span>`;
+}
 
 function cellTagStyle(kind) {
   if (kind === 'KOKURIKULER') return 'background:var(--status-ok-bg);border-color:var(--status-ok-fg);';
@@ -170,7 +181,11 @@ export function renderJadwalPelajaranPanel({
 
   const draw = () => {
     const rekap = buildJadwalSummary(grid1, kelas, shift1Slots);
-    const std = rekap.standar;
+    const strukturAktif = parseStrukturKurikulumConfig(config?.struktur_kurikulum_json);
+    const auditKurikulum = auditJadwalVsStrukturKurikulum(rekap, strukturAktif);
+    const std = auditKurikulum.hasStandard
+      ? { totalIN: auditKurikulum.totalIN.standar, totalKO: auditKurikulum.totalKO.standar }
+      : rekap.standar;
 
     host.innerHTML = `
       <datalist id="jw-mapel-datalist">
@@ -228,10 +243,70 @@ export function renderJadwalPelajaranPanel({
         </div>
       </div>
 
-      ${rekap.warnings.length > 0 ? `
-        <div class="notice-banner is-warning" style="margin-bottom:16px;">
-          <div><strong>Perhatian Acuan Kurikulum:</strong> ${rekap.warnings.map(w => escapeHtml(w)).join(' ')}</div>
-        </div>
+      ${auditKurikulum.hasStandard ? `
+        <details class="panel" style="margin-bottom:16px;" ${auditKurikulum.summary.isAllSesuai ? '' : 'open'}>
+          <summary style="cursor:pointer;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;list-style:none;">
+            <div>
+              <strong>Validasi Struktur Kurikulum (Kelas ${auditKurikulum.kelasNum})</strong>
+              <span style="font-size:0.8125rem;color:var(--ink-muted);margin-left:6px;">
+                Acuan: ${escapeHtml(auditKurikulum.dasarHukum)} (${auditKurikulum.durasiJpMenit} menit/JP)
+              </span>
+            </div>
+            <div>
+              ${auditKurikulum.summary.isAllSesuai
+                ? '<span class="tag tag-ok">Semua Mapel &amp; Total JP Sesuai</span>'
+                : `<span class="tag tag-warn">${auditKurikulum.summary.tidakSesuaiCount} Mapel / Beban Perlu Penyesuaian</span>`}
+            </div>
+          </summary>
+
+          <div style="margin-top:12px;">
+            <div tabindex="0" role="region" aria-label="Tabel Validasi Struktur Kurikulum per Mata Pelajaran" class="table-wrapper">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Mata Pelajaran</th>
+                    <th scope="col" style="width:96px;">Kategori</th>
+                    <th scope="col" style="text-align:center;width:110px;">Jadwal Aktual</th>
+                    <th scope="col" style="text-align:center;width:110px;">Acuan Kurikulum</th>
+                    <th scope="col" style="text-align:center;width:90px;">Selisih</th>
+                    <th scope="col">Status Validasi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${auditKurikulum.rows.map(r => `
+                    <tr>
+                      <td><strong>${escapeHtml(r.mapel)}</strong></td>
+                      <td><span class="tag">${escapeHtml(r.kategori)}</span></td>
+                      <td class="mono" style="text-align:center;">${r.jpAktual} JP</td>
+                      <td class="mono" style="text-align:center;">${r.jpStandar > 0 ? `${r.jpStandar} JP` : '-'}</td>
+                      <td class="mono" style="text-align:center;">${r.selisih > 0 ? `+${r.selisih}` : r.selisih} JP</td>
+                      <td>${statusBadgeKurikulum(r.status, r.catatan)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+                <tfoot>
+                  <tr style="font-weight:700;background:var(--surface-subtle);">
+                    <td colspan="2">Total Intrakurikuler (IN)</td>
+                    <td class="mono" style="text-align:center;">${auditKurikulum.totalIN.aktual} JP</td>
+                    <td class="mono" style="text-align:center;">${auditKurikulum.totalIN.standar} JP</td>
+                    <td class="mono" style="text-align:center;">${auditKurikulum.totalIN.selisih > 0 ? `+${auditKurikulum.totalIN.selisih}` : auditKurikulum.totalIN.selisih} JP</td>
+                    <td>${statusBadgeKurikulum(auditKurikulum.totalIN.status, auditKurikulum.totalIN.status === 'SESUAI' ? 'Sesuai' : (auditKurikulum.totalIN.selisih < 0 ? `Kurang ${Math.abs(auditKurikulum.totalIN.selisih)} JP` : `Lebih ${auditKurikulum.totalIN.selisih} JP`))}</td>
+                  </tr>
+                  <tr style="font-weight:600;">
+                    <td colspan="2">Total Kokurikuler (Ko)</td>
+                    <td class="mono" style="text-align:center;">${auditKurikulum.totalKO.aktual} JP</td>
+                    <td class="mono" style="text-align:center;">${auditKurikulum.totalKO.standar} JP</td>
+                    <td class="mono" style="text-align:center;">${auditKurikulum.totalKO.selisih > 0 ? `+${auditKurikulum.totalKO.selisih}` : auditKurikulum.totalKO.selisih} JP</td>
+                    <td>${statusBadgeKurikulum(auditKurikulum.totalKO.status, auditKurikulum.totalKO.status === 'SESUAI' ? 'Sesuai' : (auditKurikulum.totalKO.selisih < 0 ? `Kurang ${Math.abs(auditKurikulum.totalKO.selisih)} JP` : `Lebih ${auditKurikulum.totalKO.selisih} JP`))}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <p class="field-hint" style="margin-top:8px;">
+              Operator sekolah dapat memperbarui acuan ini lewat <strong>Panel Operator -&gt; 7. Struktur Kurikulum</strong> (termasuk unggah surat/Juknis PDF/Word dengan Pindai AI).
+            </p>
+          </div>
+        </details>
       ` : ''}
 
       <h3 class="section-title" style="margin-bottom:8px;">Shift I (Pagi) - Acuan Perhitungan JJM</h3>

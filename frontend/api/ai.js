@@ -1,5 +1,6 @@
 import { promptTpEsensial, validasiPilihan } from '../lib/tpEsensial.js';
 import { buildPromptCatatanWali } from '../lib/catatanWaliEngine.js';
+import { normalizeStrukturKurikulum } from '../lib/strukturKurikulumEngine.js';
 import { requireAuth } from '../lib/hybrid/authKalender.js';
 import { ApiError } from '../lib/hybrid/db.js';
 import { resolveActiveGeminiKey } from '../lib/hybrid/aiKeyStore.js';
@@ -402,6 +403,54 @@ export default async function aiHandler(req, res) {
         return fail(422, 'AI_EMPTY', 'AI belum mengembalikan catatan wali kelas yang valid. Silakan coba lagi.');
       }
       return ok({ model, items: cleaned }, `Catatan Wali Kelas AI selesai dibuat untuk ${cleaned.length} siswa (${model}).`);
+    }
+
+    if (action === 'extractStrukturKurikulum') {
+      if (user.role !== 'ADMIN') {
+        throw new ApiError('FORBIDDEN: Hanya Operator (ADMIN) yang dapat memindai Juknis Struktur Kurikulum.', 'FORBIDDEN', 403);
+      }
+      const textContent = String(body.textContent || '').trim().slice(0, 60000);
+      const base64Data = String(body.base64Data || '').replace(/^data:[^;]+;base64,/, '').trim();
+      const mimeType = String(body.mimeType || '').trim();
+      const tahunPelajaran = String(body.tahunPelajaran || '2026/2027').trim();
+
+      if (!textContent && !base64Data) {
+        return fail(400, 'INVALID_INPUT', 'Teks atau berkas Juknis Struktur Kurikulum wajib dikirim.');
+      }
+      if (base64Data && base64Data.length > 5_500_000) {
+        return fail(413, 'TOO_LARGE', 'Ukuran berkas melebihi batas 4 MB untuk pemindaian AI.');
+      }
+
+      const prompt = [
+        'Anda adalah asisten ekstraksi Struktur Kurikulum Sekolah Dasar (SD/MI) Indonesia dari dokumen resmi (Permendikbudristek / Permendikdasmen / Juknis Dinas Pendidikan).',
+        'Ekstrak struktur beban belajar per minggu (JP/minggu) untuk Kelas 1, 2, 3, 4, 5, dan 6 dari dokumen berikut menjadi JSON murni.',
+        'Aturan penting:',
+        '1. Jika dokumen hanya menampilkan JP per tahun (misalnya 180 JP/tahun untuk 36 minggu, atau 160 JP/tahun untuk Kelas 6 yang 32 minggu), konversi ke JP per minggu (bilangan bulat, contoh 180/36 = 5 JP/minggu).',
+        '2. Pisahkan total JP Intrakurikuler per minggu (totalIN) dan total JP Kokurikuler / P5 per minggu (totalKO) untuk setiap tingkat kelas 1 s.d. 6.',
+        '3. Gunakan nama mata pelajaran standar SD Indonesia: Pendidikan Agama Islam, Pendidikan Pancasila, Bahasa Indonesia, Matematika, IPAS, PJOK, Seni Budaya, Bahasa Inggris, Koding dan Kecerdasan Artifisial, Budaya Alam Minangkabau, Pendidikan Al-Qur\'an (atau nama mulok lain sesuai surat).',
+        '4. Kategori mapel HANYA salah satu dari: "WAJIB", "PILIHAN", atau "MULOK".',
+        '5. Jangan gunakan tanda baca em-dash (—).',
+        `Tahun pelajaran konteks: ${tahunPelajaran}.`,
+        'Kembalikan HANYA objek JSON murni dengan struktur:',
+        '{"namaDokumen":"...","nomorSurat":"...","tahunBerlaku":"2026/2027","durasiJpMenit":35,"catatan":"...","tingkat":{"1":{"totalIN":26,"totalKO":6,"mapel":[{"mapel":"Matematika","kategori":"WAJIB","jp":4}]},"2":{...},"3":{...},"4":{...},"5":{...},"6":{...}}}'
+      ].join('\n');
+
+      const parts = [{ text: prompt }];
+      if (textContent) {
+        parts.push({ text: `ISI DOKUMEN STRUKTUR KURIKULUM:\n${textContent}` });
+      } else {
+        parts.push({ inlineData: { mimeType: mimeType || 'application/pdf', data: base64Data } });
+      }
+
+      const { model, data } = await callGeminiJson(parts, apiKey, 6144, 26000, resolved.source);
+      if (!data || typeof data !== 'object') {
+        return fail(422, 'AI_EMPTY', 'AI belum menemukan tabel Struktur Kurikulum SD yang valid pada berkas ini.');
+      }
+      const struktur = normalizeStrukturKurikulum(data);
+      return ok(
+        { model, struktur },
+        `Struktur Kurikulum SD selesai dipindai oleh AI (${model}). Periksa angka JP Kelas 1-6 sebelum disimpan.`
+      );
     }
 
     return fail(400, 'UNKNOWN_ACTION', `Action AI tidak dikenal: "${action}".`);
