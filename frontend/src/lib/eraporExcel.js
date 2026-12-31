@@ -366,61 +366,156 @@ export async function parseEraporTemplate(arrayBuffer) {
   };
 }
 
+function colLetterToNum(colStr) {
+  let n = 0;
+  const s = String(colStr || '').toUpperCase();
+  for (let i = 0; i < s.length; i++) {
+    n = n * 26 + (s.charCodeAt(i) - 64);
+  }
+  return n;
+}
+
+function escapeXmlText(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function buildPatchedCellXml(ref, styleAttr, value, kind) {
+  if (value === null || value === undefined || value === '') {
+    return `<c r="${ref}"${styleAttr}/>`;
+  }
+  if (kind === 'number') {
+    return `<c r="${ref}"${styleAttr}><v>${value}</v></c>`;
+  }
+  return `<c r="${ref}"${styleAttr} t="inlineStr"><is><t>${escapeXmlText(value)}</t></is></c>`;
+}
+
+function upsertCellInRowXml(rowXml, ref, value, kind) {
+  const cellRe = new RegExp(`<c\\s+r="${ref}"([^>]*?)(?:\\/>|>([\\s\\S]*?)<\\/c>)`);
+  const match = rowXml.match(cellRe);
+  if (match) {
+    const attrs = match[1] || '';
+    const inner = match[2] || '';
+    if (/<f[\s>]/i.test(inner)) {
+      throw new Error(`Proteksi keamanan: Sel ${ref} berisi rumus dan batal ditimpa.`);
+    }
+    const styleMatch = attrs.match(/\s+s="\d+"/);
+    const styleAttr = styleMatch ? styleMatch[0] : '';
+    const replacement = buildPatchedCellXml(ref, styleAttr, value, kind);
+    return rowXml.replace(cellRe, replacement);
+  }
+
+  const targetCol = colLetterToNum(ref.replace(/\d+$/, ''));
+  const newCell = buildPatchedCellXml(ref, '', value, kind);
+  const allCellsRe = /<c\s+r="([A-Z]+)\d+"[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g;
+  let m;
+  while ((m = allCellsRe.exec(rowXml)) !== null) {
+    if (colLetterToNum(m[1]) > targetCol) {
+      return rowXml.slice(0, m.index) + newCell + rowXml.slice(m.index);
+    }
+  }
+  return rowXml.replace(/<\/row>$/, `${newCell}</row>`);
+}
+
+function updateCachedFormulaCellsInRow(rowXml, rowNum, nilaiG, trByCol, tpColumns) {
+  const hasG = nilaiG !== null && nilaiG !== undefined && nilaiG !== '';
+  const ev = evaluateEraporRowValidity(hasG ? nilaiG : null, trByCol, tpColumns);
+  const validText = !hasG ? '' : (ev.excelFormulaValid ? 'Valid' : 'Tidak Valid');
+
+  return rowXml.replace(/<c\s+r="([A-Z]+)(\d+)"([^>]*)>([\s\S]*?)<\/c>/g, (full, col, rNum, attrs, inner) => {
+    if (Number(rNum) !== rowNum || !/<f[\s>]/i.test(inner)) return full;
+    const fMatch = inner.match(/<f(?:\s[^>]*)?>([\s\S]*?)<\/f>/i);
+    if (!fMatch) return full;
+    const formulaTag = fMatch[0];
+    const formulaText = fMatch[1] || '';
+
+    const cleanAttrs = attrs.replace(/\s+t="[^"]*"/g, '');
+    if (/COUNTIF\([^)]*,\s*(?:"|&quot;)R(?:"|&quot;)\s*\)/i.test(formulaText)) {
+      return `<c r="${col}${rNum}"${cleanAttrs}>${formulaTag}<v>${ev.jmlR}</v></c>`;
+    }
+    if (/COUNTIF\([^)]*,\s*(?:"|&quot;)T(?:"|&quot;)\s*\)/i.test(formulaText)) {
+      return `<c r="${col}${rNum}"${cleanAttrs}>${formulaTag}<v>${ev.jmlT}</v></c>`;
+    }
+    if (new RegExp(`IF\\(G${rowNum}=`, 'i').test(formulaText)) {
+      return `<c r="${col}${rNum}"${cleanAttrs} t="str">${formulaTag}<v>${escapeXmlText(validText)}</v></c>`;
+    }
+    return full;
+  });
+}
+
 /**
- * Menyuntikkan nilai bulat G7:G[n] dan pilihan "T"/"R" H7:[KolTP][n] ke salinan persis ArrayBuffer asli.
- * Sel meta, kolom tersembunyi B/C/D, baris 4/5/6, rumus kolom J/K/L, dan proteksi sheet TIDAK disentuh.
+ * Menyuntikkan nilai bulat G7:G[n] dan pilihan "T"/"R" H7:[KolTP][n] langsung ke XML
+ * template asli via JSZip tanpa mengubah layout, kolom tersembunyi B/C/D, proteksi sheet,
+ * lebar kolom, gaya sel, validasi data, maupun rumus kolom J/K/L.
  */
 export async function injectEraporTemplate(originalArrayBuffer, rowsToInject, tpColumns) {
   if (!originalArrayBuffer) {
     throw new Error('Template asli e-Rapor tidak ditemukan di memori. Silakan unggah ulang berkas template.');
   }
 
-  const excelMod = await import('exceljs');
-  const ExcelJS = excelMod.default || excelMod;
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(originalArrayBuffer);
+  const zipMod = await import('jszip');
+  const JSZip = zipMod.default || zipMod;
+  const zip = await JSZip.loadAsync(originalArrayBuffer);
 
-  const ws = workbook.getWorksheet('Worksheet') || workbook.worksheets[0];
-  if (!ws) {
-    throw new Error('Sheet "Worksheet" tidak ditemukan saat proses injeksi.');
+  const sheetPath = zip.file('xl/worksheets/sheet1.xml')
+    ? 'xl/worksheets/sheet1.xml'
+    : Object.keys(zip.files).find((p) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(p));
+  if (!sheetPath || !zip.file(sheetPath)) {
+    throw new Error('Lembar kerja XML tidak ditemukan di dalam template e-Rapor.');
   }
 
+  let sheetXml = await zip.file(sheetPath).async('string');
   let injectedRows = 0;
   let skippedRows = 0;
 
-  (rowsToInject || []).forEach((item) => {
+  for (const item of rowsToInject || []) {
     const r = Number(item.rowNumber);
-    if (!r || r < 7) return;
+    if (!r || r < 7) continue;
 
-    const cellG = ws.getCell(r, 7);
-    if (isFormulaCell(cellG)) {
-      throw new Error(`Proteksi keamanan: Sel G${r} berisi rumus dan batal ditimpa.`);
-    }
+    const rowRe = new RegExp(`<row\\s+r="${r}"[^>]*>[\\s\\S]*?<\\/row>`);
+    const rowMatch = sheetXml.match(rowRe);
+    if (!rowMatch) continue;
 
-    if (item.nilaiG !== null && item.nilaiG !== undefined && item.nilaiG !== '') {
-      const valInt = Math.min(100, Math.max(1, Math.round(Number(item.nilaiG))));
-      cellG.value = valInt;
-      injectedRows++;
-    } else {
-      cellG.value = null;
-      skippedRows++;
-    }
+    let rowXml = rowMatch[0];
+    const hasG = item.nilaiG !== null && item.nilaiG !== undefined && item.nilaiG !== '';
+    const valInt = hasG ? Math.min(100, Math.max(1, Math.round(Number(item.nilaiG)))) : null;
+    if (hasG) injectedRows++;
+    else skippedRows++;
 
-    (tpColumns || []).forEach((tp) => {
-      const cellTp = ws.getCell(r, tp.colNumber);
-      if (isFormulaCell(cellTp)) return;
+    rowXml = upsertCellInRowXml(rowXml, `G${r}`, valInt, 'number');
+
+    const normalizedTr = {};
+    for (const tp of tpColumns || []) {
+      const ref = `${tp.colLetter}${r}`;
       const tr = String((item.trByCol && item.trByCol[tp.colLetter]) || '').trim().toUpperCase();
-      cellTp.value = (tr === 'T' || tr === 'R') ? tr : null;
-    });
-  });
+      const val = (tr === 'T' || tr === 'R') ? tr : '';
+      if (val) normalizedTr[tp.colLetter] = val;
+      rowXml = upsertCellInRowXml(rowXml, ref, val, 'string');
+    }
 
-  if (workbook.calcProperties) {
-    workbook.calcProperties.fullCalcOnLoad = true;
-  } else {
-    workbook.calcProperties = { fullCalcOnLoad: true };
+    rowXml = updateCachedFormulaCellsInRow(rowXml, r, valInt, normalizedTr, tpColumns);
+    sheetXml = sheetXml.replace(rowRe, () => rowXml);
   }
 
-  const outBuffer = await workbook.xlsx.writeBuffer();
+  zip.file(sheetPath, sheetXml);
+
+  // Pastikan Excel menghitung ulang rumus saat file dibuka bila diperlukan
+  if (zip.file('xl/workbook.xml')) {
+    let wbXml = await zip.file('xl/workbook.xml').async('string');
+    if (/<calcPr\b[^>]*>/i.test(wbXml)) {
+      wbXml = wbXml.replace(/<calcPr\b([^>]*?)\/?>/i, (m, attrs) => {
+        const cleaned = attrs.replace(/\s+fullCalcOnLoad="[^"]*"/g, '');
+        return `<calcPr${cleaned} fullCalcOnLoad="1"/>`;
+      });
+    } else if (wbXml.includes('</workbook>')) {
+      wbXml = wbXml.replace('</workbook>', '<calcPr fullCalcOnLoad="1"/></workbook>');
+    }
+    zip.file('xl/workbook.xml', wbXml);
+  }
+
+  const outBuffer = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
   return {
     buffer: outBuffer,
     injectedRows,
