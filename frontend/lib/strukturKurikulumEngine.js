@@ -5,100 +5,106 @@ export const DEFAULT_STRUKTUR_KURIKULUM_SD = Object.freeze({
   nomorSurat: 'Permendikbudristek No. 12/2024 & Permendikdasmen No. 13/2025',
   tahunBerlaku: '2026/2027',
   durasiJpMenit: 35,
-  catatan: 'Acuan JP/minggu intrakurikuler, pilihan KKA (Kelas 5-6), muatan lokal, dan kokurikuler SD.',
+  catatan: 'Acuan beban belajar intrakurikuler, kokurikuler, pilihan KKA (Kelas 5-6), dan muatan lokal SD.',
   tingkat: {
     '1': {
+      mingguPerTahun: 36,
       totalIN: 26,
       totalKO: 6,
       mapel: [
-        { mapel: 'Pendidikan Agama Islam', kategori: 'WAJIB', jp: 3 },
-        { mapel: 'Pendidikan Pancasila', kategori: 'WAJIB', jp: 4 },
-        { mapel: 'Bahasa Indonesia', kategori: 'WAJIB', jp: 6 },
-        { mapel: 'Matematika', kategori: 'WAJIB', jp: 4 },
-        { mapel: 'PJOK', kategori: 'WAJIB', jp: 3 },
-        { mapel: 'Seni Budaya', kategori: 'WAJIB', jp: 3 },
-        { mapel: 'Budaya Alam Minangkabau', kategori: 'MULOK', jp: 2 },
-        { mapel: "Pendidikan Al-Qur'an", kategori: 'MULOK', jp: 1 }
+        { mapel: 'Pendidikan Agama Islam', kategori: 'WAJIB', jp: 3, jpKo: 1 },
+        { mapel: 'Pendidikan Pancasila', kategori: 'WAJIB', jp: 4, jpKo: 1 },
+        { mapel: 'Bahasa Indonesia', kategori: 'WAJIB', jp: 7, jpKo: 1 },
+        { mapel: 'Matematika', kategori: 'WAJIB', jp: 4, jpKo: 1 },
+        { mapel: 'PJOK', kategori: 'WAJIB', jp: 3, jpKo: 1 },
+        { mapel: 'Seni Budaya', kategori: 'WAJIB', jp: 3, jpKo: 1 },
+        { mapel: 'Budaya Alam Minangkabau', kategori: 'MULOK', jp: 1, jpKo: 0 },
+        { mapel: "Pendidikan Al-Qur'an", kategori: 'MULOK', jp: 1, jpKo: 0 }
       ]
     },
     '2': {
+      mingguPerTahun: 36,
       totalIN: 28,
       totalKO: 6,
       mapel: [
-        { mapel: 'Pendidikan Agama Islam', kategori: 'WAJIB', jp: 3 },
-        { mapel: 'Pendidikan Pancasila', kategori: 'WAJIB', jp: 4 },
-        { mapel: 'Bahasa Indonesia', kategori: 'WAJIB', jp: 7 },
-        { mapel: 'Matematika', kategori: 'WAJIB', jp: 5 },
-        { mapel: 'PJOK', kategori: 'WAJIB', jp: 3 },
-        { mapel: 'Seni Budaya', kategori: 'WAJIB', jp: 3 },
-        { mapel: 'Budaya Alam Minangkabau', kategori: 'MULOK', jp: 2 },
-        { mapel: "Pendidikan Al-Qur'an", kategori: 'MULOK', jp: 1 }
+        { mapel: 'Pendidikan Agama Islam', kategori: 'WAJIB', jp: 3, jpKo: 1 },
+        { mapel: 'Pendidikan Pancasila', kategori: 'WAJIB', jp: 4, jpKo: 1 },
+        { mapel: 'Bahasa Indonesia', kategori: 'WAJIB', jp: 8, jpKo: 1 },
+        { mapel: 'Matematika', kategori: 'WAJIB', jp: 5, jpKo: 1 },
+        { mapel: 'PJOK', kategori: 'WAJIB', jp: 3, jpKo: 1 },
+        { mapel: 'Seni Budaya', kategori: 'WAJIB', jp: 3, jpKo: 1 },
+        { mapel: 'Budaya Alam Minangkabau', kategori: 'MULOK', jp: 1, jpKo: 0 },
+        { mapel: "Pendidikan Al-Qur'an", kategori: 'MULOK', jp: 1, jpKo: 0 }
       ]
     },
     '3': {
+      mingguPerTahun: 36,
       totalIN: 33,
       totalKO: 7,
       mapel: [
-        { mapel: 'Pendidikan Agama Islam', kategori: 'WAJIB', jp: 3 },
-        { mapel: 'Pendidikan Pancasila', kategori: 'WAJIB', jp: 4 },
-        { mapel: 'Bahasa Indonesia', kategori: 'WAJIB', jp: 6 },
-        { mapel: 'Matematika', kategori: 'WAJIB', jp: 5 },
-        { mapel: 'IPAS', kategori: 'WAJIB', jp: 5 },
-        { mapel: 'PJOK', kategori: 'WAJIB', jp: 3 },
-        { mapel: 'Seni Budaya', kategori: 'WAJIB', jp: 3 },
-        { mapel: 'Bahasa Inggris', kategori: 'WAJIB', jp: 2 },
-        { mapel: 'Budaya Alam Minangkabau', kategori: 'MULOK', jp: 1 },
-        { mapel: "Pendidikan Al-Qur'an", kategori: 'MULOK', jp: 1 }
+        { mapel: 'Pendidikan Agama Islam', kategori: 'WAJIB', jp: 3, jpKo: 1 },
+        { mapel: 'Pendidikan Pancasila', kategori: 'WAJIB', jp: 4, jpKo: 1 },
+        { mapel: 'Bahasa Indonesia', kategori: 'WAJIB', jp: 6, jpKo: 1 },
+        { mapel: 'Matematika', kategori: 'WAJIB', jp: 5, jpKo: 1 },
+        { mapel: 'IPAS', kategori: 'WAJIB', jp: 5, jpKo: 1 },
+        { mapel: 'PJOK', kategori: 'WAJIB', jp: 3, jpKo: 1 },
+        { mapel: 'Seni Budaya', kategori: 'WAJIB', jp: 3, jpKo: 1 },
+        { mapel: 'Bahasa Inggris', kategori: 'WAJIB', jp: 2, jpKo: 0 },
+        { mapel: 'Budaya Alam Minangkabau', kategori: 'MULOK', jp: 1, jpKo: 0 },
+        { mapel: "Pendidikan Al-Qur'an", kategori: 'MULOK', jp: 1, jpKo: 0 }
       ]
     },
     '4': {
+      mingguPerTahun: 36,
       totalIN: 33,
       totalKO: 7,
       mapel: [
-        { mapel: 'Pendidikan Agama Islam', kategori: 'WAJIB', jp: 3 },
-        { mapel: 'Pendidikan Pancasila', kategori: 'WAJIB', jp: 4 },
-        { mapel: 'Bahasa Indonesia', kategori: 'WAJIB', jp: 6 },
-        { mapel: 'Matematika', kategori: 'WAJIB', jp: 5 },
-        { mapel: 'IPAS', kategori: 'WAJIB', jp: 5 },
-        { mapel: 'PJOK', kategori: 'WAJIB', jp: 3 },
-        { mapel: 'Seni Budaya', kategori: 'WAJIB', jp: 3 },
-        { mapel: 'Bahasa Inggris', kategori: 'WAJIB', jp: 2 },
-        { mapel: 'Budaya Alam Minangkabau', kategori: 'MULOK', jp: 1 },
-        { mapel: "Pendidikan Al-Qur'an", kategori: 'MULOK', jp: 1 }
+        { mapel: 'Pendidikan Agama Islam', kategori: 'WAJIB', jp: 3, jpKo: 1 },
+        { mapel: 'Pendidikan Pancasila', kategori: 'WAJIB', jp: 4, jpKo: 1 },
+        { mapel: 'Bahasa Indonesia', kategori: 'WAJIB', jp: 6, jpKo: 1 },
+        { mapel: 'Matematika', kategori: 'WAJIB', jp: 5, jpKo: 1 },
+        { mapel: 'IPAS', kategori: 'WAJIB', jp: 5, jpKo: 1 },
+        { mapel: 'PJOK', kategori: 'WAJIB', jp: 3, jpKo: 1 },
+        { mapel: 'Seni Budaya', kategori: 'WAJIB', jp: 3, jpKo: 1 },
+        { mapel: 'Bahasa Inggris', kategori: 'WAJIB', jp: 2, jpKo: 0 },
+        { mapel: 'Budaya Alam Minangkabau', kategori: 'MULOK', jp: 1, jpKo: 0 },
+        { mapel: "Pendidikan Al-Qur'an", kategori: 'MULOK', jp: 1, jpKo: 0 }
       ]
     },
     '5': {
+      mingguPerTahun: 36,
       totalIN: 35,
       totalKO: 7,
       mapel: [
-        { mapel: 'Pendidikan Agama Islam', kategori: 'WAJIB', jp: 3 },
-        { mapel: 'Pendidikan Pancasila', kategori: 'WAJIB', jp: 4 },
-        { mapel: 'Bahasa Indonesia', kategori: 'WAJIB', jp: 6 },
-        { mapel: 'Matematika', kategori: 'WAJIB', jp: 5 },
-        { mapel: 'IPAS', kategori: 'WAJIB', jp: 5 },
-        { mapel: 'PJOK', kategori: 'WAJIB', jp: 3 },
-        { mapel: 'Seni Budaya', kategori: 'WAJIB', jp: 3 },
-        { mapel: 'Bahasa Inggris', kategori: 'WAJIB', jp: 2 },
-        { mapel: 'Koding dan Kecerdasan Artifisial', kategori: 'PILIHAN', jp: 2 },
-        { mapel: 'Budaya Alam Minangkabau', kategori: 'MULOK', jp: 1 },
-        { mapel: "Pendidikan Al-Qur'an", kategori: 'MULOK', jp: 1 }
+        { mapel: 'Pendidikan Agama Islam', kategori: 'WAJIB', jp: 3, jpKo: 1 },
+        { mapel: 'Pendidikan Pancasila', kategori: 'WAJIB', jp: 4, jpKo: 1 },
+        { mapel: 'Bahasa Indonesia', kategori: 'WAJIB', jp: 6, jpKo: 1 },
+        { mapel: 'Matematika', kategori: 'WAJIB', jp: 5, jpKo: 1 },
+        { mapel: 'IPAS', kategori: 'WAJIB', jp: 5, jpKo: 1 },
+        { mapel: 'PJOK', kategori: 'WAJIB', jp: 3, jpKo: 1 },
+        { mapel: 'Seni Budaya', kategori: 'WAJIB', jp: 3, jpKo: 1 },
+        { mapel: 'Bahasa Inggris', kategori: 'WAJIB', jp: 2, jpKo: 0 },
+        { mapel: 'Koding dan Kecerdasan Artifisial', kategori: 'PILIHAN', jp: 2, jpKo: 0 },
+        { mapel: 'Budaya Alam Minangkabau', kategori: 'MULOK', jp: 1, jpKo: 0 },
+        { mapel: "Pendidikan Al-Qur'an", kategori: 'MULOK', jp: 1, jpKo: 0 }
       ]
     },
     '6': {
+      mingguPerTahun: 32,
       totalIN: 35,
       totalKO: 7,
       mapel: [
-        { mapel: 'Pendidikan Agama Islam', kategori: 'WAJIB', jp: 3 },
-        { mapel: 'Pendidikan Pancasila', kategori: 'WAJIB', jp: 4 },
-        { mapel: 'Bahasa Indonesia', kategori: 'WAJIB', jp: 6 },
-        { mapel: 'Matematika', kategori: 'WAJIB', jp: 5 },
-        { mapel: 'IPAS', kategori: 'WAJIB', jp: 5 },
-        { mapel: 'PJOK', kategori: 'WAJIB', jp: 3 },
-        { mapel: 'Seni Budaya', kategori: 'WAJIB', jp: 3 },
-        { mapel: 'Bahasa Inggris', kategori: 'WAJIB', jp: 2 },
-        { mapel: 'Koding dan Kecerdasan Artifisial', kategori: 'PILIHAN', jp: 2 },
-        { mapel: 'Budaya Alam Minangkabau', kategori: 'MULOK', jp: 1 },
-        { mapel: "Pendidikan Al-Qur'an", kategori: 'MULOK', jp: 1 }
+        { mapel: 'Pendidikan Agama Islam', kategori: 'WAJIB', jp: 3, jpKo: 1 },
+        { mapel: 'Pendidikan Pancasila', kategori: 'WAJIB', jp: 4, jpKo: 1 },
+        { mapel: 'Bahasa Indonesia', kategori: 'WAJIB', jp: 6, jpKo: 1 },
+        { mapel: 'Matematika', kategori: 'WAJIB', jp: 5, jpKo: 1 },
+        { mapel: 'IPAS', kategori: 'WAJIB', jp: 5, jpKo: 1 },
+        { mapel: 'PJOK', kategori: 'WAJIB', jp: 3, jpKo: 1 },
+        { mapel: 'Seni Budaya', kategori: 'WAJIB', jp: 3, jpKo: 1 },
+        { mapel: 'Bahasa Inggris', kategori: 'WAJIB', jp: 2, jpKo: 0 },
+        { mapel: 'Koding dan Kecerdasan Artifisial', kategori: 'PILIHAN', jp: 2, jpKo: 0 },
+        { mapel: 'Budaya Alam Minangkabau', kategori: 'MULOK', jp: 1, jpKo: 0 },
+        { mapel: "Pendidikan Al-Qur'an", kategori: 'MULOK', jp: 1, jpKo: 0 }
       ]
     }
   }
@@ -153,6 +159,7 @@ export function normalizeStrukturKurikulum(raw) {
     const defT = base.tingkat[kStr];
     const inT = srcTingkat[kStr] || srcTingkat[k] || null;
     const rawMapel = Array.isArray(inT?.mapel) ? inT.mapel : defT.mapel;
+    const defaultKoByKey = new Map(defT.mapel.map(m => [normMapelKey(m.mapel), Number(m.jpKo || 0)]));
 
     const dedup = new Map();
     for (const item of rawMapel) {
@@ -162,23 +169,34 @@ export function normalizeStrukturKurikulum(raw) {
       const jp = Math.max(0, Math.min(20, Math.round(Number(item.jp ?? item.jjm ?? 0) || 0)));
       const kategori = normalizeKategori(item.kategori, nama);
       const key = normMapelKey(nama);
+      const rawKo = item.jpKo ?? item.ko ?? item.kokurikuler;
+      const jpKo = rawKo !== undefined && rawKo !== null && rawKo !== ''
+        ? Math.max(0, Math.min(10, Math.round(Number(rawKo) || 0)))
+        : (defaultKoByKey.has(key) ? defaultKoByKey.get(key) : 0);
+
       if (dedup.has(key)) {
         dedup.get(key).jp += jp;
+        dedup.get(key).jpKo += jpKo;
       } else {
-        dedup.set(key, { mapel: nama, kategori, jp });
+        dedup.set(key, { mapel: nama, kategori, jp, jpKo });
       }
     }
 
-    const mapelList = Array.from(dedup.values()).filter(m => m.jp > 0);
-    const sumMapel = mapelList.reduce((acc, m) => acc + m.jp, 0);
+    const mapelList = Array.from(dedup.values()).filter(m => m.jp > 0 || m.jpKo > 0);
+    const sumMapelIn = mapelList.reduce((acc, m) => acc + m.jp, 0);
+    const sumMapelKo = mapelList.reduce((acc, m) => acc + m.jpKo, 0);
+    const mingguPerTahun = Number.isFinite(Number(inT?.mingguPerTahun)) && Number(inT.mingguPerTahun) >= 16
+      ? Math.min(48, Math.round(Number(inT.mingguPerTahun)))
+      : defT.mingguPerTahun;
     const totalIN = Number.isFinite(Number(inT?.totalIN)) && Number(inT.totalIN) > 0
       ? Math.round(Number(inT.totalIN))
-      : (sumMapel > 0 ? sumMapel : defT.totalIN);
+      : (sumMapelIn > 0 ? sumMapelIn : defT.totalIN);
     const totalKO = Number.isFinite(Number(inT?.totalKO)) && Number(inT.totalKO) >= 0
       ? Math.round(Number(inT.totalKO))
-      : defT.totalKO;
+      : (sumMapelKo > 0 ? sumMapelKo : defT.totalKO);
 
     tingkat[kStr] = {
+      mingguPerTahun,
       totalIN,
       totalKO,
       mapel: mapelList.length ? mapelList : defT.mapel.map(m => ({ ...m }))
@@ -238,7 +256,6 @@ export function auditJadwalVsStrukturKurikulum(rekap, strukturRaw) {
     };
   }
 
-  // Agregasi JP aktual dari jadwal (gabungkan alias seperti Seni Rupa -> Seni Budaya)
   const actualByKey = new Map();
   for (const m of rekap?.mapelList || []) {
     const canon = canonicalizeKurikulumMapel(m.mapel);
@@ -285,13 +302,13 @@ export function auditJadwalVsStrukturKurikulum(rekap, strukturRaw) {
       kategori: stdItem.kategori,
       jpAktual,
       jpStandar,
+      jpKoStandar: Number(stdItem.jpKo || 0),
       selisih,
       status,
       catatan
     });
   }
 
-  // Cek mapel tambahan yang ada di jadwal tetapi tidak ada di acuan tingkat kelas ini
   for (const [key, act] of actualByKey.entries()) {
     if (handledKeys.has(key)) continue;
     const isKkaRestricted = (key.includes('koding') || key === 'kka') && kelasNum > 0 && kelasNum < 5;
@@ -300,6 +317,7 @@ export function auditJadwalVsStrukturKurikulum(rekap, strukturRaw) {
       kategori: isKkaRestricted ? 'PILIHAN' : 'TAMBAHAN',
       jpAktual: act.jp,
       jpStandar: 0,
+      jpKoStandar: 0,
       selisih: act.jp,
       status: isKkaRestricted ? 'TIDAK_BERLAKU' : 'TAMBAHAN',
       catatan: isKkaRestricted
@@ -336,6 +354,7 @@ export function auditJadwalVsStrukturKurikulum(rekap, strukturRaw) {
     nomorSurat: struktur.nomorSurat,
     tahunBerlaku: struktur.tahunBerlaku,
     durasiJpMenit: struktur.durasiJpMenit,
+    mingguPerTahun: stdTingkat.mingguPerTahun || 36,
     isCustom: Boolean(struktur.isCustom),
     kelasNum,
     totalIN,

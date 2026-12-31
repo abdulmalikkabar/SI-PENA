@@ -432,7 +432,7 @@ export default async function aiHandler(req, res) {
         '5. Jangan gunakan tanda baca em-dash (—).',
         `Tahun pelajaran konteks: ${tahunPelajaran}.`,
         'Kembalikan HANYA objek JSON murni dengan struktur:',
-        '{"namaDokumen":"...","nomorSurat":"...","tahunBerlaku":"2026/2027","durasiJpMenit":35,"catatan":"...","tingkat":{"1":{"totalIN":26,"totalKO":6,"mapel":[{"mapel":"Matematika","kategori":"WAJIB","jp":4}]},"2":{...},"3":{...},"4":{...},"5":{...},"6":{...}}}'
+        '{"namaDokumen":"...","nomorSurat":"...","tahunBerlaku":"2026/2027","durasiJpMenit":35,"catatan":"...","tingkat":{"1":{"mingguPerTahun":36,"totalIN":26,"totalKO":6,"mapel":[{"mapel":"Matematika","kategori":"WAJIB","jp":4,"jpKo":1}]},"2":{...},"3":{...},"4":{...},"5":{...},"6":{"mingguPerTahun":32,...}}}'
       ].join('\n');
 
       const parts = [{ text: prompt }];
