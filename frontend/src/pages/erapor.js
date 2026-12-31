@@ -208,6 +208,7 @@ export function renderEraporPage(container, appState) {
         matchedStudent: matched,
         matchMethod,
         nilaiG,
+        scoresByCol,
         trByCol,
         appTpIdByColLetter
       };
@@ -267,26 +268,44 @@ export function renderEraporPage(container, appState) {
         </div>
       </div>
 
-      <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
-        <div>
-          <h3 class="section-title">Aksi Sinkronisasi &amp; Unduh Berkas Injeksi</h3>
-          <p class="section-desc">Sel yang diinjeksi hanya <code>G7:G${6 + rowPlans.length}</code> dan <code>${escapeHtml(tpCols[0].colLetter)}7:${escapeHtml(tpCols[tpCols.length - 1].colLetter)}${6 + rowPlans.length}</code>.</p>
+      <div class="panel" style="margin-bottom:16px;">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+          <div>
+            <h3 class="section-title">Aksi Sinkronisasi &amp; Unduh Berkas Injeksi</h3>
+            <p class="section-desc">Sel yang diinjeksi hanya <code>G7:G${6 + rowPlans.length}</code> dan <code>${escapeHtml(tpCols[0].colLetter)}7:${escapeHtml(tpCols[tpCols.length - 1].colLetter)}${6 + rowPlans.length}</code>.</p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button type="button" id="btn-print-erapor-box" class="btn btn-ghost btn-sm">
+              ${iconSvg('print')}
+              <span>Cetak Pratinjau (A4)</span>
+            </button>
+            <button type="button" id="btn-sync-tp-uuid" class="btn btn-ghost btn-sm">
+              Simpan TP &amp; UUID Template ke Database
+            </button>
+            <button type="button" id="btn-auto-balance-tr" class="btn btn-tertiary btn-sm">
+              Pulihkan capaian tersimpan
+            </button>
+            ${invalidCount > 0 ? `
+              <button type="button" id="btn-fill-invalid-tr" class="btn btn-secondary btn-sm">
+                Lengkapi T/R Otomatis (${invalidCount})
+              </button>
+            ` : ''}
+            <button type="button" id="btn-download-erapor" class="btn btn-primary btn-sm">
+              ${iconSvg('download')}
+              <span>Unduh File Siap Import e-Rapor (.xlsx)</span>
+            </button>
+          </div>
         </div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;">
-          <button type="button" id="btn-print-erapor-box" class="btn btn-ghost btn-sm">
-            ${iconSvg('print')}
-            <span>Cetak Pratinjau (A4)</span>
-          </button>
-          <button type="button" id="btn-sync-tp-uuid" class="btn btn-ghost btn-sm">
-            Simpan TP &amp; UUID Template ke Database
-          </button>
-          <button type="button" id="btn-auto-balance-tr" class="btn btn-tertiary btn-sm">
-            Pulihkan capaian tersimpan
-          </button>
-          <button type="button" id="btn-download-erapor" class="btn btn-primary btn-sm">
-            ${iconSvg('download')}
-            <span>Unduh File Siap Import e-Rapor (.xlsx)</span>
-          </button>
+        <div id="erp-download-feedback" aria-live="polite" style="margin-top:10px;">
+          ${invalidCount > 0 ? `
+            <div class="notice-banner is-warning">
+              <div>
+                <strong>${invalidCount} siswa masih berstatus Tidak Valid:</strong>
+                Aturan e-Rapor mewajibkan nilai &lt; 100 memiliki minimal 1 tanda <strong>R</strong> (dan disarankan 1 <strong>T</strong>), sedangkan nilai 100 wajib minimal 1 tanda <strong>T</strong> tanpa <strong>R</strong>.
+                Klik <strong>Lengkapi T/R Otomatis (${invalidCount})</strong> atau pilih tombol T/R manual di tabel agar file siap diunduh.
+              </div>
+            </div>
+          ` : ''}
         </div>
       </div>
 
@@ -406,6 +425,65 @@ export function renderEraporPage(container, appState) {
       showBanner('Pilihan T/R kembali mengikuti data penilaian tersimpan.', 'is-success');
     });
 
+    const fillInvalidBtn = previewContainer.querySelector('#btn-fill-invalid-tr');
+    if (fillInvalidBtn) {
+      fillInvalidBtn.addEventListener('click', () => {
+        let fixed = 0;
+        rowPlans.forEach((rp) => {
+          if (rp.nilaiG === null || rp.nilaiG === '') return;
+          const ev = evaluateEraporRowValidity(rp.nilaiG, rp.trByCol, tpCols);
+          if (ev.excelFormulaValid) return;
+
+          const scored = tpCols.map((tc, idx) => {
+            const raw = rp.scoresByCol ? rp.scoresByCol[tc.colLetter] : null;
+            return {
+              colLetter: tc.colLetter,
+              idx,
+              score: (raw !== null && raw !== undefined && isFinite(Number(raw))) ? Number(raw) : null
+            };
+          });
+
+          if (rp.nilaiG === 100) {
+            tpCols.forEach((tc) => {
+              if (rp.trByCol[tc.colLetter] === 'R') delete rp.trByCol[tc.colLetter];
+            });
+            const hasT = tpCols.some(tc => rp.trByCol[tc.colLetter] === 'T');
+            if (!hasT && scored.length > 0) {
+              const best = scored.slice().sort((a, b) =>
+                ((b.score !== null ? b.score : -1) - (a.score !== null ? a.score : -1)) || (a.idx - b.idx)
+              )[0];
+              rp.trByCol[best.colLetter] = 'T';
+            }
+          } else {
+            const hasR = tpCols.some(tc => rp.trByCol[tc.colLetter] === 'R');
+            let rCol = tpCols.find(tc => rp.trByCol[tc.colLetter] === 'R')?.colLetter || '';
+            if (!hasR && scored.length > 0) {
+              const worst = scored.slice().sort((a, b) =>
+                ((a.score !== null ? a.score : 999) - (b.score !== null ? b.score : 999)) || (b.idx - a.idx)
+              )[0];
+              rp.trByCol[worst.colLetter] = 'R';
+              rCol = worst.colLetter;
+            }
+            const hasT = tpCols.some(tc => rp.trByCol[tc.colLetter] === 'T');
+            if (!hasT && scored.length >= 2) {
+              const best = scored
+                .filter(x => x.colLetter !== rCol)
+                .sort((a, b) =>
+                  ((b.score !== null ? b.score : -1) - (a.score !== null ? a.score : -1)) || (a.idx - b.idx)
+                )[0];
+              if (best) rp.trByCol[best.colLetter] = 'T';
+            }
+          }
+          fixed++;
+        });
+        renderFeederPreviewBox(previewContainer);
+        showBanner(
+          `${fixed} baris siswa dilengkapi T/R otomatis sesuai aturan validasi e-Rapor. Periksa tabel lalu klik "Unduh File Siap Import e-Rapor (.xlsx)".`,
+          'is-success'
+        );
+      });
+    }
+
     previewContainer.querySelector('#btn-sync-tp-uuid').addEventListener('click', async (e) => {
       const btn = e.currentTarget;
       btn.disabled = true;
@@ -465,16 +543,19 @@ export function renderEraporPage(container, appState) {
     });
 
     previewContainer.querySelector('#btn-download-erapor').addEventListener('click', async (e) => {
+      const feedbackSlot = previewContainer.querySelector('#erp-download-feedback');
       const invalidRows = rowPlans.filter((rp) => {
         if (rp.nilaiG === null || rp.nilaiG === '') return false;
         return !evaluateEraporRowValidity(rp.nilaiG, rp.trByCol, tpCols).excelFormulaValid;
       });
 
       if (invalidRows.length > 0) {
-        showBanner(
-          `Masih terdapat ${invalidRows.length} baris siswa berstatus "Tidak Valid" (contoh: ${invalidRows[0].namaTemplate}). Perbaiki pilihan T/R terlebih dahulu agar tidak ditolak e-Rapor.`,
-          'is-error'
-        );
+        const msg = `Belum bisa mengunduh: masih ada ${invalidRows.length} siswa berstatus "Tidak Valid" (contoh: ${invalidRows[0].namaTemplate}). Klik "Lengkapi T/R Otomatis (${invalidRows.length})" atau pilih T/R manual di tabel terlebih dahulu.`;
+        if (feedbackSlot) {
+          feedbackSlot.innerHTML = `<div class="notice-banner is-error"><div>${escapeHtml(msg)}</div></div>`;
+          feedbackSlot.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        showBanner(msg, 'is-error');
         return;
       }
 
@@ -486,11 +567,15 @@ export function renderEraporPage(container, appState) {
         const cleanBase = templateFileName.replace(/\.xlsx$/i, '');
         const outName = `${cleanBase}_SIAP_IMPORT_${selectedKelas.replace(/\s+/g, '_')}.xlsx`;
         triggerExcelDownload(result.buffer, outName);
-        showBanner(
-          `Berkas e-Rapor berhasil diunduh (${result.injectedRows} siswa terisi, ${result.skippedRows} baris dikosongkan).`,
-          'is-success'
-        );
+        const okMsg = `Berkas e-Rapor berhasil diunduh (${result.injectedRows} siswa terisi, ${result.skippedRows} baris dikosongkan).`;
+        if (feedbackSlot) {
+          feedbackSlot.innerHTML = `<div class="notice-banner is-success"><div>${escapeHtml(okMsg)}</div></div>`;
+        }
+        showBanner(okMsg, 'is-success');
       } catch (err) {
+        if (feedbackSlot) {
+          feedbackSlot.innerHTML = `<div class="notice-banner is-error"><div>${escapeHtml(err.message)}</div></div>`;
+        }
         showBanner(err.message, 'is-error');
       } finally {
         btn.disabled = false;
