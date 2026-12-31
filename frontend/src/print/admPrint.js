@@ -34,10 +34,13 @@ const MODUL_PRINT_CSS = `
     .tbl thead th, .tbl tr > th { background: #e8eef7; font-weight: 700; }
     .tbl-rubrik { font-size: 8pt; }
     .tbl-rubrik thead th { text-align: center; }
-    .lampiran-break { page-break-before: always; break-before: page; }
-    .lampiran-title { font-size: 10pt; font-weight: 700; text-align: center; color: #16294d; border-bottom: 1.2pt solid #16294d; padding-bottom: 1.2mm; margin-bottom: 2.4mm; }
-    .lkpd-id-box { border: 0.6pt solid #222; background: #f8fafc; padding: 1.6mm 2.5mm; margin-bottom: 2.2mm; font-size: 8.4pt; line-height: 1.45; }
-    .reading-box { border: 0.6pt solid #222; padding: 2.2mm 3mm; background: #fff; white-space: pre-line; text-align: justify; line-height: 1.38; font-size: 8.6pt; }
+    .lampiran-break { page-break-before: always; break-before: page; font-size: 8.1pt; line-height: 1.24; }
+    .lampiran-title { font-size: 9.5pt; font-weight: 700; text-align: center; color: #16294d; border-bottom: 1.2pt solid #16294d; padding-bottom: 1mm; margin-bottom: 1.6mm; }
+    .lkpd-id-box { border: 0.6pt solid #222; background: #f8fafc; padding: 1.2mm 2.2mm; margin-bottom: 1.6mm; font-size: 8pt; line-height: 1.32; }
+    .reading-box { border: 0.6pt solid #222; padding: 1.8mm 2.5mm; background: #fff; white-space: pre-line; text-align: justify; line-height: 1.28; font-size: 8.1pt; }
+    .lampiran-break .sec-h { font-size: 8.5pt; margin: 2mm 0 1mm; }
+    .lampiran-break .tbl { margin-bottom: 1.4mm; }
+    .lampiran-break .tbl th, .lampiran-break .tbl td { padding: 1mm 1.8mm; font-size: 8pt; line-height: 1.24; }
 `;
 function kopSekolahHtml(config = {}, subTitle = '') {
   const kopUrl = resolveKopSuratUrl(config);
@@ -177,11 +180,15 @@ function buildModulAjarSectionsHtml(dok, namaGuru = '') {
     <table class="tbl"><tr><td style="white-space:pre-line;">${escapeHtml(p.rubrikPenilaian)}</td></tr></table>
   ` : '');
 
+  const rawJudul = String(dok.judul || '').trim();
+  const topikRingkas = rawJudul.replace(/^Modul\s+Ajar[^:]*:\s*/i, '').trim() || rawJudul;
+  const sudahAdaTp = /\bTP\.?\s*\d/i.test(topikRingkas);
+
   const bodyHtml = `
     <table class="tbl" style="margin-bottom:3mm;">
       <tr>
         <th style="width:36mm;">Judul / Topik</th>
-        <td><strong>${escapeHtml(dok.judul)}</strong>${p.noAtp ? ` (ATP ${escapeHtml(p.noAtp)})` : ''}</td>
+        <td><strong>${escapeHtml(topikRingkas)}</strong>${p.noAtp && !sudahAdaTp ? ` (TP.${escapeHtml(String(p.noAtp).replace(/^TP[\s.-]*/i, ''))})` : ''}</td>
         <th style="width:28mm;">Fase / Kelas</th>
         <td style="width:38mm;">${escapeHtml(p.fase ? `${p.fase} / ${dok.kelas}` : dok.kelas)}</td>
       </tr>
@@ -230,12 +237,12 @@ function buildModulAjarSectionsHtml(dok, namaGuru = '') {
       ` : ''}
 
       ${p.bahanBacaan ? `
-        <div class="sec-h" style="margin-top:4mm;">Lampiran 2: Bahan Bacaan / Stimulus Pembelajaran</div>
+        <div class="sec-h">Lampiran 2: Bahan Bacaan / Stimulus Pembelajaran</div>
         <div class="reading-box">${escapeHtml(p.bahanBacaan)}</div>
       ` : ''}
 
       ${(p.pengayaan || p.penyederhanaan || p.refleksiGuru || p.refleksiMurid || p.glosarium || p.daftarPustaka || p.sumberBelajar) ? `
-        <div class="sec-h" style="margin-top:4mm;">Lampiran 3: Pengayaan, Dukungan, Refleksi, Glosarium, &amp; Daftar Pustaka</div>
+        <div class="sec-h">Lampiran 3: Pengayaan, Dukungan, Refleksi, Glosarium, &amp; Daftar Pustaka</div>
         <table class="tbl">
           ${p.pengayaan ? `<tr><th style="width:42mm;">Pengayaan</th><td style="white-space:pre-line;">${escapeHtml(p.pengayaan)}</td></tr>` : ''}
           ${p.penyederhanaan ? `<tr><th>Penyederhanaan / Dukungan</th><td style="white-space:pre-line;">${escapeHtml(p.penyederhanaan)}</td></tr>` : ''}
