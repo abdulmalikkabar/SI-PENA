@@ -8,7 +8,7 @@ import {
   parseAtpExcelRows
 } from '../../lib/atpEngine.js';
 import { extractDocxFromBuffer } from '../../lib/docxParser.js';
-import { isMapelApplicableForKelas } from '../../lib/jadwalEngine.js';
+import { extractTingkatKelas, isMapelApplicableForKelas } from '../../lib/jadwalEngine.js';
 import { canEditMapelForUser } from '../../lib/mapelAccess.js';
 
 async function callAiApi(action, payload = {}) {
@@ -101,6 +101,7 @@ function canEditMapelAtp(user, kelas, mapel, mapelMetaList, guruMapelByKelas = n
 export function renderAtpPanel({
   host,
   kelas,
+  allKelasList = [],
   tahunPelajaran,
   defaultSemester,
   mapelMeta,
@@ -111,6 +112,10 @@ export function renderAtpPanel({
   rosterMeta,
   showBanner
 }) {
+  const curTingkat = extractTingkatKelas(kelas);
+  const parallelClasses = (allKelasList || []).filter(
+    k => k && k !== kelas && curTingkat > 0 && extractTingkatKelas(k) === curTingkat
+  );
   const mapelOptions = (mapelMeta || [])
     .filter(m => isMapelApplicableForKelas(m, kelas))
     .map(m => m.mapel_db_gtk || m.nama_cetak_pts)
@@ -207,6 +212,12 @@ export function renderAtpPanel({
               <input type="file" id="atp-ai-input" accept=".pdf,.docx,.txt,.csv,.xlsx,.png,.jpg,.jpeg" style="display:none;">
             </label>
             <button type="button" id="btn-atp-ai-key" class="btn btn-ghost btn-sm">${iconSvg('settings')}<span>API Key</span></button>
+            ${parallelClasses.length > 0 ? `
+              <button type="button" id="btn-atp-copy-parallel" class="btn btn-secondary btn-sm">
+                ${iconSvg('copy')}
+                <span>${parallelClasses.length === 1 ? `Salin dari ${escapeHtml(parallelClasses[0])}` : 'Salin dari Kelas Paralel'}</span>
+              </button>
+            ` : ''}
             <button type="button" id="btn-atp-sync-tp" class="btn btn-secondary btn-sm" ${items.length === 0 ? 'disabled' : ''}>Sinkron ke TP</button>
           ` : ''}
           ${!isKepsek && !canEdit ? `
@@ -610,6 +621,51 @@ export function renderAtpPanel({
       } finally {
         btn.disabled = false;
         btn.textContent = 'Sesuaikan JP ATP ke Jadwal';
+      }
+    });
+
+    host.querySelector('#btn-atp-copy-parallel')?.addEventListener('click', async (e) => {
+      if (!parallelClasses.length) return;
+      let srcKelas = parallelClasses[0];
+      if (parallelClasses.length > 1) {
+        const picked = window.prompt(
+          `Pilih kelas paralel sumber untuk disalin ke ${kelas}:\n(${parallelClasses.join(', ')})`,
+          parallelClasses[0]
+        );
+        if (!picked) return;
+        const found = parallelClasses.find(k => k.toLowerCase() === picked.trim().toLowerCase());
+        if (!found) {
+          showBanner(`Kelas "${picked}" tidak ditemukan dalam daftar kelas paralel.`, 'is-warning');
+          return;
+        }
+        srcKelas = found;
+      }
+      if (!window.confirm(`Salin Data ATP ${selectedMapel} (Semester I & II) dari ${srcKelas} ke ${kelas}?\n\nProta & Promes ${kelas} akan otomatis terhitung setelah disalin.`)) {
+        return;
+      }
+      const btn = e.currentTarget;
+      const origHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.textContent = 'Menyalin ATP...';
+      try {
+        const res = await callApi('copyAtpFromParallelClass', {
+          tahunPelajaran,
+          semester: selectedSem,
+          sourceKelas: srcKelas,
+          targetKelas: kelas,
+          mapel: selectedMapel,
+          includeBothSemesters: true
+        });
+        showBanner(
+          `${res.copiedCount} baris ATP ${selectedMapel} (Semester ${(res.semestersCopied || []).join(' & ')}) berhasil disalin dari ${srcKelas} ke ${kelas}.`,
+          'is-success'
+        );
+        await loadAtp();
+      } catch (err) {
+        showBanner(err.message || 'Gagal menyalin Data ATP dari kelas paralel.', 'is-error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
       }
     });
 

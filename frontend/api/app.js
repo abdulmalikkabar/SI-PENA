@@ -20,6 +20,7 @@ import {
   assertWaliOrAdmin,
   getDaftarAkunAuth,
   setPinGuru,
+  setPinGuruMassal,
   toggleStatusAkunAuth,
   getKalender,
   hitungEfektifBulan,
@@ -68,6 +69,7 @@ import {
   deletePortofolio,
   getDokumenPembelajaran,
   saveDokumenPembelajaran,
+  copyDokumenFromParallelClass,
   deleteDokumenPembelajaran,
   getJadwalPiket,
   saveJadwalPiket,
@@ -80,6 +82,7 @@ import {
   saveAtpBatch,
   deleteAtpItem,
   rebalanceAtpJpFromJadwal,
+  copyAtpFromParallelClass,
   syncAtpToMasterTp
 } from '../lib/hybrid/atp.js';
 import { getAiKeyStatus, saveAiKey } from '../lib/hybrid/aiKeyStore.js';
@@ -206,6 +209,12 @@ export default async function appHandler(req, res) {
     if (action === 'setPinGuru') {
       await requireAuth(token, ['ADMIN']);
       return ok(await setPinGuru(body.nip || body.idGtk, body.role, body.pin, body.aktif), 'PIN akun berhasil disimpan');
+    }
+
+    if (action === 'setPinGuruMassal') {
+      await requireAuth(token, ['ADMIN']);
+      const resBulk = await setPinGuruMassal(body);
+      return ok(resBulk, `PIN massal berhasil dibuat untuk ${resBulk.updatedCount} akun.`);
     }
 
     if (action === 'toggleStatusAkunAuth') {
@@ -448,6 +457,11 @@ export default async function appHandler(req, res) {
       return ok(await saveDokumenPembelajaran(body.item || body, user), 'Dokumen administrasi pembelajaran disimpan');
     }
 
+    if (action === 'copyDokumenFromParallelClass') {
+      const user = await requireAuth(token);
+      return ok(await copyDokumenFromParallelClass(body, user), 'Perangkat ajar berhasil disalin dari kelas paralel');
+    }
+
     if (action === 'deleteDokumenPembelajaran') {
       const user = await requireAuth(token);
       return ok(await deleteDokumenPembelajaran(body.id, user), 'Dokumen administrasi pembelajaran dihapus');
@@ -489,6 +503,11 @@ export default async function appHandler(req, res) {
     if (action === 'rebalanceAtpJpFromJadwal') {
       const user = await requireAuth(token);
       return ok(await rebalanceAtpJpFromJadwal(body, user), 'Alokasi JP ATP berhasil disesuaikan dengan Jadwal Pelajaran');
+    }
+
+    if (action === 'copyAtpFromParallelClass') {
+      const user = await requireAuth(token);
+      return ok(await copyAtpFromParallelClass(body, user), 'Data ATP berhasil disalin dari kelas paralel');
     }
 
     if (action === 'syncAtpToMasterTp') {

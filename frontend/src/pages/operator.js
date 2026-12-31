@@ -163,6 +163,42 @@ export function renderOperatorPage(container, appState) {
       </form>
     </dialog>
 
+    <dialog id="bulk-pin-dialog" class="carbon-dialog" closedby="any" aria-labelledby="bulk-pin-title">
+      <div class="carbon-dialog-head">
+        <h1 id="bulk-pin-title">Buat PIN / Password Massal</h1>
+        <button type="button" class="btn btn-ghost btn-sm btn-close-bulk-pin" aria-label="Tutup dialog">${iconSvg('close')}</button>
+      </div>
+      <form id="bulk-pin-form" novalidate>
+        <div class="carbon-dialog-body">
+          <div id="bulk-pin-err"></div>
+          <div id="bulk-pin-info" class="notice-banner is-info" style="margin-bottom:12px;"></div>
+          <div class="field">
+            <label for="bulk-pin-scope">Sasaran Akun</label>
+            <select id="bulk-pin-scope">
+              <option value="BELUM_ADA_PIN">Hanya akun yang BELUM punya PIN (Disarankan)</option>
+              <option value="SEMUA_NON_ADMIN">Semua akun Guru &amp; Kepsek (kecuali Admin)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="bulk-pin-mode">Pola PIN / Password Awal</label>
+            <select id="bulk-pin-mode">
+              <option value="NIP_LAST6">6 digit terakhir NIP / ID Login masing-masing</option>
+              <option value="CUSTOM">PIN / Password seragam (tentukan sendiri)</option>
+            </select>
+          </div>
+          <div class="field" id="bulk-pin-custom-wrap" hidden>
+            <label for="bulk-pin-custom">PIN / Password Seragam (minimal 4 karakter)</label>
+            <input type="text" id="bulk-pin-custom" placeholder="Contoh: 123456" autocomplete="off">
+            <span class="field-hint">Semua akun sasaran akan memakai PIN awal ini dan disimpan terenkripsi SHA-256 + salt unik.</span>
+          </div>
+        </div>
+        <div class="carbon-dialog-foot">
+          <button type="button" class="btn btn-ghost btn-close-bulk-pin">Batal</button>
+          <button type="submit" id="bulk-pin-save-btn" class="btn btn-primary">Terapkan PIN Massal</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="override-dialog" class="carbon-dialog" closedby="any" aria-labelledby="ov-dialog-title">
       <div class="carbon-dialog-head">
         <h1 id="ov-dialog-title">Override Data Siswa Non-Dapodik</h1>
@@ -232,6 +268,8 @@ export function renderOperatorPage(container, appState) {
 
   const pinDialog = container.querySelector('#pin-dialog');
   const pinForm = container.querySelector('#pin-form');
+  const bulkPinDialog = container.querySelector('#bulk-pin-dialog');
+  const bulkPinForm = container.querySelector('#bulk-pin-form');
   const ovDialog = container.querySelector('#override-dialog');
   const ovForm = container.querySelector('#override-form');
 
@@ -499,7 +537,11 @@ export function renderOperatorPage(container, appState) {
           <label for="op-auth-search">Cari Nama Guru, NIP, atau Jabatan</label>
           <input type="search" id="op-auth-search" value="${escapeHtml(akunSearch)}" placeholder="Ketik nama guru atau NIP">
         </div>
-        <div style="display:flex;gap:8px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="op-bulk-pin-btn" class="btn btn-primary">
+            ${iconSvg('settings')}
+            <span>Buat PIN Massal</span>
+          </button>
           <button type="button" id="op-add-custom-acc" class="btn btn-tertiary">
             ${iconSvg('plus')}
             <span>Akun Khusus Non-GTK</span>
@@ -519,6 +561,18 @@ export function renderOperatorPage(container, appState) {
     });
 
     panelSlot.querySelector('#op-add-custom-acc').addEventListener('click', () => openPinModal(null));
+    panelSlot.querySelector('#op-bulk-pin-btn').addEventListener('click', () => {
+      const list = Array.isArray(akunList) ? akunList : [];
+      const nonAdmin = list.filter(a => String(a.role || '').toUpperCase() !== 'ADMIN');
+      const belumAdaPin = nonAdmin.filter(a => !a.hasPin);
+      container.querySelector('#bulk-pin-err').innerHTML = '';
+      container.querySelector('#bulk-pin-info').innerHTML = `<div>Terdapat <strong>${belumAdaPin.length} akun</strong> belum memiliki PIN dari total <strong>${nonAdmin.length} akun</strong> non-Admin. Akun Admin tidak pernah diubah.</div>`;
+      container.querySelector('#bulk-pin-scope').value = 'BELUM_ADA_PIN';
+      container.querySelector('#bulk-pin-mode').value = 'NIP_LAST6';
+      container.querySelector('#bulk-pin-custom').value = '';
+      container.querySelector('#bulk-pin-custom-wrap').hidden = true;
+      openModal(bulkPinDialog);
+    });
 
     if (!akunList || force) {
       try {
@@ -1007,7 +1061,53 @@ export function renderOperatorPage(container, appState) {
   });
 
   container.querySelectorAll('.btn-close-pin').forEach(b => b.addEventListener('click', () => pinDialog.close()));
+  container.querySelectorAll('.btn-close-bulk-pin').forEach(b => b.addEventListener('click', () => bulkPinDialog.close()));
   container.querySelectorAll('.btn-close-ov').forEach(b => b.addEventListener('click', () => ovDialog.close()));
+
+  container.querySelector('#bulk-pin-mode')?.addEventListener('change', (e) => {
+    const isCustom = e.target.value === 'CUSTOM';
+    container.querySelector('#bulk-pin-custom-wrap').hidden = !isCustom;
+  });
+
+  bulkPinForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errBox = container.querySelector('#bulk-pin-err');
+    errBox.innerHTML = '';
+    const scope = container.querySelector('#bulk-pin-scope').value;
+    const mode = container.querySelector('#bulk-pin-mode').value;
+    const customPin = container.querySelector('#bulk-pin-custom').value.trim();
+
+    if (mode === 'CUSTOM' && customPin.length < 4) {
+      errBox.innerHTML = '<div class="notice-banner is-error">PIN seragam minimal terdiri dari 4 karakter.</div>';
+      container.querySelector('#bulk-pin-custom').focus();
+      return;
+    }
+
+    if (scope === 'SEMUA_NON_ADMIN') {
+      if (!window.confirm('Yakin ingin mereset PIN seluruh akun Guru & Kepala Sekolah (kecuali Admin)?')) return;
+    }
+
+    const saveBtn = container.querySelector('#bulk-pin-save-btn');
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Memproses...';
+    try {
+      const res = await callApi('setPinGuruMassal', { scope, mode, customPin });
+      bulkPinDialog.close();
+      const polaText = mode === 'NIP_LAST6' ? '6 digit terakhir NIP/ID' : 'PIN seragam';
+      showBanner(
+        res.updatedCount > 0
+          ? `PIN massal berhasil dibuat untuk ${res.updatedCount} akun (${polaText}). ${res.skippedCount} akun dilewati.`
+          : 'Tidak ada akun yang perlu dibuatkan PIN pada sasaran yang dipilih.',
+        res.updatedCount > 0 ? 'is-success' : 'is-info'
+      );
+      await loadAuthTab(true);
+    } catch (err) {
+      errBox.innerHTML = `<div class="notice-banner is-error">${escapeHtml(err.message)}</div>`;
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Terapkan PIN Massal';
+    }
+  });
 
   pinForm.addEventListener('submit', async (e) => {
     e.preventDefault();

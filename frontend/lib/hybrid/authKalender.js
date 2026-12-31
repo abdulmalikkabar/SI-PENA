@@ -345,6 +345,70 @@ export async function setPinGuru(nipOrId, role, pinPlain, aktifFlag) {
   };
 }
 
+export async function setPinGuruMassal(payload = {}) {
+  const mode = String(payload.mode || 'NIP_LAST6').trim().toUpperCase();
+  const scope = String(payload.scope || 'BELUM_ADA_PIN').trim().toUpperCase();
+  const customPin = String(payload.customPin ?? '').trim();
+
+  if (mode === 'CUSTOM' && customPin.length < 4) {
+    throw new ApiError('PIN seragam minimal terdiri dari 4 karakter.', 'INVALID_INPUT', 400);
+  }
+  if (mode !== 'CUSTOM' && mode !== 'NIP_LAST6') {
+    throw new ApiError('Mode PIN massal tidak dikenal.', 'INVALID_INPUT', 400);
+  }
+
+  const accounts = await listAuthAccounts();
+  const now = new Date().toISOString();
+  const rows = [];
+  let skippedCount = 0;
+
+  for (const acc of accounts) {
+    if (!acc || !acc.loginId) continue;
+    const role = String(acc.role || 'GURU_MAPEL').trim().toUpperCase();
+    if (role === 'ADMIN') {
+      skippedCount++;
+      continue;
+    }
+    if (scope === 'BELUM_ADA_PIN' && acc.hasPin) {
+      skippedCount++;
+      continue;
+    }
+
+    const cleanId = normalizeNip(acc.loginId) || String(acc.loginId).trim();
+    if (!cleanId) continue;
+
+    let pinPlain = customPin;
+    if (mode === 'NIP_LAST6') {
+      const digits = cleanId.replace(/\D/g, '');
+      pinPlain = digits.length >= 6
+        ? digits.slice(-6)
+        : (digits.length >= 4 ? digits : (customPin.length >= 4 ? customPin : '123456'));
+    }
+
+    const salt = randomHex(8);
+    const pinHash = sha256Hex(`${salt}:${pinPlain}`);
+    rows.push({
+      nip: cleanId,
+      role: ALLOWED_ROLES.includes(role) ? role : 'GURU_MAPEL',
+      pin_hash: pinHash,
+      salt,
+      aktif: true,
+      updated_at: now
+    });
+  }
+
+  if (rows.length > 0) {
+    await dbUpsert('pn_auth', rows, { onConflict: 'nip' });
+  }
+
+  return {
+    updatedCount: rows.length,
+    skippedCount,
+    mode,
+    scope
+  };
+}
+
 export async function toggleStatusAkunAuth(nipOrId, aktif) {
   const cleanId = normalizeNip(nipOrId) || String(nipOrId || '').trim();
   if (!cleanId) throw new ApiError('NIP/ID GTK wajib diisi.', 'INVALID_INPUT', 400);

@@ -18,6 +18,7 @@ import {
   normalizeSemesterRoman,
   rebalanceAtpJpToTarget
 } from '../atpEngine.js';
+import { extractTingkatKelas } from '../jadwalEngine.js';
 
 const JENIS_ATP = 'MASTER_ATP';
 
@@ -215,6 +216,94 @@ export async function rebalanceAtpJpFromJadwal(payload = {}, user) {
   const adjusted = rebalanceAtpJpToTarget(data.items, data.audit.targetJp, data.audit.polaPertemuan);
   await saveAtpBatch({ tahunPelajaran: tp, semester: sem, kelas, mapel, items: adjusted }, user);
   return { adjusted: adjusted.length, targetJp: data.audit.targetJp };
+}
+
+export async function copyAtpFromParallelClass(payload = {}, user) {
+  const [cfg, mapelMeta] = await Promise.all([getConfig(), getMapelMeta()]);
+  const tp = normalizeTahunPelajaran(payload.tahunPelajaran || cfg.tahun_pelajaran || '2026/2027');
+  const sourceKelas = normalizeKelas(payload.sourceKelas);
+  const targetKelas = normalizeKelas(payload.targetKelas);
+  const mapel = String(payload.mapel || '').trim();
+  const includeBothSemesters = payload.includeBothSemesters !== false;
+  const semSingle = normalizeSemesterRoman(payload.semester || cfg.semester_aktif || 'I');
+
+  if (!sourceKelas || !targetKelas || !mapel) {
+    throw new ApiError('Kelas sumber, kelas tujuan, dan mata pelajaran wajib diisi.', 'INVALID_INPUT', 400);
+  }
+  if (sourceKelas === targetKelas) {
+    throw new ApiError('Kelas sumber dan kelas tujuan tidak boleh sama.', 'INVALID_INPUT', 400);
+  }
+  const srcTingkat = extractTingkatKelas(sourceKelas);
+  const tgtTingkat = extractTingkatKelas(targetKelas);
+  if (!srcTingkat || srcTingkat !== tgtTingkat) {
+    throw new ApiError('Salin ATP hanya diperbolehkan antar kelas paralel pada tingkat yang sama.', 'INVALID_INPUT', 400);
+  }
+
+  await assertEditMapel(user, targetKelas, mapel);
+
+  const sems = includeBothSemesters ? ['I', 'II'] : [semSingle];
+  const srcRows = await dbSelect('pn_rpp_prota_promes', {
+    jenis_dok: eq(JENIS_ATP),
+    tahun_pelajaran: eq(tp),
+    kelas: eq(sourceKelas)
+  });
+
+  const matchedRows = srcRows.filter(
+    r => isSameMapel(r.mapel, mapel, mapelMeta) && sems.includes(normalizeSemesterRoman(r.semester))
+  );
+  if (matchedRows.length === 0) {
+    throw new ApiError(`Belum ada Data ATP ${mapel} pada ${sourceKelas} untuk disalin.`, 'NOT_FOUND', 404);
+  }
+
+  const bySem = { I: [], II: [] };
+  for (const r of matchedRows) {
+    const p = parsePayload(r.payload);
+    const sem = normalizeSemesterRoman(r.semester);
+    bySem[sem].push({
+      noAtp: p.noAtp || '',
+      semester: sem,
+      tp: p.tp || r.judul || '',
+      kktp: p.kktp || '',
+      materi: p.materi || '',
+      subMateri: p.subMateri || '',
+      alokasiJp: Math.max(1, parseInt(p.alokasiJp || 2, 10) || 2),
+      dimensiProfil: p.dimensiProfil || '',
+      memahami: p.memahami || '',
+      mengaplikasi: p.mengaplikasi || '',
+      merefleksi: p.merefleksi || '',
+      asesmenAwal: p.asesmenAwal || '',
+      asesmenFormatif: p.asesmenFormatif || '',
+      asesmenSumatif: p.asesmenSumatif || '',
+      sumberBelajar: p.sumberBelajar || '',
+      capaianPembelajaran: p.capaianPembelajaran || ''
+    });
+  }
+
+  let copiedCount = 0;
+  const semestersCopied = [];
+  for (const sem of sems) {
+    if (bySem[sem].length === 0) continue;
+    await saveAtpBatch(
+      {
+        tahunPelajaran: tp,
+        semester: sem,
+        kelas: targetKelas,
+        mapel,
+        items: bySem[sem]
+      },
+      user
+    );
+    copiedCount += bySem[sem].length;
+    semestersCopied.push(sem);
+  }
+
+  return {
+    sourceKelas,
+    targetKelas,
+    mapel,
+    copiedCount,
+    semestersCopied
+  };
 }
 
 /**

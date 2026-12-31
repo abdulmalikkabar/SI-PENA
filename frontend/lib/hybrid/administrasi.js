@@ -17,6 +17,7 @@ import {
   DEFAULT_SHIFT1_SLOTS,
   buildJadwalSummary,
   convertLegacyRowsToGrid,
+  extractTingkatKelas,
   gridToLegacyRows,
   hitungJpEfektifMapelDariKalender,
   normalizeJadwalGrid
@@ -492,6 +493,125 @@ export async function deleteDokumenPembelajaran(idRaw, user) {
   await assertEditMapel(user, row.kelas, row.mapel);
   await dbDelete('pn_rpp_prota_promes', { id: eq(id) });
   return { deleted: 1 };
+}
+
+function replaceKelasInText(text, sourceKelas, targetKelas) {
+  if (typeof text !== 'string' || !text) return text;
+  const escaped = sourceKelas.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.replace(new RegExp(escaped, 'gi'), targetKelas);
+}
+
+function clonePayloadForTargetClass(obj, sourceKelas, targetKelas, user) {
+  if (typeof obj === 'string') return replaceKelasInText(obj, sourceKelas, targetKelas);
+  if (Array.isArray(obj)) return obj.map(v => clonePayloadForTargetClass(v, sourceKelas, targetKelas, user));
+  if (!obj || typeof obj !== 'object') return obj;
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === 'penyusun' || k === 'namaGuru' || k === 'guruPengampu') {
+      out[k] = user?.nama || v;
+    } else if (k === 'nipPenyusun' || k === 'nipGuru') {
+      out[k] = (user?.nip && user.nip !== '-' ? user.nip : (user?.idGtk || v));
+    } else if (k === 'kelas') {
+      out[k] = targetKelas;
+    } else {
+      out[k] = clonePayloadForTargetClass(v, sourceKelas, targetKelas, user);
+    }
+  }
+  return out;
+}
+
+export async function copyDokumenFromParallelClass(payload = {}, user) {
+  const [cfg, mapelMeta] = await Promise.all([getConfig(), getMapelMeta()]);
+  const tp = normalizeTahunPelajaran(payload.tahunPelajaran || cfg.tahun_pelajaran || '2026/2027');
+  const sem = String(payload.semester || cfg.semester_aktif || 'I').trim().toUpperCase();
+  const sourceKelas = normalizeKelas(payload.sourceKelas);
+  const targetKelas = normalizeKelas(payload.targetKelas);
+  const mapelFilter = String(payload.mapel || '').trim();
+  const jenisFilter = String(payload.jenisDok || '').trim().toUpperCase();
+
+  if (!sourceKelas || !targetKelas) {
+    throw new ApiError('Kelas sumber dan kelas tujuan wajib diisi.', 'INVALID_INPUT', 400);
+  }
+  if (sourceKelas === targetKelas) {
+    throw new ApiError('Kelas sumber dan kelas tujuan tidak boleh sama.', 'INVALID_INPUT', 400);
+  }
+  const srcTingkat = extractTingkatKelas(sourceKelas);
+  const tgtTingkat = extractTingkatKelas(targetKelas);
+  if (!srcTingkat || srcTingkat !== tgtTingkat) {
+    throw new ApiError('Salin perangkat ajar hanya diperbolehkan antar kelas paralel pada tingkat yang sama.', 'INVALID_INPUT', 400);
+  }
+
+  const [srcRows, existingTgtRows] = await Promise.all([
+    dbSelect('pn_rpp_prota_promes', {
+      tahun_pelajaran: eq(tp),
+      semester: eq(sem),
+      kelas: eq(sourceKelas)
+    }),
+    dbSelect('pn_rpp_prota_promes', {
+      tahun_pelajaran: eq(tp),
+      semester: eq(sem),
+      kelas: eq(targetKelas)
+    })
+  ]);
+
+  const candidates = srcRows.filter((r) => {
+    if (r.jenis_dok === 'MASTER_ATP') return false;
+    if (jenisFilter && String(r.jenis_dok || '').toUpperCase() !== jenisFilter) return false;
+    if (mapelFilter && !isSameMapel(r.mapel, mapelFilter, mapelMeta)) return false;
+    return true;
+  });
+
+  if (candidates.length === 0) {
+    throw new ApiError(`Belum ada perangkat ajar pada ${sourceKelas} (Semester ${sem}) yang cocok untuk disalin.`, 'NOT_FOUND', 404);
+  }
+
+  const existingTitleSet = new Set(
+    existingTgtRows
+      .filter(r => r.jenis_dok !== 'MASTER_ATP')
+      .map(r => `${String(r.jenis_dok || '').toUpperCase()}::${String(r.mapel || '').toLowerCase()}::${String(r.judul || '').trim().toLowerCase()}`)
+  );
+
+  const nipTarget = String(user?.nip && user.nip !== '-' ? user.nip : user?.idGtk || '');
+  const now = new Date().toISOString();
+  const toInsert = [];
+  let skippedCount = 0;
+
+  for (const r of candidates) {
+    await assertEditMapel(user, targetKelas, r.mapel || mapelFilter);
+    const newJudul = replaceKelasInText(String(r.judul || r.jenis_dok).trim(), sourceKelas, targetKelas);
+    const dupKey = `${String(r.jenis_dok || '').toUpperCase()}::${String(r.mapel || '').toLowerCase()}::${newJudul.toLowerCase()}`;
+    if (existingTitleSet.has(dupKey)) {
+      skippedCount++;
+      continue;
+    }
+    existingTitleSet.add(dupKey);
+    const clonedPayload = clonePayloadForTargetClass(parseJsonPayload(r.payload, {}), sourceKelas, targetKelas, user);
+    toInsert.push({
+      id: makeId('DOK'),
+      jenis_dok: r.jenis_dok,
+      tahun_pelajaran: tp,
+      semester: sem,
+      kelas: targetKelas,
+      mapel_key: r.mapel_key || resolveMapelKey(r.mapel, mapelMeta),
+      mapel: r.mapel || '',
+      nip_guru: nipTarget,
+      judul: newJudul,
+      payload: clonedPayload,
+      updated_at: now
+    });
+  }
+
+  if (toInsert.length > 0) {
+    await dbUpsert('pn_rpp_prota_promes', toInsert, { onConflict: 'id' });
+  }
+
+  return {
+    sourceKelas,
+    targetKelas,
+    semester: sem,
+    copiedCount: toInsert.length,
+    skippedCount
+  };
 }
 
 /* ==========================================================================

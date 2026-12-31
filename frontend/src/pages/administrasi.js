@@ -6,7 +6,7 @@ import { renderJadwalPelajaranPanel } from './jadwalPelajaranPanel.js';
 import { renderAtpPanel } from './atpPanel.js';
 import { renderProtaPromesPanel } from './protaPromesPanel.js';
 import { triggerPrintKalender1Tahun } from '../print/kalenderPrint.js';
-import { isMapelApplicableForKelas } from '../../lib/jadwalEngine.js';
+import { extractTingkatKelas, isMapelApplicableForKelas } from '../../lib/jadwalEngine.js';
 import {
   MODEL_PEMBELAJARAN_OPTIONS,
   buildModulAjarDraftFromAtp,
@@ -1471,6 +1471,18 @@ export function renderAdministrasiPage(container, appState) {
               <span>Cetak Semua Modul (${modulAjarList.length})</span>
             </button>
           ` : ''}
+          ${(() => {
+            const curTingkat = extractTingkatKelas(selectedKelas);
+            const allKls = bootstrap.allKelasList || kelasList;
+            const par = allKls.filter(k => k && k !== selectedKelas && curTingkat > 0 && extractTingkatKelas(k) === curTingkat);
+            if (!canEditTeaching || par.length === 0) return '';
+            return `
+              <button type="button" id="btn-copy-dok-parallel" class="btn btn-secondary btn-sm">
+                ${iconSvg('copy')}
+                <span>${par.length === 1 ? `Salin dari ${escapeHtml(par[0])}` : 'Salin dari Kelas Paralel'}</span>
+              </button>
+            `;
+          })()}
           ${canEditTeaching ? `
             <button type="button" id="btn-new-dok" class="btn btn-primary btn-sm">
               ${iconSvg('plus')}
@@ -1560,6 +1572,54 @@ export function renderAdministrasiPage(container, appState) {
         nipGuru: user.nip || '-',
         kepsek: bootstrap.kepsek
       });
+    });
+
+    stageSlot.querySelector('#btn-copy-dok-parallel')?.addEventListener('click', async (e) => {
+      const curTingkat = extractTingkatKelas(selectedKelas);
+      const allKls = bootstrap.allKelasList || kelasList;
+      const par = allKls.filter(k => k && k !== selectedKelas && curTingkat > 0 && extractTingkatKelas(k) === curTingkat);
+      if (!par.length) return;
+      let srcKelas = par[0];
+      if (par.length > 1) {
+        const picked = window.prompt(`Pilih kelas paralel sumber untuk disalin ke ${selectedKelas}:\n(${par.join(', ')})`, par[0]);
+        if (!picked) return;
+        const found = par.find(k => k.toLowerCase() === picked.trim().toLowerCase());
+        if (!found) {
+          showBanner(`Kelas "${picked}" tidak ditemukan dalam daftar kelas paralel.`, 'is-warning');
+          return;
+        }
+        srcKelas = found;
+      }
+      const scopeLabel = filterMapelDok ? `mapel ${filterMapelDok}` : 'semua mapel yang Anda ampu';
+      if (!window.confirm(`Salin Perangkat Ajar (${scopeLabel}, Semester ${filterSemDok}) dari ${srcKelas} ke ${selectedKelas}?\n\nNama kelas dan identitas guru penyusun otomatis disesuaikan ke ${selectedKelas}.`)) {
+        return;
+      }
+      const btn = e.currentTarget;
+      const origHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.textContent = 'Menyalin...';
+      try {
+        const res = await callApi('copyDokumenFromParallelClass', {
+          tahunPelajaran: tp,
+          semester: filterSemDok,
+          sourceKelas: srcKelas,
+          targetKelas: selectedKelas,
+          mapel: filterMapelDok || '',
+          jenisDok: filterJenisDok || ''
+        });
+        const skipNote = res.skippedCount > 0 ? ` (${res.skippedCount} dokumen yang sudah ada dilewati)` : '';
+        showBanner(
+          `${res.copiedCount} perangkat ajar berhasil disalin dari ${srcKelas} ke ${selectedKelas}${skipNote}.`,
+          res.copiedCount > 0 ? 'is-success' : 'is-info'
+        );
+        invalidateReadCache();
+        await loadAllForKelas();
+      } catch (err) {
+        showBanner(err.message || 'Gagal menyalin perangkat ajar dari kelas paralel.', 'is-error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
     });
 
     stageSlot.querySelector('#btn-new-dok')?.addEventListener('click', () => openDokModal(null));
@@ -1877,6 +1937,7 @@ export function renderAdministrasiPage(container, appState) {
       renderAtpPanel({
         host: stageSlot,
         kelas: selectedKelas,
+        allKelasList: bootstrap.allKelasList || kelasList,
         tahunPelajaran: tp,
         defaultSemester: sem,
         mapelMeta,
