@@ -85,6 +85,7 @@ export function renderStrukturKurikulumPanel(panelSlot, { appState, showBanner }
     '5': current.tingkat['5'].totalKO,
     '6': current.tingkat['6'].totalKO
   };
+  let selectedKelasFilter = 'ALL';
   let aiStatusMsg = '';
   let aiStatusKind = 'is-info';
 
@@ -100,6 +101,9 @@ export function renderStrukturKurikulumPanel(panelSlot, { appState, showBanner }
 
   function draw() {
     const totalsIn = computeTotalsIn();
+    const visibleGrades = selectedKelasFilter === 'ALL'
+      ? [1, 2, 3, 4, 5, 6]
+      : [Number(selectedKelasFilter)];
     panelSlot.innerHTML = `
       <div class="panel" style="margin-bottom:16px;">
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;">
@@ -161,7 +165,12 @@ export function renderStrukturKurikulumPanel(panelSlot, { appState, showBanner }
             <h3 class="section-title">Matriks Acuan Beban Belajar (JP / Minggu) Kelas 1 s.d. 6</h3>
             <p class="section-desc">Isi angka <code>0</code> jika mata pelajaran tidak berlaku pada tingkat kelas tersebut (misal IPAS &amp; B. Inggris di Kelas 1-2, atau KKA di Kelas 1-4).</p>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <label for="sk-filter-kelas" class="sr-only">Filter Kelas</label>
+            <select id="sk-filter-kelas" style="min-width:155px;height:36px;">
+              <option value="ALL" ${selectedKelasFilter === 'ALL' ? 'selected' : ''}>Semua Kelas (1-6)</option>
+              ${[1, 2, 3, 4, 5, 6].map(k => `<option value="${k}" ${selectedKelasFilter === String(k) ? 'selected' : ''}>Kelas ${k}</option>`).join('')}
+            </select>
             <button type="button" id="sk-btn-add-row" class="btn btn-secondary btn-sm">+ Tambah Mapel</button>
             <button type="button" id="sk-btn-save" class="btn btn-primary btn-sm">Simpan Acuan Kurikulum</button>
           </div>
@@ -173,7 +182,7 @@ export function renderStrukturKurikulumPanel(panelSlot, { appState, showBanner }
               <tr>
                 <th scope="col" style="min-width:200px;">Mata Pelajaran</th>
                 <th scope="col" style="width:120px;">Kategori</th>
-                ${[1, 2, 3, 4, 5, 6].map(k => `<th scope="col" style="text-align:center;width:68px;">Kls ${k}</th>`).join('')}
+                ${visibleGrades.map(k => `<th scope="col" style="text-align:center;width:${visibleGrades.length === 1 ? '110px' : '68px'};">Kls ${k}</th>`).join('')}
                 <th scope="col" style="width:68px;text-align:center;">Hapus</th>
               </tr>
             </thead>
@@ -190,7 +199,7 @@ export function renderStrukturKurikulumPanel(panelSlot, { appState, showBanner }
                       <option value="MULOK" ${row.kategori === 'MULOK' ? 'selected' : ''}>MULOK</option>
                     </select>
                   </td>
-                  ${[1, 2, 3, 4, 5, 6].map(k => `
+                  ${visibleGrades.map(k => `
                     <td style="text-align:center;">
                       <input
                         type="number"
@@ -213,12 +222,12 @@ export function renderStrukturKurikulumPanel(panelSlot, { appState, showBanner }
             <tfoot>
               <tr style="font-weight:700;background:var(--surface-subtle);">
                 <td colspan="2">Total JP Intrakurikuler (IN) / Minggu</td>
-                ${[1, 2, 3, 4, 5, 6].map(k => `<td class="mono" style="text-align:center;" id="sk-tot-in-${k}">${totalsIn[String(k)]}</td>`).join('')}
+                ${visibleGrades.map(k => `<td class="mono" style="text-align:center;" id="sk-tot-in-${k}">${totalsIn[String(k)]}</td>`).join('')}
                 <td></td>
               </tr>
               <tr style="font-weight:600;">
                 <td colspan="2">JP Kokurikuler (Ko / P5) / Minggu</td>
-                ${[1, 2, 3, 4, 5, 6].map(k => `
+                ${visibleGrades.map(k => `
                   <td style="text-align:center;">
                     <input
                       type="number"
@@ -235,7 +244,7 @@ export function renderStrukturKurikulumPanel(panelSlot, { appState, showBanner }
               </tr>
               <tr style="font-weight:700;background:var(--surface-subtle);">
                 <td colspan="2">Total Keseluruhan (IN + Ko) / Minggu</td>
-                ${[1, 2, 3, 4, 5, 6].map(k => `<td class="mono" style="text-align:center;" id="sk-tot-all-${k}">${totalsIn[String(k)] + Number(koByKelas[String(k)] || 0)}</td>`).join('')}
+                ${visibleGrades.map(k => `<td class="mono" style="text-align:center;" id="sk-tot-all-${k}">${totalsIn[String(k)] + Number(koByKelas[String(k)] || 0)}</td>`).join('')}
                 <td></td>
               </tr>
             </tfoot>
@@ -243,6 +252,11 @@ export function renderStrukturKurikulumPanel(panelSlot, { appState, showBanner }
         </div>
       </div>
     `;
+
+    panelSlot.querySelector('#sk-filter-kelas')?.addEventListener('change', (e) => {
+      selectedKelasFilter = e.target.value;
+      draw();
+    });
 
     // Bind metadata inputs
     panelSlot.querySelector('#sk-nama-dok')?.addEventListener('input', (e) => { meta.namaDokumen = e.target.value; });
