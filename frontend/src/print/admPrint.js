@@ -28,9 +28,11 @@ const MODUL_PRINT_CSS = `
     .meta-bar { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 3mm; margin-bottom: 2.2mm; font-size: 8.4pt; background: #f4f6f9; padding: 1.6mm 2.6mm; border: 0.6pt solid #94a3b8; }
     .sec-h { font-size: 9pt; font-weight: 700; color: #16294d; margin: 2.8mm 0 1.2mm; text-transform: uppercase; letter-spacing: 0.2px; page-break-after: avoid; break-after: avoid; }
     .tbl { width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 2mm; }
+    .tbl thead { display: table-header-group; }
+    .tbl tbody { page-break-inside: avoid; break-inside: avoid; }
     .tbl th, .tbl td { border: 0.6pt solid #222; padding: 1.3mm 2mm; vertical-align: top; text-align: left; overflow-wrap: break-word; word-break: break-word; }
-    .tbl tr { page-break-inside: avoid; break-inside: avoid; }
-    .tbl tr.allow-split { page-break-inside: auto; break-inside: auto; }
+    .tbl tr { page-break-inside: avoid !important; break-inside: avoid !important; }
+    .keep-together { page-break-inside: avoid; break-inside: avoid; }
     .tbl thead th, .tbl tr > th { background: #e8eef7; font-weight: 700; }
     .tbl-rubrik { font-size: 8pt; }
     .tbl-rubrik thead th { text-align: center; }
@@ -152,32 +154,36 @@ function buildModulAjarSectionsHtml(dok, namaGuru = '') {
     : `<tr><th style="width:44mm;">Rencana Asesmen</th><td style="white-space:pre-line;">${escapeHtml(p.rencanaAsesmen || '-')}</td></tr>`;
 
   const rubrikHtml = rubrikRows.length > 0 ? `
-    <div class="sec-h">V. Rubrik Penilaian</div>
-    <table class="tbl tbl-rubrik">
-      <thead>
-        <tr>
-          <th style="width:18%;">Aspek</th>
-          <th style="width:20.5%;">Sangat Baik (Skor 4)</th>
-          <th style="width:20.5%;">Baik (Skor 3)</th>
-          <th style="width:20.5%;">Cukup (Skor 2)</th>
-          <th style="width:20.5%;">Perlu Bimbingan (Skor 1)</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${rubrikRows.map((r) => `
+    <div class="keep-together">
+      <div class="sec-h">V. Rubrik Penilaian</div>
+      <table class="tbl tbl-rubrik">
+        <thead>
           <tr>
-            <td><strong>${escapeHtml(r.aspek)}</strong></td>
-            <td>${escapeHtml(r.skor4)}</td>
-            <td>${escapeHtml(r.skor3)}</td>
-            <td>${escapeHtml(r.skor2)}</td>
-            <td>${escapeHtml(r.skor1)}</td>
+            <th style="width:18%;">Aspek</th>
+            <th style="width:20.5%;">Sangat Baik (Skor 4)</th>
+            <th style="width:20.5%;">Baik (Skor 3)</th>
+            <th style="width:20.5%;">Cukup (Skor 2)</th>
+            <th style="width:20.5%;">Perlu Bimbingan (Skor 1)</th>
           </tr>
+        </thead>
+        ${rubrikRows.map((r) => `
+          <tbody>
+            <tr>
+              <td><strong>${escapeHtml(r.aspek)}</strong></td>
+              <td>${escapeHtml(r.skor4)}</td>
+              <td>${escapeHtml(r.skor3)}</td>
+              <td>${escapeHtml(r.skor2)}</td>
+              <td>${escapeHtml(r.skor1)}</td>
+            </tr>
+          </tbody>
         `).join('')}
-      </tbody>
-    </table>
+      </table>
+    </div>
   ` : (p.rubrikPenilaian ? `
-    <div class="sec-h">V. Rubrik Penilaian</div>
-    <table class="tbl"><tr><td style="white-space:pre-line;">${escapeHtml(p.rubrikPenilaian)}</td></tr></table>
+    <div class="keep-together">
+      <div class="sec-h">V. Rubrik Penilaian</div>
+      <table class="tbl"><tbody><tr><td style="white-space:pre-line;">${escapeHtml(p.rubrikPenilaian)}</td></tr></tbody></table>
+    </div>
   ` : '');
 
   const rawJudul = String(dok.judul || '').trim();
@@ -208,9 +214,9 @@ function buildModulAjarSectionsHtml(dok, namaGuru = '') {
 
     <div class="sec-h">III. Pengalaman Belajar (Pembelajaran Mendalam)</div>
     <table class="tbl">
-      <tr class="allow-split"><th style="width:44mm;">1. Memahami</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMemahami || '-')}</td></tr>
-      <tr class="allow-split"><th>2. Mengaplikasi</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMengaplikasi || '-')}</td></tr>
-      <tr class="allow-split"><th>3. Merefleksi &amp; Penutup</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMerefleksi || '-')}</td></tr>
+      <tbody><tr><th style="width:44mm;">1. Memahami</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMemahami || '-')}</td></tr></tbody>
+      <tbody><tr><th style="width:44mm;">2. Mengaplikasi</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMengaplikasi || '-')}</td></tr></tbody>
+      <tbody><tr><th style="width:44mm;">3. Merefleksi &amp; Penutup</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMerefleksi || '-')}</td></tr></tbody>
     </table>
 
     <div class="sec-h">IV. Asesmen Pembelajaran</div>
