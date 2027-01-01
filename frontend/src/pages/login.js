@@ -12,115 +12,96 @@ export function renderLoginPage(rootEl, { onLoginSuccess, flashError = '' }) {
 
   rootEl.innerHTML = `
     <div class="login-shell">
-      <section class="login-brand-panel" aria-label="Identitas Sekolah">
-        <div>
-          <div class="school-mark">
-            <div class="school-monogram" aria-hidden="true">SD15</div>
-            <div>
-              <div style="font-weight:600;color:#ffffff;font-size:0.9375rem;">SDN 15 BUNGA PASANG</div>
-              <div style="font-size:0.75rem;color:#c6c6c6;">JL. BUNGA PASANG I</div>
-            </div>
-          </div>
-
-          <h1 class="login-brand-title">SI-PENA</h1>
-          <p class="login-brand-desc">
-            Penilaian harian, Rapor PTS, administrasi kelas, dan feeder e-Rapor.
-          </p>
-
-          <ul class="login-spec-list">
-            <li><span>NPSN</span><strong class="mono">10302160</strong></li>
-            <li><span>Hari Belajar</span><strong>6 Hari (Senin s.d. Sabtu)</strong></li>
-          </ul>
-        </div>
-
-        <div style="padding-top:24px;font-size:0.75rem;color:#c5d4ec;">
-          SDN 15 Bunga Pasang
-        </div>
-      </section>
-
-      <main id="main-content" class="login-form-stage">
-        <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-bottom:20px;">
+      <div class="login-wrap">
+        <div class="login-topbar">
+          <span class="login-school-pill">SDN 15 Bunga Pasang</span>
           <button type="button" id="login-theme-btn" class="btn btn-ghost btn-sm">
             ${iconSvg('theme')}
             <span id="login-theme-label">${currentScheme === 'dark' ? 'Mode Terang' : 'Mode Gelap'}</span>
           </button>
         </div>
 
-        <div class="login-form-header">
-          <h2>Masuk</h2>
-          <p>Gunakan akun Operator atau NIP/ID GTK dan PIN.</p>
-        </div>
-
-        <div id="login-alert-slot" aria-live="polite">
-          ${flashError ? `
-            <div class="notice-banner is-error" role="alert">
-              <div>${escapeHtml(flashError)}</div>
+        <main id="main-content" class="login-card">
+          <div class="login-card-brand">
+            <div class="school-monogram" aria-hidden="true">SD15</div>
+            <div class="login-card-brand-text">
+              <h1 class="login-brand-title">SI-PENA</h1>
+              <p class="login-brand-desc">Sistem Penilaian &amp; Administrasi Guru</p>
             </div>
-          ` : ''}
-        </div>
-
-        <form id="login-form" class="login-form" novalidate>
-          <div class="field">
-            <label for="login-username">Username Operator atau NIP / ID GTK</label>
-            <span id="login-username-hint" class="field-hint">Guru dapat mengetik NIP dengan atau tanpa spasi.</span>
-            <input
-              type="text"
-              id="login-username"
-              name="username"
-              autocomplete="username"
-              spellcheck="false"
-              autocapitalize="off"
-              autocorrect="off"
-              enterkeyhint="next"
-              required
-              aria-describedby="login-username-hint"
-              data-error="login-username-err"
-              placeholder="Contoh: 198601012010011001"
-            >
-            <div id="login-username-err" class="error-msg">Masukkan Username Operator atau NIP/ID GTK Anda.</div>
           </div>
 
-          <div class="field">
-            <label for="login-password">Kata Sandi atau PIN</label>
-            <div class="input-group-pass">
+          <div id="login-alert-slot" aria-live="polite">
+            ${flashError ? `
+              <div class="notice-banner is-error" role="alert">
+                <div>${escapeHtml(flashError)}</div>
+              </div>
+            ` : ''}
+          </div>
+
+          <form id="login-form" class="login-form" novalidate>
+            <div class="field">
+              <label for="login-username">NIP / ID GTK atau Username</label>
               <input
-                type="password"
-                id="login-password"
-                name="password"
-                autocomplete="current-password"
-                enterkeyhint="done"
+                type="text"
+                id="login-username"
+                name="username"
+                autocomplete="username"
+                spellcheck="false"
+                autocapitalize="off"
+                autocorrect="off"
+                enterkeyhint="next"
                 required
-                minlength="3"
-                data-error="login-password-err"
-                placeholder="Masukkan kata sandi atau PIN"
+                aria-describedby="login-username-hint"
+                data-error="login-username-err"
+                placeholder="Contoh: 198601012010011001"
               >
-              <button
-                type="button"
-                id="toggle-pass-btn"
-                class="btn-toggle-pass"
-                aria-pressed="false"
-                aria-controls="login-password"
-              >
-                Tampilkan
-              </button>
+              <span id="login-username-hint" class="field-hint">NIP dapat diketik dengan atau tanpa spasi.</span>
+              <div id="login-username-err" class="error-msg">Masukkan NIP / ID GTK atau Username Anda.</div>
             </div>
-            <div id="login-password-err" class="error-msg">Masukkan kata sandi atau PIN (minimal 3 karakter).</div>
-          </div>
 
-          <button type="submit" id="login-submit-btn" class="btn btn-primary btn-lg" style="width:100%;justify-content:space-between;">
-            <span id="login-submit-text">Masuk ke Ruang Kerja</span>
-            <span aria-hidden="true" class="mono">-&gt;</span>
-          </button>
-        </form>
+            <div class="field">
+              <label for="login-password">Kata Sandi atau PIN</label>
+              <div class="input-group-pass">
+                <input
+                  type="password"
+                  id="login-password"
+                  name="password"
+                  autocomplete="current-password"
+                  enterkeyhint="done"
+                  required
+                  minlength="3"
+                  data-error="login-password-err"
+                  placeholder="Masukkan kata sandi atau PIN"
+                >
+                <button
+                  type="button"
+                  id="toggle-pass-btn"
+                  class="btn-toggle-pass"
+                  aria-pressed="false"
+                  aria-controls="login-password"
+                >
+                  Tampilkan
+                </button>
+              </div>
+              <div id="login-password-err" class="error-msg">Masukkan kata sandi atau PIN (minimal 3 karakter).</div>
+            </div>
 
-        <div class="login-help-box">
-          <strong>Panduan Akses:</strong>
-          <ul style="margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px;">
-            <li><strong>Operator / Admin:</strong> masuk memakai akun pada tab <code>User</code> spreadsheet SISFO.</li>
-            <li><strong>Guru, Wali Kelas, &amp; Kepala Sekolah:</strong> masuk memakai NIP (atau ID GTK bagi guru non-NIP) dan PIN yang diatur Operator pada menu Panel Operator.</li>
-          </ul>
-        </div>
-      </main>
+            <button type="submit" id="login-submit-btn" class="btn btn-primary btn-lg login-submit-btn">
+              <span id="login-submit-text">Masuk ke Ruang Kerja</span>
+            </button>
+          </form>
+
+          <p class="login-help-note">
+            Guru, Wali Kelas, &amp; Kepala Sekolah masuk memakai NIP (atau ID GTK) dan PIN yang diatur oleh Operator Sekolah.
+          </p>
+        </main>
+
+        <footer class="login-foot">
+          <span>SDN 15 Bunga Pasang</span>
+          <span aria-hidden="true">·</span>
+          <span class="mono">NPSN 10302160</span>
+        </footer>
+      </div>
     </div>
   `;
 
