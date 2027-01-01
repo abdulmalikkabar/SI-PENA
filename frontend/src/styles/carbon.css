@@ -2109,8 +2109,9 @@ dialog[open].mobile-drawer {
 
   /* Cegah kolom judul sticky menutupi atau memotong tombol aksi di layar ponsel */
   .table-wrapper {
+    overflow: auto;
     -webkit-overflow-scrolling: touch;
-    max-block-size: 65dvh;
+    max-block-size: 68dvh;
   }
 
   .data-table input[type="text"],
@@ -2152,8 +2153,8 @@ dialog[open].mobile-drawer {
     inset-block-start: 0;
     inset-inline-start: 0;
     z-index: 4;
-    min-width: 120px;
-    max-width: 160px;
+    min-width: 118px !important;
+    max-width: 152px !important;
     white-space: normal;
   }
 
@@ -2162,11 +2163,18 @@ dialog[open].mobile-drawer {
     inset-inline-start: 0;
     z-index: 2;
     background: var(--surface-card);
-    min-width: 120px;
-    max-width: 160px;
+    min-width: 118px !important;
+    max-width: 152px !important;
     white-space: normal;
     word-break: normal;
     overflow-wrap: break-word;
+  }
+
+  .table-wrapper:not(.mobile-card-table) .data-table tbody th input,
+  .table-wrapper:not(.mobile-card-table) .data-table tbody th select {
+    min-width: 100px !important;
+    width: 100%;
+    max-width: 136px;
   }
 
   .table-wrapper:not(.mobile-card-table) .data-table tbody td {
@@ -2228,6 +2236,9 @@ dialog[open].mobile-drawer {
   }
 
   .table-wrapper.mobile-card-table .data-table tbody th {
+    position: static;
+    box-shadow: none;
+    white-space: normal;
     font-size: 0.9375rem;
     font-weight: 700;
     color: var(--ink);

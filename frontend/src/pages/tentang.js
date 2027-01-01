@@ -22,7 +22,7 @@ export function renderTentangPage(container, appState) {
 
     <div class="panel" style="margin-bottom:18px;">
       <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:16px;">
-        <div style="flex:1 1 320px;">
+        <div style="flex:1 1 min(100%, 280px);min-width:0;">
           <div style="display:inline-block;padding:2px 10px;border-radius:99px;background:var(--surface-2);color:var(--primary);font-size:0.75rem;font-weight:700;letter-spacing:0.4px;margin-bottom:8px;">
             SI-PENA · ${escapeHtml(namaSekolah)}
           </div>
@@ -37,7 +37,7 @@ export function renderTentangPage(container, appState) {
           </div>
         </div>
 
-        <div style="flex:1 1 280px;max-width:420px;background:var(--surface-subtle);border:1px solid var(--hairline);border-radius:10px;padding:16px;">
+        <div style="flex:1 1 min(100%, 260px);max-width:420px;min-width:0;background:var(--surface-1);border:1px solid var(--hairline);border-radius:10px;padding:16px;">
           <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:var(--ink-muted);margin-bottom:6px;">
             Pengembang Aplikasi
           </div>
@@ -88,7 +88,7 @@ export function renderTentangPage(container, appState) {
         </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px;">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 260px),1fr));gap:12px;">
         ${PANDUAN_PARTS.map((part) => `
           <article style="border:1px solid var(--hairline);border-radius:10px;padding:14px;background:var(--surface-card);display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
             <div>
