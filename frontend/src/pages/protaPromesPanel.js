@@ -1,6 +1,7 @@
 import { callApi } from '../lib/api.js';
 import { escapeHtml, iconSvg } from '../lib/ui.js';
 import { printPromesA4, printProtaA4 } from '../print/protaPromesPrint.js';
+import { printCoverPerangkatAjar } from '../print/coverPerangkatPrint.js';
 import { isMapelApplicableForKelas } from '../../lib/jadwalEngine.js';
 
 export function renderProtaPromesPanel({
@@ -9,6 +10,8 @@ export function renderProtaPromesPanel({
   tahunPelajaran,
   defaultSemester,
   mapelMeta,
+  config = {},
+  kepsek = null,
   user,
   onOpenAtpTab
 }) {
@@ -233,6 +236,14 @@ export function renderProtaPromesPanel({
       </div>
 
       <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;">
+        <button type="button" id="btn-print-cover-prota" class="btn btn-ghost btn-sm">
+          ${iconSvg('print')}
+          <span>Cover Prota</span>
+        </button>
+        <button type="button" id="btn-print-cover-promes" class="btn btn-ghost btn-sm">
+          ${iconSvg('print')}
+          <span>Cover Promes Sem ${escapeHtml(selectedSem)}</span>
+        </button>
         <button type="button" id="btn-print-prota" class="btn btn-primary btn-sm" ${data.prota.allRows.length === 0 ? 'disabled' : ''}>
           ${iconSvg('print')}
           <span>Cetak Prota</span>
@@ -257,6 +268,34 @@ export function renderProtaPromesPanel({
     host.querySelector('#pp-sem-sel')?.addEventListener('change', (e) => {
       selectedSem = e.target.value;
       loadData();
+    });
+    host.querySelector('#btn-print-cover-prota')?.addEventListener('click', () => {
+      printCoverPerangkatAjar({
+        jenis: 'PROTA',
+        kelas,
+        fase: data?.fase || '',
+        mapel: selectedMapel,
+        tahunPelajaran,
+        semester: selectedSem,
+        namaGuru: user?.nama || data?.waliKelas?.nama || '.........................',
+        nipGuru: user?.nip || data?.waliKelas?.nip || '-',
+        kepsek: data?.kepsek || kepsek,
+        config: data?.config || config
+      });
+    });
+    host.querySelector('#btn-print-cover-promes')?.addEventListener('click', () => {
+      printCoverPerangkatAjar({
+        jenis: 'PROMES',
+        kelas,
+        fase: data?.fase || '',
+        mapel: selectedMapel,
+        tahunPelajaran,
+        semester: selectedSem,
+        namaGuru: user?.nama || data?.waliKelas?.nama || '.........................',
+        nipGuru: user?.nip || data?.waliKelas?.nip || '-',
+        kepsek: data?.kepsek || kepsek,
+        config: data?.config || config
+      });
     });
     host.querySelector('#btn-print-prota')?.addEventListener('click', () => printProtaA4({ data, user }));
     host.querySelector('#btn-print-promes')?.addEventListener('click', () => printPromesA4({ data, user }));

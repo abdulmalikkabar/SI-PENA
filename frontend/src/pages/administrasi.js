@@ -2,6 +2,7 @@ import { callApi, getSession, invalidateReadCache } from '../lib/api.js';
 import { escapeHtml, openModal, iconSvg, announcePolite, showConfirmDialog } from '../lib/ui.js';
 import { openAiSettingsModal } from '../lib/aiSettingsModal.js';
 import { printDokumenPembelajaran, printBundelModulAjar, printJadwalKelas, printInventarisKelas } from '../print/admPrint.js';
+import { printCoverPerangkatAjar } from '../print/coverPerangkatPrint.js';
 import { renderJadwalPelajaranPanel } from './jadwalPelajaranPanel.js';
 import { renderAtpPanel } from './atpPanel.js';
 import { renderProtaPromesPanel } from './protaPromesPanel.js';
@@ -1470,6 +1471,10 @@ export function renderAdministrasiPage(container, appState) {
           </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="btn-print-cover-ma" class="btn btn-ghost btn-sm">
+            ${iconSvg('print')}
+            <span>Cover Modul</span>
+          </button>
           ${modulAjarList.length > 0 ? `
             <button type="button" id="btn-print-bundel-ma" class="btn btn-secondary btn-sm">
               ${iconSvg('print')}
@@ -1566,6 +1571,20 @@ export function renderAdministrasiPage(container, appState) {
     barRoot.querySelector('#adm-filter-tp')?.addEventListener('change', (e) => {
       filterTpDok = e.target.value;
       renderPerangkatTab();
+    });
+
+    barRoot.querySelector('#btn-print-cover-ma')?.addEventListener('click', () => {
+      printCoverPerangkatAjar({
+        jenis: 'MODUL_AJAR',
+        kelas: selectedKelas,
+        mapel: filterMapelDok || '',
+        tahunPelajaran: tp,
+        semester: filterSemDok,
+        namaGuru: user.nama || '.........................',
+        nipGuru: user.nip || '-',
+        kepsek: bootstrap.kepsek,
+        config: cfg
+      });
     });
 
     barRoot.querySelector('#btn-print-bundel-ma')?.addEventListener('click', () => {
@@ -1969,6 +1988,8 @@ export function renderAdministrasiPage(container, appState) {
         tahunPelajaran: tp,
         defaultSemester: sem,
         mapelMeta,
+        config: cfg,
+        kepsek: bootstrap.kepsek,
         user,
         onOpenAtpTab: () => switchTab('atp')
       });
