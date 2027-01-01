@@ -134,43 +134,47 @@ export function renderAdministrasiPage(container, appState) {
     (user.role === 'WALI' && (user.waliKelasOf === selectedKelas || (user.kelasList || []).includes(selectedKelas)));
 
   container.innerHTML = `
-    <div class="page-header" style="padding-bottom:10px;margin-bottom:10px;align-items:center;">
-      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-        <h1 class="page-title" style="font-size:1.35rem;">Administrasi Kelas</h1>
-        <select id="adm-kelas-sel" aria-label="Pilih Rombel atau Kelas" style="width:auto;min-width:136px;min-height:38px;padding:6px 10px;">
-          ${kelasList.map(k => `<option value="${escapeHtml(k)}" ${k === selectedKelas ? 'selected' : ''}>${escapeHtml(k)}</option>`).join('')}
-        </select>
+    <div class="adm-sticky-header">
+      <div class="page-header" style="padding-bottom:10px;margin-bottom:10px;align-items:center;">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <h1 class="page-title" style="font-size:1.35rem;">Administrasi Kelas</h1>
+          <select id="adm-kelas-sel" aria-label="Pilih Rombel atau Kelas" style="width:auto;min-width:136px;min-height:38px;padding:6px 10px;">
+            ${kelasList.map(k => `<option value="${escapeHtml(k)}" ${k === selectedKelas ? 'selected' : ''}>${escapeHtml(k)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="page-actions">
+          <button type="button" id="adm-reload-btn" class="btn btn-ghost btn-sm">
+            ${iconSvg('refresh')}
+            <span>Segarkan</span>
+          </button>
+          <button type="button" id="adm-print-kaldik-btn" class="btn btn-secondary btn-sm">
+            ${iconSvg('print')}
+            <span>Cetak Kalender 1 Tahun</span>
+          </button>
+        </div>
       </div>
-      <div class="page-actions">
-        <button type="button" id="adm-reload-btn" class="btn btn-ghost btn-sm">
-          ${iconSvg('refresh')}
-          <span>Segarkan</span>
+
+      <div id="adm-banner-slot" aria-live="polite"></div>
+
+      <div class="carbon-tabs" role="tablist" aria-label="Menu Rak Administrasi" style="margin-bottom:10px;">
+        <button type="button" role="tab" class="carbon-tab" id="adm-tab-perangkat" data-tab="perangkat" aria-selected="true" aria-controls="adm-stage">
+          1. Perangkat Ajar
         </button>
-        <button type="button" id="adm-print-kaldik-btn" class="btn btn-secondary btn-sm">
-          ${iconSvg('print')}
-          <span>Cetak Kalender 1 Tahun</span>
+        <button type="button" role="tab" class="carbon-tab" id="adm-tab-atp" data-tab="atp" aria-selected="false" aria-controls="adm-stage">
+          2. Data ATP
+        </button>
+        <button type="button" role="tab" class="carbon-tab" id="adm-tab-protapromes" data-tab="protapromes" aria-selected="false" aria-controls="adm-stage">
+          3. Prota &amp; Promes
+        </button>
+        <button type="button" role="tab" class="carbon-tab" id="adm-tab-jadwal" data-tab="jadwal" aria-selected="false" aria-controls="adm-stage">
+          4. Jadwal 6 Hari
+        </button>
+        <button type="button" role="tab" class="carbon-tab" id="adm-tab-inv" data-tab="inventaris" aria-selected="false" aria-controls="adm-stage">
+          5. Inventaris Kelas
         </button>
       </div>
-    </div>
 
-    <div id="adm-banner-slot" aria-live="polite"></div>
-
-    <div class="carbon-tabs" role="tablist" aria-label="Menu Rak Administrasi" style="margin-bottom:12px;">
-      <button type="button" role="tab" class="carbon-tab" id="adm-tab-perangkat" data-tab="perangkat" aria-selected="true" aria-controls="adm-stage">
-        1. Perangkat Ajar
-      </button>
-      <button type="button" role="tab" class="carbon-tab" id="adm-tab-atp" data-tab="atp" aria-selected="false" aria-controls="adm-stage">
-        2. Data ATP
-      </button>
-      <button type="button" role="tab" class="carbon-tab" id="adm-tab-protapromes" data-tab="protapromes" aria-selected="false" aria-controls="adm-stage">
-        3. Prota &amp; Promes
-      </button>
-      <button type="button" role="tab" class="carbon-tab" id="adm-tab-jadwal" data-tab="jadwal" aria-selected="false" aria-controls="adm-stage">
-        4. Jadwal 6 Hari
-      </button>
-      <button type="button" role="tab" class="carbon-tab" id="adm-tab-inv" data-tab="inventaris" aria-selected="false" aria-controls="adm-stage">
-        5. Inventaris Kelas
-      </button>
+      <div id="adm-sticky-subbar"></div>
     </div>
 
     <div id="adm-stage" role="tabpanel" aria-labelledby="adm-tab-perangkat"></div>
@@ -245,6 +249,7 @@ export function renderAdministrasiPage(container, appState) {
   const dokMapelSel = container.querySelector('#dok-f-mapel');
   const dokDynamicSlot = container.querySelector('#dok-dynamic-fields');
   const dokDelDialog = container.querySelector('#dok-del-dialog');
+  const stickySubbar = container.querySelector('#adm-sticky-subbar');
 
   function showBanner(msg, kind = 'is-success') {
     bannerSlot.innerHTML = msg
@@ -1432,8 +1437,8 @@ export function renderAdministrasiPage(container, appState) {
     const modulAjarList = filtered.filter((d) => d.jenisDok === 'MODUL_AJAR');
     const uniqueMapelsInDok = Array.from(new Set(dokList.map((d) => d.mapel).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'id'));
 
-    stageSlot.innerHTML = `
-      <div class="panel" style="margin-bottom:12px;padding:12px 14px;display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;">
+    const filterBarHtml = `
+      <div class="panel" style="margin-bottom:0;padding:10px 14px;display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;">
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;flex:1 1 320px;min-width:0;width:100%;">
           <div class="field">
             <label for="adm-filter-sem">Semester</label>
@@ -1491,7 +1496,10 @@ export function renderAdministrasiPage(container, appState) {
           ` : ''}
         </div>
       </div>
+    `;
+    if (stickySubbar) stickySubbar.innerHTML = filterBarHtml;
 
+    stageSlot.innerHTML = `
       ${filtered.length === 0 ? `
         <div class="state-box">
           <div class="state-box-title">Belum ada perangkat ajar di ${escapeHtml(selectedKelas)} (Semester ${escapeHtml(filterSemDok)})</div>
@@ -1536,30 +1544,31 @@ export function renderAdministrasiPage(container, appState) {
       `}
     `;
 
-    stageSlot.querySelector('#adm-filter-sem')?.addEventListener('change', (e) => {
+    const barRoot = stickySubbar || stageSlot;
+    barRoot.querySelector('#adm-filter-sem')?.addEventListener('change', (e) => {
       filterSemDok = e.target.value;
       filterTpDok = '';
       loadAllAdministrasi();
     });
 
-    stageSlot.querySelector('#adm-filter-jenis').addEventListener('change', (e) => {
+    barRoot.querySelector('#adm-filter-jenis')?.addEventListener('change', (e) => {
       filterJenisDok = e.target.value;
       filterTpDok = '';
       renderPerangkatTab();
     });
 
-    stageSlot.querySelector('#adm-filter-mapel')?.addEventListener('change', (e) => {
+    barRoot.querySelector('#adm-filter-mapel')?.addEventListener('change', (e) => {
       filterMapelDok = e.target.value;
       filterTpDok = '';
       renderPerangkatTab();
     });
 
-    stageSlot.querySelector('#adm-filter-tp')?.addEventListener('change', (e) => {
+    barRoot.querySelector('#adm-filter-tp')?.addEventListener('change', (e) => {
       filterTpDok = e.target.value;
       renderPerangkatTab();
     });
 
-    stageSlot.querySelector('#btn-print-bundel-ma')?.addEventListener('click', () => {
+    barRoot.querySelector('#btn-print-bundel-ma')?.addEventListener('click', () => {
       printBundelModulAjar({
         list: modulAjarList,
         kelas: selectedKelas,
@@ -1574,7 +1583,7 @@ export function renderAdministrasiPage(container, appState) {
       });
     });
 
-    stageSlot.querySelector('#btn-copy-dok-parallel')?.addEventListener('click', async (e) => {
+    barRoot.querySelector('#btn-copy-dok-parallel')?.addEventListener('click', async (e) => {
       const curTingkat = extractTingkatKelas(selectedKelas);
       const allKls = bootstrap.allKelasList || kelasList;
       const par = allKls.filter(k => k && k !== selectedKelas && curTingkat > 0 && extractTingkatKelas(k) === curTingkat);
@@ -1615,7 +1624,7 @@ export function renderAdministrasiPage(container, appState) {
           res.copiedCount > 0 ? 'is-success' : 'is-info'
         );
         invalidateReadCache();
-        await loadAllForKelas();
+        await loadAllAdministrasi();
       } catch (err) {
         showBanner(err.message || 'Gagal menyalin perangkat ajar dari kelas paralel.', 'is-error');
       } finally {
@@ -1624,7 +1633,7 @@ export function renderAdministrasiPage(container, appState) {
       }
     });
 
-    stageSlot.querySelector('#btn-new-dok')?.addEventListener('click', () => openDokModal(null));
+    barRoot.querySelector('#btn-new-dok')?.addEventListener('click', () => openDokModal(null));
     stageSlot.querySelectorAll('.btn-print-dok').forEach((btn) => {
       btn.addEventListener('click', () => {
         printDokumenPembelajaran({
@@ -1935,6 +1944,9 @@ export function renderAdministrasiPage(container, appState) {
   }
 
   function renderCurrent() {
+    if (stickySubbar && activeTab !== 'perangkat') {
+      stickySubbar.innerHTML = '';
+    }
     if (activeTab === 'atp') {
       renderAtpPanel({
         host: stageSlot,
