@@ -22,6 +22,7 @@ import { renderRaporPtsPage } from './pages/raporPts.js';
 import { renderEraporPage } from './pages/erapor.js';
 import { renderPortofolioPage } from './pages/portofolio.js';
 import { renderAdministrasiPage } from './pages/administrasi.js';
+import { renderTentangPage } from './pages/tentang.js';
 
 const SIDEBAR_COLLAPSED_KEY = 'sd15bp_sidebar_collapsed';
 
@@ -87,7 +88,16 @@ function getNavGroups(role) {
       dot: 'tone-neutral',
       items: [
         { hash: '#kalender', label: 'Kalender Pendidikan', icon: 'calendar' },
-        { hash: '#operator', label: 'Panel Operator', icon: 'settings' }
+        { hash: '#operator', label: 'Panel Operator', icon: 'settings' },
+        { hash: '#tentang', label: 'Tentang Aplikasi', icon: 'info' }
+      ]
+    });
+  } else {
+    groups.push({
+      title: 'Bantuan',
+      dot: 'tone-neutral',
+      items: [
+        { hash: '#tentang', label: 'Tentang Aplikasi', icon: 'info' }
       ]
     });
   }
@@ -460,6 +470,7 @@ function resolveValidHash(rawHash, role) {
   if (h === '#absen') return '#absen';
   if (h === '#jurnal') return '#jurnal';
   if (h === '#roster') return '#roster';
+  if (h === '#tentang') return '#tentang';
   if (h === '#kalender' && role === 'ADMIN') return '#kalender';
   return '#dashboard';
 }
@@ -558,6 +569,9 @@ function mountPageContent(targetHash) {
   } else if (targetHash === '#operator') {
     document.title = 'Panel Operator | SDN 15 Bunga Pasang';
     renderOperatorPage(mainEl, appState);
+  } else if (targetHash === '#tentang') {
+    document.title = 'Tentang Aplikasi & Panduan Guru | SDN 15 Bunga Pasang';
+    renderTentangPage(mainEl, appState);
   } else {
     document.title = 'Dashboard | SDN 15 Bunga Pasang';
     renderDashboardPage(mainEl, appState);

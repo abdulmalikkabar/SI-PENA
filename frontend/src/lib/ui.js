@@ -174,7 +174,8 @@ export function iconSvg(name) {
     erapor: '<path d="M2 2.5h12v11H2v-11zm1.5 1.5v8h9V4h-9zm2.2 2h4.6v1.3H5.7V6zm0 2.4h4.6v1.3H5.7V8.4z"/>',
     pelengkap: '<path d="M8 1.8 9.9 5.6l4.1.6-3 2.9.7 4.1L8 11.3l-3.7 1.9.7-4.1-3-2.9 4.1-.6L8 1.8z"/>',
     folder: '<path d="M1.5 3h5l1.5 1.5h6.5v8.5h-13V3zm1.5 1.5v7h10V6H7.4L5.9 4.5H3z"/>',
-    copy: '<path d="M5 2h8v9H5V2zm1.5 1.5v6h5v-6h-5zM3 5h1v7.5h6.5V14H3V5z"/>'
+    copy: '<path d="M5 2h8v9H5V2zm1.5 1.5v6h5v-6h-5zM3 5h1v7.5h6.5V14H3V5z"/>',
+    info: '<path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zm0 11.5a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm-.75-7.5h1.5V7h-1.5V5.5zm0 2.5h1.5v3.5h-1.5V8z"/>'
   };
   const inner = paths[name] || paths.dashboard;
   return `<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false">${inner}</svg>`;
