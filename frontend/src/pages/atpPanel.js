@@ -266,16 +266,16 @@ export function renderAtpPanel({
                 ${stagingRows.map((r, i) => `
                   <tr>
                     <td>
-                      <select class="stg-sem-sel" data-idx="${i}" aria-label="Semester baris ${i + 1}" style="min-height:32px;padding:4px 6px;">
-                        <option value="I" ${r.semester !== 'II' ? 'selected' : ''}>Sem I</option>
-                        <option value="II" ${r.semester === 'II' ? 'selected' : ''}>Sem II</option>
+                      <select class="stg-sem-sel" data-idx="${i}" aria-label="Semester baris ${i + 1}" style="width:64px;min-width:64px;min-height:34px;padding:4px 24px 4px 10px;">
+                        <option value="I" ${r.semester !== 'II' ? 'selected' : ''}>I</option>
+                        <option value="II" ${r.semester === 'II' ? 'selected' : ''}>II</option>
                       </select>
                     </td>
-                    <td class="mono">${escapeHtml(r.noAtp)}</td>
+                    <td class="mono" style="white-space:nowrap;">${escapeHtml(r.noAtp)}</td>
                     <td>${escapeHtml(r.tp)}</td>
                     <td>${escapeHtml(r.materi || '-')}</td>
                     <td style="font-size:0.8125rem;white-space:pre-line;">${escapeHtml(r.kktp || '(Kosong)')}</td>
-                    <td class="mono">${r.alokasiJp} JP</td>
+                    <td class="mono" style="white-space:nowrap;">${r.alokasiJp} JP</td>
                     <td>${(r.errors || []).length === 0 ? '<span class="tag tag-ok">Valid</span>' : `<span class="tag tag-err">${escapeHtml(r.errors.join('; '))}</span>`}</td>
                   </tr>
                 `).join('')}
