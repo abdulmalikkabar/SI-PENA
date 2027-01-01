@@ -49,45 +49,47 @@ export function renderJurnalPage(container, appState) {
   let deleteTargetId = '';
 
   container.innerHTML = `
-    <div class="page-header">
-      <div>
-        <h1 class="page-title">Jurnal Mengajar</h1>
-      </div>
-      <div class="page-actions">
-        <button type="button" id="jrn-print-btn" class="btn btn-ghost btn-sm">
-          ${iconSvg('print')}
-          <span>Cetak</span>
-        </button>
-        ${canCreate ? `
-          <button type="button" id="jrn-add-btn" class="btn btn-primary btn-sm">
-            ${iconSvg('plus')}
-            <span>Catat Jurnal</span>
+    <div class="page-sticky-header">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Jurnal Mengajar</h1>
+        </div>
+        <div class="page-actions">
+          <button type="button" id="jrn-print-btn" class="btn btn-ghost btn-sm">
+            ${iconSvg('print')}
+            <span>Cetak</span>
           </button>
-        ` : ''}
-      </div>
-    </div>
-
-    <div id="jrn-banner-slot" aria-live="polite"></div>
-
-    <div class="toolbar-row" aria-label="Filter Jurnal Mengajar">
-      <div class="field">
-        <label for="jrn-kelas-sel">Kelas</label>
-        <select id="jrn-kelas-sel">
-          ${kelasList.map(k => `<option value="${escapeHtml(k)}" ${k === filterKelas ? 'selected' : ''}>${escapeHtml(k)}</option>`).join('')}
-        </select>
+          ${canCreate ? `
+            <button type="button" id="jrn-add-btn" class="btn btn-primary btn-sm">
+              ${iconSvg('plus')}
+              <span>Catat Jurnal</span>
+            </button>
+          ` : ''}
+        </div>
       </div>
 
-      <div class="field">
-        <label for="jrn-mapel-sel">Mata Pelajaran</label>
-        <select id="jrn-mapel-sel">
-          <option value="">Semua Mata Pelajaran</option>
-          ${mapelChoices.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('')}
-        </select>
-      </div>
+      <div id="jrn-banner-slot" aria-live="polite"></div>
 
-      <div class="field">
-        <label for="jrn-search-inp">Cari Materi atau Kode TP</label>
-        <input type="search" id="jrn-search-inp" placeholder="Ketik kata kunci materi atau TP">
+      <div class="toolbar-row" aria-label="Filter Jurnal Mengajar">
+        <div class="field">
+          <label for="jrn-kelas-sel">Kelas</label>
+          <select id="jrn-kelas-sel">
+            ${kelasList.map(k => `<option value="${escapeHtml(k)}" ${k === filterKelas ? 'selected' : ''}>${escapeHtml(k)}</option>`).join('')}
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="jrn-mapel-sel">Mata Pelajaran</label>
+          <select id="jrn-mapel-sel">
+            <option value="">Semua Mata Pelajaran</option>
+            ${mapelChoices.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('')}
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="jrn-search-inp">Cari Materi atau Kode TP</label>
+          <input type="search" id="jrn-search-inp" placeholder="Ketik kata kunci materi atau TP">
+        </div>
       </div>
     </div>
 

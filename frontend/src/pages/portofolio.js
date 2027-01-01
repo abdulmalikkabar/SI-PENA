@@ -53,7 +53,8 @@ export function renderPortofolioPage(container, appState) {
   let deletePortoId = '';
 
   container.innerHTML = `
-    <div class="page-header">
+    <div class="page-sticky-header">
+      <div class="page-header">
       <div>
         <h1 class="page-title">Portofolio Siswa</h1>
       </div>
@@ -101,6 +102,7 @@ export function renderPortofolioPage(container, appState) {
         ${iconSvg('refresh')}
         <span>Segarkan</span>
       </button>
+    </div>
     </div>
 
     <div id="prt-stage"></div>

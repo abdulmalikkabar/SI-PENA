@@ -55,36 +55,38 @@ export function renderRosterPage(container, appState) {
   let currentRoster = null;
 
   container.innerHTML = `
-    <div class="page-header">
-      <div>
-        <h1 class="page-title">Roster Kelas</h1>
-      </div>
-      <div class="page-actions">
-        <button type="button" id="roster-reload-btn" class="btn btn-ghost btn-sm">
-          ${iconSvg('refresh')}
-          <span>Segarkan</span>
-        </button>
-      </div>
-    </div>
-
-    <div class="toolbar-row" role="search" aria-label="Filter Roster Kelas">
-      <div class="field">
-        <label for="roster-kelas-select">Pilih Rombel / Kelas</label>
-        <select id="roster-kelas-select">
-          ${kelasList.map(k => `<option value="${escapeHtml(k)}" ${k === selectedKelas ? 'selected' : ''}>${escapeHtml(k)}</option>`).join('')}
-        </select>
+    <div class="page-sticky-header">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Roster Kelas</h1>
+        </div>
+        <div class="page-actions">
+          <button type="button" id="roster-reload-btn" class="btn btn-ghost btn-sm">
+            ${iconSvg('refresh')}
+            <span>Segarkan</span>
+          </button>
+        </div>
       </div>
 
-      <div class="field">
-        <label for="roster-bulan-select">Mode Roster / Bulan Daftar Hadir</label>
-        <select id="roster-bulan-select">
-          ${BULAN_OPTIONS.map(b => `<option value="${b.value}">${escapeHtml(b.label)}</option>`).join('')}
-        </select>
-      </div>
+      <div class="toolbar-row" role="search" aria-label="Filter Roster Kelas">
+        <div class="field">
+          <label for="roster-kelas-select">Pilih Rombel / Kelas</label>
+          <select id="roster-kelas-select">
+            ${kelasList.map(k => `<option value="${escapeHtml(k)}" ${k === selectedKelas ? 'selected' : ''}>${escapeHtml(k)}</option>`).join('')}
+          </select>
+        </div>
 
-      <div class="field">
-        <label for="roster-search-input">Cari Nama atau NISN</label>
-        <input type="search" id="roster-search-input" placeholder="Ketik nama siswa atau 10 digit NISN">
+        <div class="field">
+          <label for="roster-bulan-select">Mode Roster / Bulan Daftar Hadir</label>
+          <select id="roster-bulan-select">
+            ${BULAN_OPTIONS.map(b => `<option value="${b.value}">${escapeHtml(b.label)}</option>`).join('')}
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="roster-search-input">Cari Nama atau NISN</label>
+          <input type="search" id="roster-search-input" placeholder="Ketik nama siswa atau 10 digit NISN">
+        </div>
       </div>
     </div>
 

@@ -75,7 +75,8 @@ export function renderAbsenPage(container, appState) {
   let bannerKind = 'is-success';
 
   container.innerHTML = `
-    <div class="page-header">
+    <div class="page-sticky-header">
+      <div class="page-header">
       <div>
         <h1 class="page-title">Absensi &amp; Daftar Hadir</h1>
       </div>
@@ -126,6 +127,7 @@ export function renderAbsenPage(container, appState) {
       <button type="button" role="tab" class="carbon-tab" id="absen-tab-rekap" data-mode="rekap" aria-selected="false" aria-controls="absen-panel">
         3. Input Rekap Total Bulanan
       </button>
+    </div>
     </div>
 
     <div id="absen-panel" role="tabpanel" aria-labelledby="absen-tab-harian"></div>

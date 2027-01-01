@@ -162,7 +162,8 @@ export function renderKalenderPage(container, appState) {
   let stagingEvents = [];
 
   container.innerHTML = `
-    <div class="page-header">
+    <div class="page-sticky-header">
+      <div class="page-header">
       <div>
         <h1 class="page-title">Kalender Pendidikan</h1>
       </div>
@@ -201,6 +202,7 @@ export function renderKalenderPage(container, appState) {
         <span>Scan AI</span>
         <input type="file" id="cal-ai-input" accept=".pdf,.docx,.xlsx,.csv,.txt,.png,.jpg,.jpeg" style="display:none;">
       </label>
+    </div>
     </div>
 
     <div id="cal-staging-slot"></div>

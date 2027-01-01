@@ -107,7 +107,8 @@ export function renderRaporPtsPage(container, appState) {
   let waliExtraMap = {};
 
   container.innerHTML = `
-    <div class="page-header">
+    <div class="page-sticky-header">
+      <div class="page-header">
       <div>
         <h1 class="page-title">Leger &amp; Rapor PTS</h1>
       </div>
@@ -170,6 +171,7 @@ export function renderRaporPtsPage(container, appState) {
       <button type="button" role="tab" class="carbon-tab" id="pts-tab-catatan" data-tab="catatan" aria-selected="false" aria-controls="pts-stage">
         2. Catatan Wali Kelas &amp; Ketidakhadiran
       </button>
+    </div>
     </div>
 
     <div id="pts-stage" role="tabpanel" aria-labelledby="pts-tab-leger"></div>

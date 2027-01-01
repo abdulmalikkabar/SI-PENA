@@ -1095,10 +1095,10 @@ textarea:focus {
 
 /* Tabel Data Responsif & Sticky Matrix */
 .table-wrapper {
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: visible;
   overscroll-behavior-x: contain;
   max-inline-size: 100%;
-  max-block-size: min(620px, 78dvh);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-lg);
   background: var(--surface-card);
@@ -2677,6 +2677,7 @@ p {
   }
 }
 
+.page-sticky-header,
 .adm-sticky-header {
   position: sticky;
   top: var(--topbar-h);
@@ -2692,22 +2693,42 @@ p {
   contain: layout style;
 }
 
-/* Hilangkan scroll vertikal ganda di dalam Administrasi Kelas agar gulir halaman mulus */
-#adm-stage .table-wrapper {
-  max-block-size: none;
-  overflow-y: visible;
-  overflow-x: auto;
+.page-sticky-header .page-header {
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+}
+
+.page-sticky-header .carbon-tabs {
+  margin-bottom: 0;
+}
+
+.page-sticky-header .toolbar-row {
+  margin-bottom: 0;
+}
+
+.pnl-workspace-card {
+  position: sticky;
+  top: var(--topbar-h);
+  z-index: 25;
+  transform: translateZ(0);
+  will-change: transform;
+  contain: layout style;
 }
 
 @media (max-width: 671px) {
-  .adm-sticky-header {
+  .page-sticky-header,
+  .adm-sticky-header,
+  .pnl-workspace-card {
     position: static;
+    transform: none;
+    will-change: auto;
+    contain: none;
+  }
+  .page-sticky-header,
+  .adm-sticky-header {
     padding-top: 0;
     padding-bottom: 0;
     margin-top: 0;
     border-bottom: 0;
-    transform: none;
-    will-change: auto;
-    contain: none;
   }
 }

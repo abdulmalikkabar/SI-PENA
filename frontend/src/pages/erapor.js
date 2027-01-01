@@ -75,28 +75,30 @@ export function renderEraporPage(container, appState) {
   let copyTimer = null;
 
   container.innerHTML = `
-    <div class="page-header">
-      <div>
-        <h1 class="page-title">Feeder e-Rapor</h1>
-        <p class="page-subtitle">Siapkan tujuan pembelajaran dan nilai untuk diimpor ke e-Rapor.</p>
+    <div class="page-sticky-header">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Feeder e-Rapor</h1>
+          <p class="page-subtitle">Siapkan tujuan pembelajaran dan nilai untuk diimpor ke e-Rapor.</p>
+        </div>
       </div>
-    </div>
 
-    <div id="erp-banner-slot" aria-live="polite"></div>
+      <div id="erp-banner-slot" aria-live="polite"></div>
 
-    <div class="carbon-tabs" role="tablist" aria-label="Menu Feeder e-Rapor dan Rekap Nilai Akademik">
-      <button type="button" role="tab" class="carbon-tab" id="erp-tab-tp" data-tab="tp" aria-selected="true" aria-controls="erp-stage">1. Siapkan TP</button>
-      <button type="button" role="tab" class="carbon-tab" id="erp-tab-feeder" data-tab="feeder" aria-selected="false" aria-controls="erp-stage">
-        2. Isi Nilai e-Rapor
-      </button>
-      ${canViewAkademikAll ? `
-        <button type="button" role="tab" class="carbon-tab" id="erp-tab-akademik" data-tab="akademik" aria-selected="false" aria-controls="erp-stage">
-          3. Rekap Akhir Semester
+      <div class="carbon-tabs" role="tablist" aria-label="Menu Feeder e-Rapor dan Rekap Nilai Akademik">
+        <button type="button" role="tab" class="carbon-tab" id="erp-tab-tp" data-tab="tp" aria-selected="true" aria-controls="erp-stage">1. Siapkan TP</button>
+        <button type="button" role="tab" class="carbon-tab" id="erp-tab-feeder" data-tab="feeder" aria-selected="false" aria-controls="erp-stage">
+          2. Isi Nilai e-Rapor
         </button>
-        <button type="button" role="tab" class="carbon-tab" id="erp-tab-catatan" data-tab="catatan" aria-selected="false" aria-controls="erp-stage">
-          4. Catatan Wali Kelas
-        </button>
-      ` : ''}
+        ${canViewAkademikAll ? `
+          <button type="button" role="tab" class="carbon-tab" id="erp-tab-akademik" data-tab="akademik" aria-selected="false" aria-controls="erp-stage">
+            3. Rekap Akhir Semester
+          </button>
+          <button type="button" role="tab" class="carbon-tab" id="erp-tab-catatan" data-tab="catatan" aria-selected="false" aria-controls="erp-stage">
+            4. Catatan Wali Kelas
+          </button>
+        ` : ''}
+      </div>
     </div>
 
     <div id="erp-stage" role="tabpanel" aria-labelledby="erp-tab-tp"></div>

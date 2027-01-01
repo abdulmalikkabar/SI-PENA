@@ -77,46 +77,48 @@ export function renderOperatorPage(container, appState) {
   let bannerType = 'is-success';
 
   container.innerHTML = `
-    <div class="page-header">
-      <div>
-        <h1 class="page-title">Panel Operator</h1>
+    <div class="page-sticky-header">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Panel Operator</h1>
+        </div>
+        <div class="page-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="op-ai-key-btn" class="btn btn-tertiary btn-sm">
+            ${iconSvg('settings')}
+            <span>API Key AI</span>
+          </button>
+          <button type="button" id="op-clear-cache-btn" class="btn btn-ghost btn-sm">
+            ${iconSvg('refresh')}
+            <span>Bersihkan Cache</span>
+          </button>
+        </div>
       </div>
-      <div class="page-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" id="op-ai-key-btn" class="btn btn-tertiary btn-sm">
-          ${iconSvg('settings')}
-          <span>API Key AI</span>
+
+      <div id="op-banner-slot" aria-live="polite"></div>
+
+      <div class="carbon-tabs" role="tablist" aria-label="Menu Panel Operator">
+        <button type="button" role="tab" class="carbon-tab" id="tab-btn-config" data-tab="config" aria-selected="true" aria-controls="op-tabpanel">
+          1. Sekolah
         </button>
-        <button type="button" id="op-clear-cache-btn" class="btn btn-ghost btn-sm">
-          ${iconSvg('refresh')}
-          <span>Bersihkan Cache</span>
+        <button type="button" role="tab" class="carbon-tab" id="tab-btn-auth" data-tab="auth" aria-selected="false" aria-controls="op-tabpanel">
+          2. Akun &amp; PIN
+        </button>
+        <button type="button" role="tab" class="carbon-tab" id="tab-btn-mapel" data-tab="mapel" aria-selected="false" aria-controls="op-tabpanel">
+          3. Mapel &amp; Kunci
+        </button>
+        <button type="button" role="tab" class="carbon-tab" id="tab-btn-mutasi" data-tab="mutasi" aria-selected="false" aria-controls="op-tabpanel">
+          4. Mutasi
+        </button>
+        <button type="button" role="tab" class="carbon-tab" id="tab-btn-sisfo" data-tab="sisfo" aria-selected="false" aria-controls="op-tabpanel">
+          5. Sinkron SISFO
+        </button>
+        <button type="button" role="tab" class="carbon-tab" id="tab-btn-migration" data-tab="migration" aria-selected="false" aria-controls="op-tabpanel">
+          6. Migrasi
+        </button>
+        <button type="button" role="tab" class="carbon-tab" id="tab-btn-kurikulum" data-tab="kurikulum" aria-selected="false" aria-controls="op-tabpanel">
+          7. Struktur Kurikulum
         </button>
       </div>
-    </div>
-
-    <div id="op-banner-slot" aria-live="polite"></div>
-
-    <div class="carbon-tabs" role="tablist" aria-label="Menu Panel Operator">
-      <button type="button" role="tab" class="carbon-tab" id="tab-btn-config" data-tab="config" aria-selected="true" aria-controls="op-tabpanel">
-        1. Sekolah
-      </button>
-      <button type="button" role="tab" class="carbon-tab" id="tab-btn-auth" data-tab="auth" aria-selected="false" aria-controls="op-tabpanel">
-        2. Akun &amp; PIN
-      </button>
-      <button type="button" role="tab" class="carbon-tab" id="tab-btn-mapel" data-tab="mapel" aria-selected="false" aria-controls="op-tabpanel">
-        3. Mapel &amp; Kunci
-      </button>
-      <button type="button" role="tab" class="carbon-tab" id="tab-btn-mutasi" data-tab="mutasi" aria-selected="false" aria-controls="op-tabpanel">
-        4. Mutasi
-      </button>
-      <button type="button" role="tab" class="carbon-tab" id="tab-btn-sisfo" data-tab="sisfo" aria-selected="false" aria-controls="op-tabpanel">
-        5. Sinkron SISFO
-      </button>
-      <button type="button" role="tab" class="carbon-tab" id="tab-btn-migration" data-tab="migration" aria-selected="false" aria-controls="op-tabpanel">
-        6. Migrasi
-      </button>
-      <button type="button" role="tab" class="carbon-tab" id="tab-btn-kurikulum" data-tab="kurikulum" aria-selected="false" aria-controls="op-tabpanel">
-        7. Struktur Kurikulum
-      </button>
     </div>
 
     <div id="op-tabpanel" role="tabpanel" aria-labelledby="tab-btn-config"></div>
