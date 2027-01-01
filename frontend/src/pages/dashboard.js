@@ -1,6 +1,17 @@
 import { callApi } from '../lib/api.js';
 import { escapeHtml, formatRoleLabel, iconSvg } from '../lib/ui.js';
 import { triggerPrintKalender1Tahun } from '../print/kalenderPrint.js';
+import { extractTingkatKelas, isMapelApplicableForKelas } from '../../lib/jadwalEngine.js';
+
+function isMapelBerlakuDiMatriks(mapelObj, kelasName) {
+  if (!isMapelApplicableForKelas(mapelObj, kelasName)) return false;
+  const tingkat = extractTingkatKelas(kelasName);
+  const token = String(mapelObj?.kode_nilai_akademik || mapelObj?.id_mapel || mapelObj?.nama_cetak_pts || '').toUpperCase();
+  if (tingkat > 0 && tingkat <= 2 && (token.includes('IPAS') || token.includes('INGG') || token.includes('INGGRIS'))) {
+    return false;
+  }
+  return true;
+}
 
 export function renderDashboardPage(container, appState) {
   const { bootstrap, navigate } = appState;
@@ -70,16 +81,31 @@ export function renderDashboardPage(container, appState) {
     </section>
 
     <section class="section-block" aria-labelledby="sec-progres-heading">
-      <div class="section-head">
-        <div>
-          <h2 id="sec-progres-heading" class="section-title">Progres Setor Nilai</h2>
+      <details id="dash-progres-details" class="panel" style="padding:14px 16px;">
+        <summary style="cursor:pointer;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;list-style:none;">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+            <h2 id="sec-progres-heading" class="section-title" style="margin:0;">Progres Setor Nilai</h2>
+            <span id="dash-progres-summary" class="tag tag-info">Memuat ringkasan...</span>
+          </div>
+          <span id="dash-progres-toggle-lbl" class="btn btn-ghost btn-sm" style="pointer-events:none;">Tampilkan Matriks</span>
+        </summary>
+
+        <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--hairline);">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:0.75rem;color:var(--ink-muted);">
+              <span>Klik nama kelas untuk membuka roster.</span>
+              <span><span class="tag tag-ok" style="padding:1px 6px;font-size:0.7rem;">100%</span> Tuntas</span>
+              <span><span class="tag tag-warn" style="padding:1px 6px;font-size:0.7rem;">1-99%</span> Sebagian</span>
+              <span><span class="tag" style="padding:1px 6px;font-size:0.7rem;">0%</span> Belum</span>
+            </div>
+            <div style="display:flex;gap:6px;" role="group" aria-label="Pilih jenis nilai">
+              <button type="button" id="mode-pts-btn" class="btn btn-sm btn-primary" aria-pressed="true">PTS</button>
+              <button type="button" id="mode-sas-btn" class="btn btn-sm btn-ghost" aria-pressed="false">SAS</button>
+            </div>
+          </div>
+          <div id="progres-matrix-slot"></div>
         </div>
-        <div style="display:flex;gap:6px;" role="group" aria-label="Pilih jenis nilai">
-          <button type="button" id="mode-pts-btn" class="btn btn-sm btn-primary" aria-pressed="true">PTS</button>
-          <button type="button" id="mode-sas-btn" class="btn btn-sm btn-ghost" aria-pressed="false">SAS</button>
-        </div>
-      </div>
-      <div id="progres-matrix-slot"></div>
+      </details>
     </section>
 
     <div class="split-asymmetric">
@@ -107,11 +133,20 @@ export function renderDashboardPage(container, appState) {
   `;
 
   const matrixSlot = container.querySelector('#progres-matrix-slot');
+  const progresDetails = container.querySelector('#dash-progres-details');
+  const progresSummaryEl = container.querySelector('#dash-progres-summary');
+  const progresToggleLbl = container.querySelector('#dash-progres-toggle-lbl');
   const mutasiSlot = container.querySelector('#mutasi-or-kelas-slot');
   const alpaSlot = container.querySelector('#alpa-alert-slot');
   const modePtsBtn = container.querySelector('#mode-pts-btn');
   const modeSasBtn = container.querySelector('#mode-sas-btn');
   const refreshBtn = container.querySelector('#dash-refresh-btn');
+
+  progresDetails?.addEventListener('toggle', () => {
+    if (progresToggleLbl) {
+      progresToggleLbl.textContent = progresDetails.open ? 'Sembunyikan' : 'Tampilkan Matriks';
+    }
+  });
   container.querySelector('#dash-print-kaldik-btn')?.addEventListener('click', (e) => {
     triggerPrintKalender1Tahun({ appState, button: e.currentTarget }).catch(() => {});
   });
@@ -172,19 +207,34 @@ export function renderDashboardPage(container, appState) {
       return;
     }
 
+    let applicableTotal = 0;
+    let applicableDone = 0;
+    let sumPct = 0;
+    rows.forEach((row) => {
+      (row.mapel || []).forEach((cell, idx) => {
+        const mObj = mapels[idx];
+        if (!isMapelBerlakuDiMatriks(mObj, row.kelas)) return;
+        const pct = matrixMode === 'PTS' ? Number(cell.persenPts || 0) : Number(cell.persenSas || 0);
+        applicableTotal++;
+        sumPct += pct;
+        if (pct >= 100 && cell.totalSiswa > 0) applicableDone++;
+      });
+    });
+    const avgPct = applicableTotal > 0 ? Math.round(sumPct / applicableTotal) : 0;
+    if (progresSummaryEl) {
+      progresSummaryEl.className = avgPct >= 100 ? 'tag tag-ok mono' : (avgPct > 0 ? 'tag tag-warn mono' : 'tag mono');
+      progresSummaryEl.textContent = `${matrixMode}: ${avgPct}% (${applicableDone}/${applicableTotal} mapel tuntas)`;
+    }
+
     matrixSlot.innerHTML = `
-      <div tabindex="0" role="region" aria-labelledby="matrix-caption" class="table-wrapper">
+      <div tabindex="0" role="region" aria-label="Matriks Keterisian Nilai ${matrixMode}" class="table-wrapper">
         <table class="data-table">
-          <caption id="matrix-caption">
-            Keterisian ${matrixMode === 'PTS' ? 'Nilai Ujian PTS' : 'Nilai Ujian SAS'} per Kelas dan Mata Pelajaran. Klik nama kelas untuk membuka roster.
-          </caption>
           <thead>
             <tr>
-              <th scope="col" class="sticky-corner">Kelas (Siswa)</th>
+              <th scope="col" class="sticky-corner" style="min-width:124px;">Kelas</th>
               ${mapels.map(m => `
-                <th scope="col" class="matrix-cell" title="${escapeHtml(m.nama_cetak_pts)}">
-                  <div>${escapeHtml(m.kode_nilai_akademik || m.id_mapel)}</div>
-                  <div style="font-size:0.6875rem;font-weight:400;color:var(--ink-muted);">${escapeHtml(m.kategori_pts)}</div>
+                <th scope="col" class="matrix-cell" style="padding:8px 6px;min-width:66px;text-align:center;" title="${escapeHtml(m.nama_cetak_pts)} (${escapeHtml(m.kategori_pts)})">
+                  <div style="font-size:0.75rem;">${escapeHtml(m.kode_nilai_akademik || m.id_mapel)}</div>
                 </th>
               `).join('')}
             </tr>
@@ -192,31 +242,42 @@ export function renderDashboardPage(container, appState) {
           <tbody>
             ${rows.map(row => `
               <tr>
-                <th scope="row">
+                <th scope="row" style="padding:7px 10px;white-space:nowrap;">
                   <button
                     type="button"
                     class="btn-jump-kelas"
                     data-kelas="${escapeHtml(row.kelas)}"
-                    style="background:none;border:0;padding:0;color:var(--link);font-weight:600;font-family:inherit;font-size:inherit;text-decoration:underline;"
+                    style="background:none;border:0;padding:0;color:var(--link);font-weight:600;font-family:inherit;font-size:inherit;text-decoration:underline;cursor:pointer;"
                   >
                     ${escapeHtml(row.kelas)}
                   </button>
-                  <span class="mono" style="font-weight:400;color:var(--ink-muted);font-size:0.75rem;"> (${row.totalSiswa})</span>
+                  <span class="mono" style="font-weight:400;color:var(--ink-muted);font-size:0.72rem;"> (${row.totalSiswa})</span>
                 </th>
-                ${(row.mapel || []).map(cell => {
-                  const pct = matrixMode === 'PTS' ? cell.persenPts : cell.persenSas;
-                  const terisi = matrixMode === 'PTS' ? cell.ptsTerisi : cell.sasTerisi;
+                ${(row.mapel || []).map((cell, idx) => {
+                  const mObj = mapels[idx];
+                  if (!isMapelBerlakuDiMatriks(mObj, row.kelas)) {
+                    return `<td class="matrix-cell" style="text-align:center;color:var(--ink-subtle);padding:6px 4px;" title="Tidak berlaku untuk ${escapeHtml(row.kelas)}">-</td>`;
+                  }
+                  const pct = matrixMode === 'PTS' ? Number(cell.persenPts || 0) : Number(cell.persenSas || 0);
+                  const terisi = matrixMode === 'PTS' ? Number(cell.ptsTerisi || 0) : Number(cell.sasTerisi || 0);
                   let tagClass = 'tag';
-                  if (pct >= 100 && cell.totalSiswa > 0) tagClass = 'tag tag-ok';
-                  else if (pct > 0) tagClass = 'tag tag-warn';
+                  let barColor = 'var(--hairline-strong)';
+                  if (pct >= 100 && cell.totalSiswa > 0) {
+                    tagClass = 'tag tag-ok';
+                    barColor = 'var(--status-ok-fg)';
+                  } else if (pct > 0) {
+                    tagClass = 'tag tag-warn';
+                    barColor = 'var(--status-warn-fg)';
+                  }
+                  const tip = `${mObj?.nama_cetak_pts || ''}: ${terisi}/${cell.totalSiswa} siswa (${pct}%) | Nilai Harian: ${cell.kolomHarian} kolom${cell.dikunciAdmin ? ' | Dikunci Admin' : ''}`;
 
                   return `
-                    <td class="matrix-cell">
-                      <div><span class="${tagClass} mono">${pct}%</span></div>
-                      <div class="mono" style="font-size:0.6875rem;color:var(--ink-subtle);margin-top:2px;">
-                        ${terisi}/${cell.totalSiswa} | NH:${cell.kolomHarian}
+                    <td class="matrix-cell" style="text-align:center;padding:6px 4px;" title="${escapeHtml(tip)}">
+                      <span class="${tagClass} mono" style="font-size:0.72rem;padding:1px 6px;">${pct}%</span>
+                      <div style="height:3px;width:42px;margin:4px auto 2px;background:var(--surface-2);border-radius:99px;overflow:hidden;">
+                        <div style="height:100%;width:${Math.min(100, Math.max(0, pct))}%;background:${barColor};"></div>
                       </div>
-                      ${cell.dikunciAdmin ? `<div style="font-size:0.6875rem;color:var(--status-info-fg);font-weight:600;">Dikunci</div>` : ''}
+                      <div class="mono" style="font-size:0.65rem;color:var(--ink-muted);">${terisi}/${cell.totalSiswa}${cell.dikunciAdmin ? ' · Kunci' : ''}</div>
                     </td>
                   `;
                 }).join('')}
