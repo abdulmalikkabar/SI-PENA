@@ -163,7 +163,7 @@ export function renderDashboardPage(container, appState) {
         <table class="data-table">
           <thead>
             <tr>
-              <th scope="col">Nama Siswa</th>
+              <th scope="col" class="sticky-corner">Nama Siswa</th>
               <th scope="col">Kelas</th>
               <th scope="col">Alpa</th>
               <th scope="col">S / I</th>

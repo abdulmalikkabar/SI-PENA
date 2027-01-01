@@ -1125,7 +1125,7 @@ textarea:focus {
 .data-table thead th {
   position: sticky;
   inset-block-start: 0;
-  z-index: 2;
+  z-index: 3;
   background: var(--surface-1);
   color: var(--ink-label);
   font-weight: 700;
@@ -1147,16 +1147,26 @@ textarea:focus {
 .data-table tbody th {
   position: sticky;
   inset-inline-start: 0;
-  z-index: 1;
+  z-index: 2;
   background: var(--surface-card);
   font-weight: 600;
   text-align: left;
   white-space: nowrap;
+  box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.14);
 }
 
 .data-table thead th.sticky-corner {
+  position: sticky;
+  inset-block-start: 0;
   inset-inline-start: 0;
-  z-index: 3;
+  z-index: 4;
+  background: var(--surface-1);
+  box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.16);
+}
+
+[data-theme="dark"] .data-table tbody th,
+[data-theme="dark"] .data-table thead th.sticky-corner {
+  box-shadow: 2px 0 8px -2px rgba(0, 0, 0, 0.48);
 }
 
 .data-table tbody tr:hover td,
@@ -2130,19 +2140,30 @@ dialog[open].mobile-drawer {
     min-width: 100%;
   }
 
-  .table-wrapper:not(.mobile-card-table) .data-table thead th,
-  .table-wrapper:not(.mobile-card-table) .data-table thead th.sticky-corner {
+  .table-wrapper:not(.mobile-card-table) .data-table thead th {
     position: sticky;
     inset-block-start: 0;
-    inset-inline-start: auto;
     z-index: 3;
     white-space: nowrap;
   }
 
+  .table-wrapper:not(.mobile-card-table) .data-table thead th.sticky-corner {
+    position: sticky;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    z-index: 4;
+    min-width: 120px;
+    max-width: 160px;
+    white-space: normal;
+  }
+
   .table-wrapper:not(.mobile-card-table) .data-table tbody th {
-    position: static;
-    min-width: 165px;
-    max-width: 240px;
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 2;
+    background: var(--surface-card);
+    min-width: 120px;
+    max-width: 160px;
     white-space: normal;
     word-break: normal;
     overflow-wrap: break-word;

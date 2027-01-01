@@ -489,7 +489,7 @@ export function renderCatatanWaliErapor(host, ctx) {
           <thead>
             <tr>
               <th scope="col" style="width:44px;">No</th>
-              <th scope="col" style="min-width:220px;">Peserta Didik &amp; Ringkasan Nilai</th>
+              <th scope="col" class="sticky-corner" style="min-width:220px;">Peserta Didik &amp; Ringkasan Nilai</th>
               <th scope="col" style="min-width:320px;">Catatan Wali Kelas (Siap Tempel e-Rapor)</th>
               <th scope="col" style="width:136px;">Aksi</th>
             </tr>
@@ -502,7 +502,7 @@ export function renderCatatanWaliErapor(host, ctx) {
               return `
                 <tr data-skey="${escapeHtml(r.sKey)}">
                   <td class="mono">${idx + 1}</td>
-                  <td>
+                  <th scope="row" style="white-space:normal;font-weight:400;">
                     <div style="font-weight:600;color:var(--text-primary);">${escapeHtml(r.nama)}</div>
                     <div class="mono" style="font-size:0.75rem;color:var(--text-secondary);margin-top:2px;">NISN: ${escapeHtml(r.nisn || '-')}</div>
                     <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;">
@@ -510,7 +510,7 @@ export function renderCatatanWaliErapor(host, ctx) {
                     </div>
                     ${unggulStr ? `<div style="font-size:0.75rem;color:var(--status-ok-fg);margin-top:4px;"><strong>Unggul:</strong> ${escapeHtml(unggulStr)}</div>` : ''}
                     ${bimbingStr ? `<div style="font-size:0.75rem;color:var(--status-warn-fg);margin-top:2px;"><strong>Bimbingan:</strong> ${escapeHtml(bimbingStr)}</div>` : ''}
-                  </td>
+                  </th>
                   <td>
                     <textarea
                       class="cw-textarea"

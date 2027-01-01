@@ -649,7 +649,7 @@ export function renderOperatorPage(container, appState) {
               <tr>
                 <th scope="col">ID</th>
                 <th scope="col">Nama di db_gtk</th>
-                <th scope="col">Nama Cetak Rapor PTS</th>
+                <th scope="col" class="sticky-corner">Nama Cetak Rapor PTS</th>
                 <th scope="col">Kode Akademik</th>
                 <th scope="col">Kategori</th>
                 <th scope="col">Urut</th>
@@ -665,7 +665,7 @@ export function renderOperatorPage(container, appState) {
                 <tr data-row="${idx}">
                   <td><input type="text" data-col="id_mapel" value="${escapeHtml(m.id_mapel)}" style="min-width:68px;"></td>
                   <td><input type="text" data-col="mapel_db_gtk" value="${escapeHtml(m.mapel_db_gtk)}" style="min-width:185px;"></td>
-                  <td><input type="text" data-col="nama_cetak_pts" value="${escapeHtml(m.nama_cetak_pts)}" style="min-width:185px;"></td>
+                  <th scope="row"><input type="text" data-col="nama_cetak_pts" value="${escapeHtml(m.nama_cetak_pts)}" style="min-width:185px;"></th>
                   <td><input type="text" data-col="kode_nilai_akademik" value="${escapeHtml(m.kode_nilai_akademik)}" style="min-width:82px;"></td>
                   <td>
                     <select data-col="kategori_pts" style="min-width:118px;">
