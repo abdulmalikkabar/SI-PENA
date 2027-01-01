@@ -1,16 +1,10 @@
 import { callApi } from '../lib/api.js';
 import { escapeHtml, formatRoleLabel, iconSvg } from '../lib/ui.js';
 import { triggerPrintKalender1Tahun } from '../print/kalenderPrint.js';
-import { extractTingkatKelas, isMapelApplicableForKelas } from '../../lib/jadwalEngine.js';
+import { isMapelApplicableForKelas } from '../../lib/jadwalEngine.js';
 
 function isMapelBerlakuDiMatriks(mapelObj, kelasName) {
-  if (!isMapelApplicableForKelas(mapelObj, kelasName)) return false;
-  const tingkat = extractTingkatKelas(kelasName);
-  const token = String(mapelObj?.kode_nilai_akademik || mapelObj?.id_mapel || mapelObj?.nama_cetak_pts || '').toUpperCase();
-  if (tingkat > 0 && tingkat <= 2 && (token.includes('IPAS') || token.includes('INGG') || token.includes('INGGRIS'))) {
-    return false;
-  }
-  return true;
+  return isMapelApplicableForKelas(mapelObj, kelasName);
 }
 
 export function renderDashboardPage(container, appState) {

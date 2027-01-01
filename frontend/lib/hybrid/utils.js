@@ -106,16 +106,30 @@ export function getFaseByKelas(kelasBaku) {
   return '';
 }
 
-export function isMapelApplicableForKelas(metaOrName, kelasRaw) {
-  const tingkat = getTingkatKelas(kelasRaw);
-  if (!tingkat) return true;
+export function getDefaultTingkatMapel(metaOrName) {
   const kode = typeof metaOrName === 'object' ? String(metaOrName?.kode_nilai_akademik || '').toUpperCase() : '';
   const nama = typeof metaOrName === 'object'
     ? `${metaOrName?.mapel_db_gtk || ''} ${metaOrName?.nama_cetak_pts || ''}`.toUpperCase()
     : String(metaOrName || '').toUpperCase();
-  const isKka = kode === 'KKA' || /\bKKA\b|KODING|KECERDASAN\s+ARTIFISIAL/.test(nama);
-  if (isKka && tingkat < 5) return false;
-  return true;
+  if (kode === 'KKA' || /\bKKA\b|KODING|KECERDASAN\s+ARTIFISIAL/.test(nama)) {
+    return [5, 6];
+  }
+  if (kode === 'IPAS' || /\bIPAS\b|ILMU\s+PENGETAHUAN\s+ALAM\s+DAN\s+SOSIAL/.test(nama)) {
+    return [3, 4, 5, 6];
+  }
+  if (kode === 'B_INGG' || kode === 'BING' || /BAHASA\s+INGGRIS|\bB\.?\s*ING/.test(nama)) {
+    return [3, 4, 5, 6];
+  }
+  return [1, 2, 3, 4, 5, 6];
+}
+
+export function isMapelApplicableForKelas(metaOrName, kelasRaw) {
+  const tingkat = getTingkatKelas(kelasRaw);
+  if (!tingkat) return true;
+  if (metaOrName && typeof metaOrName === 'object' && Array.isArray(metaOrName.tingkat_berlaku)) {
+    return metaOrName.tingkat_berlaku.map(Number).includes(tingkat);
+  }
+  return getDefaultTingkatMapel(metaOrName).includes(tingkat);
 }
 
 export function sortKelas(a, b) {

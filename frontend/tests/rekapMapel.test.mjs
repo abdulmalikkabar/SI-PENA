@@ -6,11 +6,23 @@ const metadata = ['TKA', 'KKA', 'BAM', 'IPAS'].map((kode, i) => ({
   id_mapel: `id${i}`, nama_cetak_pts: kode, kode_nilai_akademik: kode, urutan_pts: 4-i
 }));
 
-test('Rekap mengikuti urutan admin tanpa TKA dan membatasi KKA untuk kelas 5 dan 6', () => {
+test('Rekap mengikuti urutan admin tanpa TKA dan membatasi IPAS (3-6) serta KKA (5-6) secara bawaan', () => {
   for (const tingkat of [1,2,3,4,5,6]) {
     const codes = mapelRekap(metadata, `Kelas ${tingkat} A`).map(m => m.kode);
-    assert.deepEqual(codes, tingkat < 5 ? ['IPAS','BAM'] : ['IPAS','BAM','KKA']);
+    const expected = tingkat < 3 ? ['BAM'] : (tingkat < 5 ? ['IPAS','BAM'] : ['IPAS','BAM','KKA']);
+    assert.deepEqual(codes, expected);
   }
+});
+
+test('Pengaturan tingkat_berlaku kustom dari Admin menimpa bawaan per mapel', () => {
+  const customMeta = [
+    { id_mapel: 'bam', nama_cetak_pts: 'BAM', kode_nilai_akademik: 'BAM', urutan_pts: 1, tingkat_berlaku: [3, 4, 5, 6] },
+    { id_mapel: 'ipas', nama_cetak_pts: 'IPAS', kode_nilai_akademik: 'IPAS', urutan_pts: 2, tingkat_berlaku: [3, 4, 5, 6] },
+    { id_mapel: 'pkn', nama_cetak_pts: 'Pendidikan Pancasila', kode_nilai_akademik: 'PKN', urutan_pts: 3, tingkat_berlaku: [1, 2, 3, 4, 5, 6] }
+  ];
+  assert.deepEqual(mapelRekap(customMeta, 'Kelas 1 A').map(m => m.kode), ['PKN']);
+  assert.deepEqual(mapelRekap(customMeta, 'Kelas 2 B').map(m => m.kode), ['PKN']);
+  assert.deepEqual(mapelRekap(customMeta, 'Kelas 3 A').map(m => m.kode), ['BAM', 'IPAS', 'PKN']);
 });
 
 test('Perubahan kode dan mapel admin berlaku tanpa kolom bawaan', () => {

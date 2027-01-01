@@ -281,7 +281,7 @@ export function renderAdministrasiPage(container, appState) {
   }
 
   function populateDokMapelOptions(currentValue = '') {
-    const allowed = mapelMeta.filter((m) => isMapelApplicableForKelas(m.mapel_db_gtk || m.nama_cetak_pts, selectedKelas));
+    const allowed = mapelMeta.filter((m) => isMapelApplicableForKelas(m, selectedKelas));
     const list = allowed.length > 0 ? allowed : mapelMeta;
     dokMapelSel.innerHTML = list.map((m) => {
       const v = m.mapel_db_gtk || m.nama_cetak_pts;

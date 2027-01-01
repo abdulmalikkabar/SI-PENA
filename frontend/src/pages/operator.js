@@ -5,6 +5,7 @@ import { escapeHtml, openModal, iconSvg, announcePolite, formatRoleLabel, showCo
 import { openAiSettingsModal } from '../lib/aiSettingsModal.js';
 import { setGlobalKopSurat } from '../print/absenPrint.js';
 import { renderStrukturKurikulumPanel } from './strukturKurikulumPanel.js';
+import { getDefaultTingkatMapel } from '../../lib/jadwalEngine.js';
 
 function resizeKopImageToDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -654,27 +655,41 @@ export function renderOperatorPage(container, appState) {
                 <th scope="col">Urut</th>
                 <th scope="col">Kode D2 e-Rapor</th>
                 <th scope="col">KKTP</th>
+                <th scope="col" style="min-width:190px;">Berlaku di Kelas (1-6)</th>
               </tr>
             </thead>
             <tbody id="mapel-edit-tbody">
-              ${mapelDraft.map((m, idx) => `
+              ${mapelDraft.map((m, idx) => {
+                const activeGrades = Array.isArray(m.tingkat_berlaku) ? m.tingkat_berlaku.map(Number) : getDefaultTingkatMapel(m);
+                return `
                 <tr data-row="${idx}">
                   <td><input type="text" data-col="id_mapel" value="${escapeHtml(m.id_mapel)}" style="min-width:68px;"></td>
-                  <td><input type="text" data-col="mapel_db_gtk" value="${escapeHtml(m.mapel_db_gtk)}" style="min-width:210px;"></td>
-                  <td><input type="text" data-col="nama_cetak_pts" value="${escapeHtml(m.nama_cetak_pts)}" style="min-width:210px;"></td>
-                  <td><input type="text" data-col="kode_nilai_akademik" value="${escapeHtml(m.kode_nilai_akademik)}" style="min-width:86px;"></td>
+                  <td><input type="text" data-col="mapel_db_gtk" value="${escapeHtml(m.mapel_db_gtk)}" style="min-width:185px;"></td>
+                  <td><input type="text" data-col="nama_cetak_pts" value="${escapeHtml(m.nama_cetak_pts)}" style="min-width:185px;"></td>
+                  <td><input type="text" data-col="kode_nilai_akademik" value="${escapeHtml(m.kode_nilai_akademik)}" style="min-width:82px;"></td>
                   <td>
-                    <select data-col="kategori_pts" style="min-width:128px;">
+                    <select data-col="kategori_pts" style="min-width:118px;">
                       <option value="WAJIB" ${String(m.kategori_pts).toUpperCase() === 'WAJIB' ? 'selected' : ''}>WAJIB</option>
                       <option value="PILIHAN" ${String(m.kategori_pts).toUpperCase() === 'PILIHAN' ? 'selected' : ''}>Mapel Pilihan</option>
                       <option value="MULOK" ${String(m.kategori_pts).toUpperCase() === 'MULOK' ? 'selected' : ''}>MULOK</option>
                     </select>
                   </td>
-                  <td><input type="number" data-col="urutan_pts" value="${Number(m.urutan_pts || idx + 1)}" style="width:72px;"></td>
-                  <td><input type="text" data-col="kode_mapel_d2" value="${escapeHtml(m.kode_mapel_d2 || '')}" style="min-width:110px;"></td>
-                  <td><input type="number" data-col="kktp_min" value="${Number(m.kktp_min || 70)}" style="width:76px;"></td>
+                  <td><input type="number" data-col="urutan_pts" value="${Number(m.urutan_pts || idx + 1)}" style="width:66px;"></td>
+                  <td><input type="text" data-col="kode_mapel_d2" value="${escapeHtml(m.kode_mapel_d2 || '')}" style="min-width:96px;"></td>
+                  <td><input type="number" data-col="kktp_min" value="${Number(m.kktp_min || 70)}" style="width:68px;"></td>
+                  <td>
+                    <div style="display:flex;gap:6px;flex-wrap:nowrap;align-items:center;">
+                      ${[1, 2, 3, 4, 5, 6].map(g => `
+                        <label style="display:inline-flex;align-items:center;gap:3px;font-size:0.78rem;cursor:pointer;margin:0;">
+                          <input type="checkbox" class="mapel-tingkat-cb" data-tingkat="${g}" ${activeGrades.includes(g) ? 'checked' : ''} style="width:15px;height:15px;min-width:15px;min-height:15px;margin:0;">
+                          <span>${g}</span>
+                        </label>
+                      `).join('')}
+                    </div>
+                  </td>
                 </tr>
-              `).join('')}
+              `;
+              }).join('')}
             </tbody>
           </table>
         </div>
@@ -689,6 +704,10 @@ export function renderOperatorPage(container, appState) {
         tr.querySelectorAll('[data-col]').forEach((inp) => {
           obj[inp.dataset.col] = inp.value.trim();
         });
+        const checkedGrades = Array.from(tr.querySelectorAll('.mapel-tingkat-cb:checked'))
+          .map(cb => Number(cb.dataset.tingkat))
+          .filter(n => Number.isInteger(n) && n >= 1 && n <= 6);
+        obj.tingkat_berlaku = checkedGrades;
         return obj;
       });
     };

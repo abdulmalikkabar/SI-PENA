@@ -14,6 +14,7 @@ import {
 import { printPratinjauFeederErapor, printRekapNilaiAkademik } from '../print/penilaianPrint.js';
 
 import { mapelRekap } from '../../lib/rekapMapel.js';
+import { isMapelApplicableForKelas } from '../../lib/jadwalEngine.js';
 
 function legacyCopyText(text) {
   const prev = document.activeElement;
@@ -569,6 +570,11 @@ export function renderEraporPage(container, appState) {
   }
 
   async function loadFeederData() {
+    const applicableMapelMeta = mapelMeta.filter(m => isMapelApplicableForKelas(m, selectedKelas));
+    const applicableVals = applicableMapelMeta.map(m => m.mapel_db_gtk || m.nama_cetak_pts);
+    if (applicableVals.length > 0 && !applicableVals.includes(selectedMapel)) {
+      selectedMapel = applicableVals[0];
+    }
     stageSlot.innerHTML = `
       <div class="toolbar-row" aria-label="Filter Kelas dan Mapel Feeder e-Rapor">
         <div class="field">
@@ -580,7 +586,7 @@ export function renderEraporPage(container, appState) {
         <div class="field" style="flex:2 1 260px;">
           <label for="erp-mapel-sel">Muatan Pelajaran</label>
           <select id="erp-mapel-sel">
-            ${mapelMeta.map(m => {
+            ${applicableMapelMeta.map(m => {
               const v = m.mapel_db_gtk || m.nama_cetak_pts;
               return `<option value="${escapeHtml(v)}" ${v === selectedMapel ? 'selected' : ''}>[${escapeHtml(m.kategori_pts)}] ${escapeHtml(m.nama_cetak_pts)}</option>`;
             }).join('')}

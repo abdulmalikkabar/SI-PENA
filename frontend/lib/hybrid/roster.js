@@ -2,6 +2,7 @@ import { ApiError, dbSelect, dbSelectOne, dbUpsert, eq } from './db.js';
 import { expandKelasList, inferMapelFromRoleText } from '../mapelAccess.js';
 import {
   getDaysInMonth,
+  getDefaultTingkatMapel,
   getFaseByKelas,
   getTahunAwal,
   normalizeKelas,
@@ -98,25 +99,58 @@ export async function saveConfigBatch(updates) {
   return getConfig();
 }
 
+function parseMapelTingkatMap(rawJson) {
+  if (!rawJson) return {};
+  try {
+    const parsed = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function normalizeTingkatArray(arr) {
+  if (!Array.isArray(arr)) return null;
+  return Array.from(
+    new Set(arr.map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 6))
+  ).sort((a, b) => a - b);
+}
+
 export async function getMapelMeta() {
-  const rows = await dbSelect('pn_mapel_meta', { select: '*', order: 'id_mapel.asc' });
+  const [rows, tingkatRow] = await Promise.all([
+    dbSelect('pn_mapel_meta', { select: '*', order: 'id_mapel.asc' }),
+    dbSelectOne('pn_config', { select: 'value', key: eq('mapel_tingkat_json') }).catch(() => null)
+  ]);
+  const tingkatMap = parseMapelTingkatMap(tingkatRow?.value);
+
   return rows
     .filter(r => String(r.id_mapel || '').trim())
-    .map(r => ({
-      id_mapel: String(r.id_mapel || '').trim(),
-      mapel_db_gtk: String(r.mapel_db_gtk || '').trim(),
-      nama_cetak_pts: String(r.nama_cetak_pts || '').trim(),
-      kode_nilai_akademik: String(r.kode_nilai_akademik || '').trim(),
-      kategori_pts: String(r.kategori_pts || 'WAJIB').trim(),
-      urutan_pts: Number(r.urutan_pts ?? 99),
-      kode_mapel_d2: String(r.kode_mapel_d2 || '').trim(),
-      metode_hitung_default: String(r.metode_hitung_default || 'RATA_RATA').trim(),
-      kktp_min: Number(r.kktp_min ?? 70)
-    }));
+    .map(r => {
+      const id = String(r.id_mapel || '').trim();
+      const base = {
+        id_mapel: id,
+        mapel_db_gtk: String(r.mapel_db_gtk || '').trim(),
+        nama_cetak_pts: String(r.nama_cetak_pts || '').trim(),
+        kode_nilai_akademik: String(r.kode_nilai_akademik || '').trim(),
+        kategori_pts: String(r.kategori_pts || 'WAJIB').trim(),
+        urutan_pts: Number(r.urutan_pts ?? 99),
+        kode_mapel_d2: String(r.kode_mapel_d2 || '').trim(),
+        metode_hitung_default: String(r.metode_hitung_default || 'RATA_RATA').trim(),
+        kktp_min: Number(r.kktp_min ?? 70)
+      };
+      const custom = normalizeTingkatArray(tingkatMap[id]);
+      return {
+        ...base,
+        tingkat_berlaku: custom !== null ? custom : getDefaultTingkatMapel(base)
+      };
+    });
 }
 
 export async function saveMapelMetaBatch(items) {
   const byId = new Map();
+  const tingkatMap = {};
+  let hasTingkatPayload = false;
+
   for (const it of items || []) {
     const idMapel = String(it?.id_mapel || '').trim();
     if (!idMapel) continue;
@@ -137,11 +171,24 @@ export async function saveMapelMetaBatch(items) {
         ? kktpNum
         : 70
     });
+    const normTingkat = normalizeTingkatArray(it.tingkat_berlaku);
+    if (normTingkat !== null) {
+      tingkatMap[idMapel] = normTingkat;
+      hasTingkatPayload = true;
+    }
   }
 
   const rows = Array.from(byId.values());
   if (rows.length > 0) {
     await dbUpsert('pn_mapel_meta', rows, { onConflict: 'id_mapel' });
+  }
+  if (hasTingkatPayload) {
+    await dbUpsert('pn_config', [{
+      key: 'mapel_tingkat_json',
+      value: JSON.stringify(tingkatMap),
+      keterangan: 'Pemetaan tingkat kelas berlaku (1-6) per mata pelajaran',
+      updated_at: new Date().toISOString()
+    }], { onConflict: 'key' });
   }
   return getMapelMeta();
 }
