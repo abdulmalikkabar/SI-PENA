@@ -579,6 +579,8 @@ textarea:focus {
   position: sticky;
   top: 0;
   z-index: 40;
+  transform: translateZ(0);
+  will-change: transform;
   width: 100%;
   min-width: 0;
   height: var(--topbar-h);
@@ -2685,6 +2687,16 @@ p {
   margin-top: -8px;
   margin-bottom: 12px;
   border-bottom: 1px solid var(--hairline);
+  transform: translateZ(0);
+  will-change: transform;
+  contain: layout style;
+}
+
+/* Hilangkan scroll vertikal ganda di dalam Administrasi Kelas agar gulir halaman mulus */
+#adm-stage .table-wrapper {
+  max-block-size: none;
+  overflow-y: visible;
+  overflow-x: auto;
 }
 
 @media (max-width: 671px) {
@@ -2694,5 +2706,8 @@ p {
     padding-bottom: 0;
     margin-top: 0;
     border-bottom: 0;
+    transform: none;
+    will-change: auto;
+    contain: none;
   }
 }
