@@ -76,21 +76,46 @@ async function readExcelRowsForAtp(file) {
   const { default: ExcelJS } = await import('exceljs');
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await file.arrayBuffer());
-  const ws = wb.worksheets[0];
-  if (!ws) throw new Error('Sheet pertama tidak ditemukan.');
-  const rows = [];
-  ws.eachRow({ includeEmpty: false }, row => {
-    const vals = [];
-    for (let c = 1; c <= Math.max(row.cellCount, 19); c++) {
-      const v = row.getCell(c).value;
-      if (v instanceof Date) vals.push(v);
-      else if (v && typeof v === 'object' && v.text) vals.push(String(v.text));
-      else if (v && typeof v === 'object' && Array.isArray(v.richText)) vals.push(v.richText.map(r => r.text).join(''));
-      else vals.push(String(v ?? ''));
-    }
-    rows.push(vals);
+
+  // Pilih sheet yang paling cocok berisi tabel ATP (bukan sheet Cover/Prota/Promes)
+  const extractSheetRows = (ws) => {
+    const out = [];
+    ws.eachRow({ includeEmpty: false }, row => {
+      const vals = [];
+      for (let c = 1; c <= Math.max(row.cellCount, 19); c++) {
+        const cell = row.getCell(c);
+        // Hindari pengulangan teks pada sel hasil merge horizontal maupun vertikal
+        if (cell.isMerged && cell.master && cell.master.address !== cell.address) {
+          vals.push('');
+          continue;
+        }
+        const v = cell.value;
+        if (v instanceof Date) vals.push(v);
+        else if (v && typeof v === 'object' && v.result !== undefined) vals.push(String(v.result ?? ''));
+        else if (v && typeof v === 'object' && v.text) vals.push(String(v.text));
+        else if (v && typeof v === 'object' && Array.isArray(v.richText)) vals.push(v.richText.map(r => r.text).join(''));
+        else vals.push(String(v ?? ''));
+      }
+      out.push(vals);
+    });
+    return out;
+  };
+
+  const sheets = wb.worksheets || [];
+  if (!sheets.length) throw new Error('Sheet tidak ditemukan pada file Excel.');
+  const ranked = [...sheets].sort((a, b) => {
+    const scoreName = (s) => (/atp/i.test(s.name) ? 2 : (/tp|tujuan/i.test(s.name) ? 1 : 0));
+    return scoreName(b) - scoreName(a);
   });
-  return rows;
+
+  for (const ws of ranked) {
+    const candidateRows = extractSheetRows(ws);
+    const hasTpHeader = candidateRows.slice(0, 25).some(r =>
+      r.some(c => /tujuan\s*pembelajaran|\balur\s*tujuan/i.test(String(c || '')))
+    );
+    if (hasTpHeader) return candidateRows;
+  }
+  return extractSheetRows(sheets[0]);
 }
 
 function fileToBase64(file) {

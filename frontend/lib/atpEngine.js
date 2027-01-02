@@ -132,13 +132,34 @@ function matchHeaderField(normCell) {
 }
 
 function classifySeparatorRow(row) {
-  const joined = (row || []).map(c => String(c ?? '').trim()).filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
-  if (!joined) return { isSeparator: true, nextSemester: '' };
+  const nonEmpty = (row || []).map(c => String(c ?? '').trim()).filter(Boolean);
+  if (nonEmpty.length === 0) return { isSeparator: true, nextSemester: '' };
+
+  // Baris nomor kolom seperti (1) | (2) | (3) | (4) atau 1 | 2 | 3 | 4 (minimal 2 kolom)
+  if (nonEmpty.length >= 2 && nonEmpty.every(c => /^\(?\d+\)?\.?$/.test(c))) {
+    return { isSeparator: true, nextSemester: '' };
+  }
+
+  const uniqueVals = [...new Set(nonEmpty.map(c => c.replace(/\s+/g, ' ').trim()))];
+  const joined = uniqueVals.join(' ').trim();
   const up = joined.toUpperCase();
+
+  // Baris pembatas Semester (termasuk hasil merge horizontal di Excel yang berulang)
+  if (uniqueVals.length === 1) {
+    if (/^SEMESTER\s*(?:2|II|GENAP)\b/.test(up) && up.length < 48) {
+      return { isSeparator: true, nextSemester: 'II' };
+    }
+    if (/^SEMESTER\s*(?:1|I|GANJIL)\b/.test(up) && up.length < 48) {
+      return { isSeparator: true, nextSemester: 'I' };
+    }
+    if (/^(?:ELEMEN|FASE|KELAS|MATA\s+PELAJARAN|CAPAIAN\s+PEMBELAJARAN)\b/.test(up) && up.length < 64) {
+      return { isSeparator: true, nextSemester: '' };
+    }
+  }
 
   const isAssessmentOrTotal =
     /(?:ASESMEN\s+)?SUMATIF\s+(?:TENGAH|AKHIR)?\s*SEMESTER/.test(up) ||
-    /^(?:TOTAL|JUMLAH)\s*(?:JP|ALOKASI|WAKTU)/.test(up) ||
+    /^(?:TOTAL|JUMLAH)\s*(?:JP|ALOKASI|WAKTU|JAM)?\b/.test(up) ||
     /\b(?:TOTAL|JUMLAH)\s+JP\s+SEMESTER/.test(up) ||
     /^(?:PTS|STS|PAS|SAS|UTS|UAS)\b/.test(up);
 
@@ -146,6 +167,11 @@ function classifySeparatorRow(row) {
     const isMidterm = /\b(?:TENGAH|PTS|STS|UTS)\b/.test(up);
     const isSem1End = !isMidterm && /\b(?:SEMESTER\s*(?:1|I)\b|GANJIL\b)/.test(up);
     return { isSeparator: true, nextSemester: isSem1End ? 'II' : '' };
+  }
+
+  // Baris tanda tangan, pengesahan, atau catatan kaki di bawah tabel ATP
+  if (/^(?:MENGETAHUI|PLT\.?\s*KEPALA\s+SEKOLAH|KEPALA\s+SEKOLAH|GURU\s+KELAS|GURU\s+MAPEL|NIP\.?\s*[:\d-]|CATATAN\s*:|KETERANGAN\s*:|SUMBER\s*:|BUNGA\s+PASANG\s*,)/.test(up)) {
+    return { isSeparator: true, nextSemester: '' };
   }
 
   if (/^SEMESTER\s*(?:2|II|GENAP)\b/.test(up) && joined.length < 40) {
@@ -209,9 +235,31 @@ export function parseAtpExcelRows(rows, hints = {}) {
     const tp = applySafeTypoFix(get('tp'));
     const noAtpRaw = normalizeNoAtp(get('noAtp'));
     const materi = applySafeTypoFix(get('materi'));
-    if (!tp && !materi) continue;
-    // Hindari baris header berulang di halaman baru Word/Excel
+    const subMateri = applySafeTypoFix(get('subMateri'));
+    const kktpClean = isKktpEmpty(get('kktp')) ? '' : applySafeTypoFix(get('kktp'));
+    const jpRaw = String(get('alokasiJp') || '').replace(/[^\d]/g, '');
+    const jpNum = parseInt(jpRaw || '0', 10) || 0;
+
+    // Baris lanjutan dari sel vertikal merged (No. ATP & TP kosong, hanya membawa JP/Sub Materi/KKTP tambahan)
+    if (!tp && !noAtpRaw) {
+      if (out.length > 0 && (jpNum > 0 || subMateri || kktpClean)) {
+        const prev = out[out.length - 1];
+        if (jpNum > 0) prev.alokasiJp = (prev.alokasiJp || 0) + jpNum;
+        if (subMateri && !String(prev.subMateri || '').includes(subMateri)) {
+          prev.subMateri = prev.subMateri ? `${prev.subMateri}\n${subMateri}` : subMateri;
+        }
+        if (kktpClean && !String(prev.kktp || '').includes(kktpClean)) {
+          prev.kktp = prev.kktp ? `${prev.kktp}\n${kktpClean}` : kktpClean;
+        }
+        prev.errors = validateAtpRecord(prev);
+      }
+      continue;
+    }
+
+    if (!tp) continue;
+    // Hindari baris header berulang di halaman baru Word/Excel atau baris nomor kolom
     if (normHeader(tp) === 'tujuanpembelajaran' || normHeader(noAtpRaw) === 'noatp') continue;
+    if (/^\(?\d+\)?\.?$/.test(tp) && /^\(?\d+\)?\.?$/.test(noAtpRaw || tp)) continue;
 
     const noAtp = noAtpRaw || `TP-${out.length + 1}`;
     const rawSemCell = hasExplicitSemCol ? String(get('semester') ?? '').trim() : '';
@@ -219,13 +267,32 @@ export function parseAtpExcelRows(rows, hints = {}) {
       activeSemester = normalizeSemesterRoman(rawSemCell);
     }
 
+    // Deduplikasi baris TP identik berurutan (hasil merge vertikal Excel/CSV yang nilai selnya berulang)
+    if (out.length > 0) {
+      const prev = out[out.length - 1];
+      if (
+        prev.semester === activeSemester &&
+        normHeader(prev.noAtp) === normHeader(noAtp) &&
+        normHeader(prev.tp) === normHeader(tp)
+      ) {
+        if (jpNum > 0) prev.alokasiJp = (prev.alokasiJp || 0) + jpNum;
+        if (subMateri && !String(prev.subMateri || '').includes(subMateri)) {
+          prev.subMateri = prev.subMateri ? `${prev.subMateri}\n${subMateri}` : subMateri;
+        }
+        if (kktpClean && !String(prev.kktp || '').includes(kktpClean)) {
+          prev.kktp = prev.kktp ? `${prev.kktp}\n${kktpClean}` : kktpClean;
+        }
+        prev.errors = validateAtpRecord(prev);
+        continue;
+      }
+    }
+
     const rawKelas = String(get('kelas') || hints.kelas || '').trim();
     const tingkat = extractTingkatKelas(rawKelas) || extractTingkatKelas(hints.kelas || '');
     const kelas = tingkat ? `Kelas ${tingkat}` : (hints.kelas || rawKelas);
     const fase = String(get('fase') || faseFromTingkat(tingkat) || '').trim().toUpperCase();
     const sem = activeSemester;
-    const jpRaw = String(get('alokasiJp') || '').replace(/[^\d]/g, '');
-    const alokasiJp = Math.max(1, parseInt(jpRaw || '2', 10) || 2);
+    const alokasiJp = Math.max(1, jpNum || 2);
 
     const rec = {
       tahunPelajaran: String(get('tahunPelajaran') || hints.tahunPelajaran || '2026/2027').trim(),
@@ -235,9 +302,9 @@ export function parseAtpExcelRows(rows, hints = {}) {
       semester: sem,
       noAtp,
       tp,
-      kktp: isKktpEmpty(get('kktp')) ? '' : applySafeTypoFix(get('kktp')),
+      kktp: kktpClean,
       materi,
-      subMateri: applySafeTypoFix(get('subMateri')),
+      subMateri,
       alokasiJp,
       dimensiProfil: applySafeTypoFix(get('dimensiProfil')),
       memahami: applySafeTypoFix(get('memahami')),

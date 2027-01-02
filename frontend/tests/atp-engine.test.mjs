@@ -111,3 +111,27 @@ test('Parser ATP 2 semester: Word (.docx) tanpa kolom Semester dipisah otomatis 
   assert.deepEqual(parsed.filter(r => r.semester === 'II').map(r => r.noAtp), ['3']);
   assert.equal(parsed[0].kktp, '1. Mengidentifikasi peristiwa penting.');
 });
+
+test('Parser ATP menyaring nomor kolom (1)(2), baris merge SEMESTER I/II, tanda tangan, dan menggabungkan duplikat merge vertikal', () => {
+  const rows = [
+    ['No. ATP', 'Tujuan Pembelajaran', 'KKTP', 'Materi', 'Alokasi Waktu (JP)'],
+    ['(1)', '(2)', '(3)', '(4)', '(5)'],
+    ['SEMESTER I', 'SEMESTER I', 'SEMESTER I', 'SEMESTER I', 'SEMESTER I'],
+    ['A.1.1.1', 'Mengidentifikasi identitas diri sesuai jenis kelamin.', 'Menyebutkan >= 2 ciri identitas diri', 'Identitas Diri', '4'],
+    ['A.1.1.1', 'Mengidentifikasi identitas diri sesuai jenis kelamin.', 'Menyebutkan >= 2 ciri identitas diri', 'Identitas Diri', '2'],
+    ['', '', '', '', '2'],
+    ['SEMESTER II', 'SEMESTER II', 'SEMESTER II', 'SEMESTER II', 'SEMESTER II'],
+    ['A.1.2.1', 'Mengenal aturan di lingkungan keluarga.', 'Menyebutkan 3 aturan di rumah', 'Aturan', '6'],
+    ['Mengetahui,', '', '', '', ''],
+    ['Plt. Kepala Sekolah', '', '', '', ''],
+    ['NIP. 196808121989052001', '', '', '', '']
+  ];
+  const parsed = parseAtpExcelRows(rows, { kelas: 'Kelas 1 B', semester: 'II', mapel: 'Pendidikan Pancasila' });
+  assert.equal(parsed.length, 2);
+  assert.equal(parsed[0].semester, 'I');
+  assert.equal(parsed[0].noAtp, 'A.1.1.1');
+  assert.equal(parsed[0].alokasiJp, 8);
+  assert.equal(parsed[1].semester, 'II');
+  assert.equal(parsed[1].noAtp, 'A.1.2.1');
+  assert.equal(parsed[1].alokasiJp, 6);
+});
