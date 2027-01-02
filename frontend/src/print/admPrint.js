@@ -479,6 +479,14 @@ export function printBundelModulAjar({
   printHtmlDocument(html);
 }
 
+function classifyJadwalCellKind(val = '') {
+  const s = String(val || '').trim();
+  if (!s || s === '-') return 'empty';
+  if (/kokurikuler|p5|projek/i.test(s)) return 'ko';
+  if (/upacara|kaih|lagu\s+nasional|kultum|dhuha|senam|literasi|pembiasaan|pramuka|jumat\s+bersih/i.test(s)) return 'nonjp';
+  return 'intra';
+}
+
 /**
  * Cetak Jadwal Pelajaran & Jadwal Piket 6 Hari Sekolah (Senin s.d. Sabtu) A4 Landscape.
  */
@@ -495,40 +503,76 @@ export function printJadwalKelas({
 }) {
   const days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
   const isPelajaran = jenis === 'JADWAL_PELAJARAN';
-  const title = isPelajaran ? 'JADWAL PELAJARAN KELAS (6 HARI SEKOLAH)' : 'JADWAL PIKET KEBERSIHAN KELAS (SENIN S.D. SABTU)';
+  const title = isPelajaran ? 'JADWAL PELAJARAN KELAS' : 'JADWAL PIKET KEBERSIHAN KELAS';
+  const subtitle = isPelajaran ? 'SKEMA 6 HARI SEKOLAH (SENIN S.D. SABTU)' : 'KEBERSIHAN & KETERTIBAN RUANG KELAS (SENIN S.D. SABTU)';
+  const namaSekolah = String(config.nama_sekolah || 'SDN 15 BUNGA PASANG').replace(/^UPT\s+/i, '').trim();
   const wali = waliKelas || { nama: '.........................', nip: '-' };
+  const ks = kepsek || { jabatan: 'Plt. Kepala Sekolah', nama: '.........................', nip: '-' };
 
-  const renderTableRows = (list) => list.map((r, i) => {
-    if (r.jenis === 'ISTIRAHAT') {
-      return `<tr style="background:#f1f5f9;"><td style="text-align:center;font-weight:700;">${escapeHtml(r.waktu || String(i + 1))}</td><td colspan="6" style="text-align:center;font-weight:700;letter-spacing:1px;">ISTIRAHAT</td></tr>`;
-    }
-    return `
-      <tr>
-        <td style="text-align:center;font-weight:700;">${escapeHtml(r.waktu || String(i + 1))}</td>
-        ${days.map(d => `<td style="text-align:${isPelajaran ? 'center' : 'left'};">${escapeHtml(r[d] || '-')}</td>`).join('')}
-      </tr>
-    `;
-  }).join('');
+  const renderTableRows = (list) => {
+    let slotNo = 0;
+    return list.map((r, i) => {
+      if (r.jenis === 'ISTIRAHAT') {
+        return `
+          <tr class="row-break">
+            <td class="col-time">${escapeHtml(r.waktu || '-')}</td>
+            <td colspan="6" class="cell-break">I S T I R A H A T</td>
+          </tr>
+        `;
+      }
+      slotNo += 1;
+      return `
+        <tr>
+          <td class="col-time">${isPelajaran ? escapeHtml(r.waktu || `Jam ${slotNo}`) : String(i + 1)}</td>
+          ${days.map(d => {
+            const raw = String(r[d] || '').trim();
+            if (!isPelajaran) {
+              return `<td class="cell-piket">${escapeHtml(raw || '-')}</td>`;
+            }
+            const kind = classifyJadwalCellKind(raw);
+            return `<td class="cell-${kind}">${escapeHtml(raw || '-')}</td>`;
+          }).join('')}
+        </tr>
+      `;
+    }).join('');
+  };
 
   const rekapHtml = isPelajaran && rekap && Array.isArray(rekap.mapelList) && rekap.mapelList.length > 0 ? `
-    <div style="margin-top:4mm;font-size:8.2pt;">
-      <strong>Rekap JJM (1 JP = 35 Menit):</strong>
-      Intrakurikuler <strong>${rekap.totalJpIN} JP</strong> | Kokurikuler <strong>${rekap.totalJpKO} JP</strong> | Total <strong>${rekap.totalJp} JP/minggu</strong>
-      (${rekap.mapelList.map(m => `${escapeHtml(m.shortLabel || m.mapel)}: ${m.jpPerMinggu} JP`).join(', ')})
+    <div class="rekap-card">
+      <div class="rekap-head">
+        <span class="rekap-title">Rekap Beban Belajar (1 JP = 35 Menit)</span>
+        <div class="rekap-totals">
+          <span class="tot-badge tot-intra">Intrakurikuler: <strong>${rekap.totalJpIN} JP</strong></span>
+          <span class="tot-badge tot-ko">Kokurikuler: <strong>${rekap.totalJpKO} JP</strong></span>
+          <span class="tot-badge tot-all">Total: <strong>${rekap.totalJp} JP/mg</strong></span>
+        </div>
+      </div>
+      <div class="rekap-chips">
+        ${rekap.mapelList.map(m => `<span class="mapel-chip">${escapeHtml(m.shortLabel || m.mapel)} <strong>${m.jpPerMinggu} JP</strong></span>`).join('')}
+      </div>
     </div>
   ` : '';
 
   const shift2Html = isPelajaran && Array.isArray(rowsShift2) && rowsShift2.length > 0 ? `
-    <div style="margin-top:5mm;font-weight:700;font-size:9pt;margin-bottom:1.5mm;">Shift II (Siang)</div>
-    <table>
+    <div class="shift-label">Shift II (Siang)</div>
+    <table class="jadwal-tbl">
       <thead>
         <tr>
-          <th style="width:28mm;">Jam / Waktu</th>
+          <th class="th-time">Jam / Waktu</th>
           ${days.map(d => `<th>${d}</th>`).join('')}
         </tr>
       </thead>
       <tbody>${renderTableRows(rowsShift2)}</tbody>
     </table>
+  ` : '';
+
+  const legendHtml = isPelajaran ? `
+    <div class="legend-row">
+      <span class="leg-item"><i class="sw sw-intra"></i> Intrakurikuler</span>
+      <span class="leg-item"><i class="sw sw-ko"></i> Kokurikuler</span>
+      <span class="leg-item"><i class="sw sw-nonjp"></i> Pembiasaan / Non-JP</span>
+      <span class="leg-item"><i class="sw sw-break"></i> Istirahat</span>
+    </div>
   ` : '';
 
   const html = `<!doctype html>
@@ -537,35 +581,305 @@ export function printJadwalKelas({
   <meta charset="UTF-8">
   <title>${escapeHtml(title)} - ${escapeHtml(kelas)}</title>
   <style>
-    @page { size: A4 landscape; margin: 10mm; }
+    @page { size: A4 landscape; margin: 0; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    body { margin: 0; font-family: Arial, sans-serif; font-size: 9pt; color: #111; }
-    table { width: 100%; border-collapse: collapse; table-layout: auto; }
-    th, td { border: 0.6pt solid #222; padding: 1.8mm; vertical-align: middle; overflow-wrap: anywhere; }
-    thead th { background: #e8eef7; font-weight: 700; text-align: center; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+      color: #191c21;
+      font-family: 'Segoe UI Variable', 'Segoe UI', Arial, sans-serif;
+      font-size: 9pt;
+    }
+    .page-sheet {
+      width: 297mm;
+      min-height: 210mm;
+      padding: 9mm 11mm 8mm;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .hdr-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8mm;
+      padding: 3.5mm 5mm;
+      background: #16294d;
+      color: #ffffff;
+      border-radius: 6px;
+      border-bottom: 3pt solid #a97c26;
+      margin-bottom: 3.5mm;
+    }
+    .hdr-left h1 {
+      margin: 0;
+      font-size: 14pt;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      color: #ffffff;
+    }
+    .hdr-sub {
+      margin-top: 1mm;
+      font-size: 8.4pt;
+      color: #dbe6f7;
+      letter-spacing: 0.4px;
+    }
+    .hdr-badges {
+      display: flex;
+      align-items: center;
+      gap: 2.5mm;
+      flex-shrink: 0;
+    }
+    .hdr-pill {
+      background: rgba(255, 255, 255, 0.14);
+      border: 0.8pt solid rgba(255, 255, 255, 0.28);
+      border-radius: 5px;
+      padding: 1.8mm 3.6mm;
+      text-align: center;
+      line-height: 1.25;
+    }
+    .hdr-pill small {
+      display: block;
+      font-size: 6.8pt;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #cbd9f2;
+    }
+    .hdr-pill strong {
+      font-size: 9.8pt;
+      color: #ffffff;
+    }
+    .shift-label {
+      margin: 3mm 0 1.2mm;
+      font-size: 8.8pt;
+      font-weight: 700;
+      color: #16294d;
+    }
+    .jadwal-tbl {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      border: 1pt solid #16294d;
+    }
+    .jadwal-tbl th,
+    .jadwal-tbl td {
+      border: 0.6pt solid #cbd5e1;
+      padding: 2mm 2.2mm;
+      vertical-align: middle;
+      overflow-wrap: anywhere;
+    }
+    .jadwal-tbl thead th {
+      background: #1b4b91;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 9.2pt;
+      text-align: center;
+      letter-spacing: 0.3px;
+      border-color: #163d78;
+      padding: 2.4mm 2mm;
+    }
+    .jadwal-tbl thead th.th-time {
+      width: ${isPelajaran ? '30mm' : '16mm'};
+      background: #16294d;
+    }
+    .col-time {
+      text-align: center;
+      font-weight: 700;
+      font-family: 'Cascadia Mono', Consolas, monospace;
+      font-size: 8.4pt;
+      background: #f8fafc;
+      color: #16294d;
+      white-space: nowrap;
+    }
+    .cell-intra {
+      text-align: center;
+      font-weight: 600;
+      color: #191c21;
+      background: #ffffff;
+    }
+    .cell-ko {
+      text-align: center;
+      font-weight: 600;
+      color: #1b4b91;
+      background: #eef5ff;
+    }
+    .cell-nonjp {
+      text-align: center;
+      font-weight: 600;
+      color: #854d0e;
+      background: #fef9e7;
+    }
+    .cell-empty {
+      text-align: center;
+      color: #94a3b8;
+      background: #f8fafc;
+    }
+    .cell-piket {
+      text-align: left;
+      font-size: 8.6pt;
+    }
+    .row-break td {
+      background: #eef2f7;
+      border-top: 1pt solid #94a3b8;
+      border-bottom: 1pt solid #94a3b8;
+    }
+    .cell-break {
+      text-align: center;
+      font-weight: 700;
+      font-size: 8.4pt;
+      letter-spacing: 2.5px;
+      color: #334155;
+    }
+    .legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4.5mm;
+      margin-top: 2.5mm;
+      font-size: 7.8pt;
+      color: #475569;
+    }
+    .leg-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 1.5mm;
+    }
+    .sw {
+      display: inline-block;
+      width: 3.2mm;
+      height: 3.2mm;
+      border-radius: 2px;
+      border: 0.6pt solid #94a3b8;
+    }
+    .sw-intra { background: #ffffff; }
+    .sw-ko { background: #eef5ff; border-color: #93c5fd; }
+    .sw-nonjp { background: #fef9e7; border-color: #facc15; }
+    .sw-break { background: #eef2f7; border-color: #94a3b8; }
+    .rekap-card {
+      margin-top: 2.8mm;
+      padding: 2.4mm 3.5mm;
+      background: #f8fafc;
+      border: 0.8pt solid #cbd5e1;
+      border-left: 3.2pt solid #16294d;
+      border-radius: 5px;
+    }
+    .rekap-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 4mm;
+      flex-wrap: wrap;
+      margin-bottom: 1.8mm;
+    }
+    .rekap-title {
+      font-size: 8.4pt;
+      font-weight: 700;
+      color: #16294d;
+    }
+    .rekap-totals {
+      display: flex;
+      gap: 2mm;
+      flex-wrap: wrap;
+    }
+    .tot-badge {
+      font-size: 7.8pt;
+      padding: 0.6mm 2.2mm;
+      border-radius: 4px;
+      border: 0.6pt solid #cbd5e1;
+      background: #ffffff;
+      color: #334155;
+    }
+    .tot-ko { background: #eef5ff; border-color: #bfdbfe; color: #1b4b91; }
+    .tot-all { background: #16294d; border-color: #16294d; color: #ffffff; }
+    .rekap-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.4mm 2mm;
+    }
+    .mapel-chip {
+      font-size: 7.6pt;
+      padding: 0.5mm 2mm;
+      background: #ffffff;
+      border: 0.5pt solid #cbd5e1;
+      border-radius: 3px;
+      color: #334155;
+    }
+    .mapel-chip strong { color: #16294d; }
+    .ttd-wrap {
+      display: flex;
+      justify-content: space-between;
+      padding: 0 14mm;
+      margin-top: 4.5mm;
+      font-size: 8.8pt;
+      page-break-inside: avoid;
+    }
+    .ttd-col {
+      width: 72mm;
+      text-align: center;
+    }
+    .ttd-space { height: 13mm; }
+    .ttd-name { font-weight: 700; text-decoration: underline; color: #16294d; }
+    .ttd-nip { font-size: 8.2pt; color: #334155; margin-top: 0.5mm; }
   </style>
 </head>
 <body>
-  <h1 style="text-align:center;font-size:12pt;margin:0 0 3mm">${escapeHtml(`${title} - ${kelas} (TP ${tahunPelajaran})`)}</h1>
-  ${isPelajaran && shift2Html ? '<div style="font-weight:700;font-size:9pt;margin-bottom:1.5mm;">Shift I (Pagi)</div>' : ''}
-  <table>
-    <thead>
-      <tr>
-        <th style="width:${isPelajaran ? '28mm' : '16mm'};">${isPelajaran ? 'Jam / Waktu' : 'Urut'}</th>
-        ${days.map(d => `<th>${d}</th>`).join('')}
-      </tr>
-    </thead>
-    <tbody>
-      ${renderTableRows(rows)}
-    </tbody>
-  </table>
-  ${shift2Html}
-  ${rekapHtml}
-  ${ttdPasanganHtml(kepsek, `Wali ${kelas}`, wali.nama, wali.nip)}
+  <div class="page-sheet">
+    <div>
+      <header class="hdr-banner">
+        <div class="hdr-left">
+          <h1>${escapeHtml(title)}</h1>
+          <div class="hdr-sub">${escapeHtml(namaSekolah)} · ${escapeHtml(subtitle)}</div>
+        </div>
+        <div class="hdr-badges">
+          <div class="hdr-pill">
+            <small>Kelas</small>
+            <strong>${escapeHtml(kelas)}</strong>
+          </div>
+          <div class="hdr-pill">
+            <small>Tahun Pelajaran</small>
+            <strong>${escapeHtml(tahunPelajaran)}</strong>
+          </div>
+        </div>
+      </header>
+
+      ${isPelajaran && shift2Html ? '<div class="shift-label">Shift I (Pagi)</div>' : ''}
+      <table class="jadwal-tbl">
+        <thead>
+          <tr>
+            <th class="th-time">${isPelajaran ? 'Jam / Waktu' : 'No'}</th>
+            ${days.map(d => `<th>${d}</th>`).join('')}
+          </tr>
+        </thead>
+        <tbody>
+          ${renderTableRows(rows)}
+        </tbody>
+      </table>
+      ${shift2Html}
+      ${legendHtml}
+      ${rekapHtml}
+    </div>
+
+    <div class="ttd-wrap">
+      <div class="ttd-col">
+        <div>Mengetahui,</div>
+        <div>${escapeHtml(ks.jabatan || 'Plt. Kepala Sekolah')}</div>
+        <div class="ttd-space"></div>
+        <div class="ttd-name">${escapeHtml(ks.nama || '.........................')}</div>
+        <div class="ttd-nip">NIP. ${escapeHtml(ks.nip || '-')}</div>
+      </div>
+      <div class="ttd-col">
+        <div>Bunga Pasang, ...........................</div>
+        <div>Wali ${escapeHtml(kelas)}</div>
+        <div class="ttd-space"></div>
+        <div class="ttd-name">${escapeHtml(wali.nama || '.........................')}</div>
+        <div class="ttd-nip">NIP. ${escapeHtml(wali.nip || '-')}</div>
+      </div>
+    </div>
+  </div>
 </body>
 </html>`;
 
-  printHtmlDocument(html);
+  printHtmlDocument(html, { title: `${title} - ${kelas}`, skipKop: true });
 }
 
 /**
