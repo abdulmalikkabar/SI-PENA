@@ -392,3 +392,80 @@ export function auditAtpVsJadwal(atpList, jadwalMapelAcuan, semester = 'I') {
     modeHitung: jadwalMapelAcuan.modeHitung || 'JADWAL_X_KALENDER_HARIAN'
   };
 }
+
+/**
+ * Menggabungkan baris ATP yang memiliki Kode TP (noAtp) sama (karena dipecah per submateri)
+ * menjadi daftar TP unik untuk disinkronkan ke Master TP Penilaian & e-Rapor.
+ */
+export function deduplicateAtpForMasterTp(atpItems = []) {
+  const unique = [];
+  const byKey = new Map();
+
+  for (const item of atpItems || []) {
+    if (!item || String(item.statusValidasi || '').toUpperCase() === 'DITOLAK') continue;
+    const noAtp = String(item.noAtp || '').trim();
+    const tpText = String(item.tp || '').trim();
+    if (!noAtp && !tpText) continue;
+
+    const key = noAtp
+      ? `CODE::${noAtp.toUpperCase()}`
+      : `TP::${tpText.toLowerCase().replace(/\s+/g, ' ')}`;
+
+    if (!byKey.has(key)) {
+      const entry = { ...item, noAtp, tp: tpText };
+      byKey.set(key, entry);
+      unique.push(entry);
+    } else {
+      const prev = byKey.get(key);
+      if (tpText.length > String(prev.tp || '').length) {
+        prev.tp = tpText;
+      }
+    }
+  }
+  return unique;
+}
+
+/**
+ * Mengelompokkan baris pn_master_tp yang sudah ada berdasarkan kode_tp (case-insensitive),
+ * memilih 1 baris kanonik terbaik (prioritas: punya uuid_tp_row4 > bobot > urutan awal),
+ * dan mengembalikan daftar id_tp duplikat yang aman dibersihkan.
+ */
+export function findDuplicateMasterTpIds(existingTpRows = []) {
+  const groups = new Map();
+  for (const row of existingTpRows || []) {
+    const kode = String(row.kode_tp || row.kodeTp || '').trim().toUpperCase();
+    const desk = String(row.deskripsi_tp || row.deskripsiTp || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const key = kode ? `CODE::${kode}` : `TP::${desk}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+
+  const scoreRow = (r) => {
+    let s = 0;
+    if (String(r.uuid_tp_row4 || r.uuidTpRow4 || '').trim()) s += 100;
+    if (String(r.kolom_excel || r.kolomExcel || '').trim()) s += 20;
+    if (Number(r.bobot_persen ?? r.bobotPersen ?? 0) > 0) s += 10;
+    return s;
+  };
+
+  const canonicalByKode = new Map();
+  const duplicateIds = [];
+
+  for (const [key, rows] of groups.entries()) {
+    const sorted = [...rows].sort((a, b) => {
+      const diff = scoreRow(b) - scoreRow(a);
+      if (diff !== 0) return diff;
+      return Number(a.urutan || 9999) - Number(b.urutan || 9999);
+    });
+    const best = sorted[0];
+    if (key.startsWith('CODE::')) {
+      canonicalByKode.set(key.slice(6), best);
+    }
+    for (let i = 1; i < sorted.length; i++) {
+      const dupId = String(sorted[i].id_tp || sorted[i].idTp || '').trim();
+      if (dupId) duplicateIds.push(dupId);
+    }
+  }
+
+  return { canonicalByKode, duplicateIds };
+}

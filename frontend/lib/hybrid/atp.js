@@ -13,6 +13,8 @@ import {
 import {
   applySafeTypoFix,
   auditAtpVsJadwal,
+  deduplicateAtpForMasterTp,
+  findDuplicateMasterTpIds,
   naturalCompareNoAtp,
   normalizeNoAtp,
   normalizeSemesterRoman,
@@ -334,14 +336,11 @@ export async function syncAtpToMasterTp(payload = {}, user) {
     throw new ApiError('Tidak ada data ATP berstatus SIAP untuk disinkronkan ke Master TP.', 'INVALID_INPUT', 400);
   }
 
-  const existingByKode = new Map();
-  existingTpRows.forEach(r => {
-    const k = String(r.kode_tp || '').trim().toUpperCase();
-    if (k) existingByKode.set(k, r);
-  });
+  const uniqueAtps = deduplicateAtpForMasterTp(readyAtps);
+  const { canonicalByKode, duplicateIds } = findDuplicateMasterTpIds(existingTpRows);
 
-  const upsertRows = readyAtps.map((it, idx) => {
-    const existing = existingByKode.get(it.noAtp.toUpperCase());
+  const upsertRows = uniqueAtps.map((it, idx) => {
+    const existing = canonicalByKode.get(it.noAtp.toUpperCase());
     return {
       id_tp: existing ? existing.id_tp : makeId('TP'),
       tahun_pelajaran: tp,
@@ -360,5 +359,14 @@ export async function syncAtpToMasterTp(payload = {}, user) {
   });
 
   await dbUpsert('pn_master_tp', upsertRows, { onConflict: 'id_tp' });
-  return { synced: upsertRows.length };
+
+  for (const dupId of duplicateIds) {
+    await dbDelete('pn_master_tp', { id_tp: eq(dupId) });
+  }
+
+  return {
+    synced: upsertRows.length,
+    totalAtpRows: readyAtps.length,
+    duplicatesRemoved: duplicateIds.length
+  };
 }

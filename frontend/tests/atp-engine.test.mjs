@@ -4,6 +4,8 @@ import {
   ATP_TEMPLATE_HEADERS,
   applySafeTypoFix,
   auditAtpVsJadwal,
+  deduplicateAtpForMasterTp,
+  findDuplicateMasterTpIds,
   normalizeNoAtp,
   parseAtpExcelRows,
   rebalanceAtpJpToTarget
@@ -178,4 +180,27 @@ test('Katalog CP kustom mendukung penambahan PAI/BAM dan menyusun prompt serta p
   assert.equal(rows.length, 2);
   assert.equal(rows[0].semester, 'I');
   assert.equal(rows[1].semester, 'II');
+});
+
+test('deduplicateAtpForMasterTp dan findDuplicateMasterTpIds menggabungkan TP ganda dari submateri ATP dan mempertahankan UUID e-Rapor', () => {
+  const atpRows = [
+    { noAtp: 'A.1.2.6', tp: 'Mengenal bendera negara Indonesia.', subMateri: 'Bendera negara', statusValidasi: 'SIAP' },
+    { noAtp: 'A.1.2.6', tp: 'Mengenal bendera negara Indonesia.', subMateri: 'Arti warna merah', statusValidasi: 'SIAP' },
+    { noAtp: 'A.1.2.6', tp: 'Mengenal bendera negara Indonesia.', subMateri: 'Arti warna putih', statusValidasi: 'SIAP' },
+    { noAtp: 'A.1.2.7', tp: 'Mengenal lagu kebangsaan Indonesia Raya.', subMateri: 'Lirik lagu', statusValidasi: 'SIAP' },
+    { noAtp: 'A.1.2.7', tp: 'Mengenal lagu kebangsaan Indonesia Raya.', subMateri: 'Sikap hormat', statusValidasi: 'SIAP' }
+  ];
+  const unique = deduplicateAtpForMasterTp(atpRows);
+  assert.equal(unique.length, 2);
+  assert.deepEqual(unique.map(u => u.noAtp), ['A.1.2.6', 'A.1.2.7']);
+
+  const existing = [
+    { id_tp: 'TP-1', kode_tp: 'A.1.2.6', uuid_tp_row4: '', bobot_persen: 0, urutan: 1 },
+    { id_tp: 'TP-2', kode_tp: 'A.1.2.6', uuid_tp_row4: 'uuid-erapor-6', bobot_persen: 25, urutan: 2 },
+    { id_tp: 'TP-3', kode_tp: 'A.1.2.6', uuid_tp_row4: '', bobot_persen: 0, urutan: 3 },
+    { id_tp: 'TP-4', kode_tp: 'A.1.2.7', uuid_tp_row4: '', bobot_persen: 0, urutan: 4 }
+  ];
+  const { canonicalByKode, duplicateIds } = findDuplicateMasterTpIds(existing);
+  assert.equal(canonicalByKode.get('A.1.2.6').id_tp, 'TP-2');
+  assert.deepEqual(duplicateIds.sort(), ['TP-1', 'TP-3']);
 });

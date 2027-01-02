@@ -475,7 +475,20 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
     const editable = isEditableNow();
     const tpDraft = (rekapBundle.masterTp || []).map(t => ({ ...t }));
 
+    const countDuplicateTp = () => {
+      const seen = new Set();
+      let dups = 0;
+      tpDraft.forEach((t) => {
+        const k = String(t.kodeTp || '').trim().toUpperCase() || String(t.deskripsiTp || '').trim().toLowerCase();
+        if (!k) return;
+        if (seen.has(k)) dups += 1;
+        else seen.add(k);
+      });
+      return dups;
+    };
+
     const drawTpRows = () => {
+      const dupCount = countDuplicateTp();
       stageSlot.innerHTML = `
         <div class="panel">
           <div class="section-head">
@@ -492,6 +505,9 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
                 ${iconSvg('print')}
                 <span>Cetak Blanko</span>
               </button>
+              ${editable && dupCount > 0 ? `
+                <button type="button" id="btn-dedup-tp" class="btn btn-danger btn-sm">Bersihkan TP Ganda (${dupCount})</button>
+              ` : ''}
               ${editable ? `
                 <button type="button" id="btn-add-tp" class="btn btn-tertiary btn-sm">${iconSvg('plus')}<span>Tambah Baris TP</span></button>
                 <button type="button" id="btn-save-tp" class="btn btn-primary btn-sm">Simpan Daftar TP</button>
@@ -565,6 +581,26 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
 
       stageSlot.querySelector('#btn-print-blanko-tp').addEventListener('click', (e) => {
         triggerPrintBlanko('tp', e.currentTarget);
+      });
+
+      stageSlot.querySelector('#btn-dedup-tp')?.addEventListener('click', () => {
+        syncFromDom();
+        const before = tpDraft.length;
+        const grouped = new Map();
+        tpDraft.forEach((t, idx) => {
+          const k = String(t.kodeTp || '').trim().toUpperCase() || `ROW::${idx}`;
+          const score = (String(t.uuidTpRow4 || '').trim() ? 100 : 0) + (Number(t.bobotPersen || 0) > 0 ? 10 : 0);
+          if (!grouped.has(k) || score > grouped.get(k).score) {
+            grouped.set(k, { item: t, score, firstIdx: grouped.has(k) ? grouped.get(k).firstIdx : idx });
+          }
+        });
+        const cleaned = Array.from(grouped.values())
+          .sort((a, b) => a.firstIdx - b.firstIdx)
+          .map(v => v.item);
+        const removed = before - cleaned.length;
+        tpDraft.splice(0, tpDraft.length, ...cleaned);
+        drawTpRows();
+        showBanner(`${removed} baris TP ganda telah dibersihkan dari tabel. Klik "Simpan Daftar TP" untuk menyimpan perubahan.`, 'is-success');
       });
 
       stageSlot.querySelector('#btn-add-tp')?.addEventListener('click', () => {

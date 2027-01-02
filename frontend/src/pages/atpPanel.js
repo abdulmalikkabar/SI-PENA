@@ -890,7 +890,10 @@ export function renderAtpPanel({
           kelas,
           mapel: selectedMapel
         });
-        showBanner(`${res.synced} TP berhasil disinkronkan ke menu Penilaian & e-Rapor (UUID dan bobot e-Rapor tetap aman).`, 'is-success');
+        const dupInfo = res.duplicatesRemoved > 0
+          ? ` (${res.duplicatesRemoved} baris TP ganda lama dibersihkan)`
+          : (res.totalAtpRows > res.synced ? ` (diringkas dari ${res.totalAtpRows} baris submateri ATP)` : '');
+        showBanner(`${res.synced} TP unik berhasil disinkronkan ke menu Penilaian & e-Rapor${dupInfo}. UUID dan bobot e-Rapor tetap aman.`, 'is-success');
       } catch (err) {
         showBanner(err.message, 'is-error');
       } finally {
