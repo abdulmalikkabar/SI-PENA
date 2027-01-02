@@ -1645,20 +1645,31 @@ export function renderAdministrasiPage(container, appState) {
           <table class="data-table compact-dok-table">
             <thead>
               <tr>
-                <th scope="col" style="width:110px;">Jenis</th>
+                <th scope="col" style="width:104px;">Jenis</th>
                 <th scope="col">Judul Dokumen</th>
-                <th scope="col" style="width:150px;">Mata Pelajaran</th>
-                <th scope="col" style="width:98px;">Tanggal</th>
-                <th scope="col" style="width:215px;">Aksi &amp; Cetak</th>
+                <th scope="col" style="min-width:190px;">Materi / Submateri</th>
+                <th scope="col" style="width:68px;">JP</th>
+                <th scope="col" style="width:140px;">Mata Pelajaran</th>
+                <th scope="col" style="width:94px;">Tanggal</th>
+                <th scope="col" style="width:210px;">Aksi &amp; Cetak</th>
               </tr>
             </thead>
             <tbody>
               ${filtered.map((d, idx) => {
                 const labelJenis = JENIS_DOK_SHORT[d.jenisDok] || JENIS_DOK_LIST.find(x => x.value === d.jenisDok)?.label || d.jenisDok;
+                const p = d.payload || {};
+                const materiTxt = String(p.materi || p.sasaran || '').trim();
+                const subMateriTxt = String(p.subMateri || '').trim();
+                const jpVal = Number(p.alokasiJp || p.estimasiJpEfektif || 0) || 0;
                 return `
                   <tr>
                     <td><span class="tag tag-info">${escapeHtml(labelJenis)}</span></td>
                     <th scope="row" class="dok-title-cell">${escapeHtml(d.judul)}</th>
+                    <td style="white-space:normal;">
+                      ${materiTxt ? `<div style="font-weight:600;">${escapeHtml(materiTxt)}</div>` : ''}
+                      ${subMateriTxt ? `<div style="font-size:0.78rem;color:var(--ink-muted);margin-top:2px;">${escapeHtml(subMateriTxt)}</div>` : (!materiTxt ? '<span style="color:var(--ink-muted);">-</span>' : '')}
+                    </td>
+                    <td class="mono" style="white-space:nowrap;font-weight:600;">${jpVal > 0 ? `${jpVal} JP` : '-'}</td>
                     <td>${escapeHtml(d.mapel)}</td>
                     <td class="mono" style="font-size:0.75rem;color:var(--ink-muted);white-space:nowrap;">${escapeHtml(formatTanggalRingkas(d.updatedAt))}</td>
                     <td>
