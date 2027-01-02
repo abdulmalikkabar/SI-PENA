@@ -618,6 +618,10 @@ async function bootAuthenticatedApp() {
           <div class="boot-progress-bar"></div>
         </div>
         <div class="boot-splash-hint">Menyiapkan ruang kerja...</div>
+        <div class="boot-splash-credit">
+          Aplikasi ini dikembangkan oleh:<br>
+          <strong>Abdul Malik Akbar, S.Kom</strong>
+        </div>
       </div>
     </main>
   `;
