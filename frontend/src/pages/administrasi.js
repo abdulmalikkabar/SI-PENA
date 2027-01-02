@@ -1315,28 +1315,75 @@ export function renderAdministrasiPage(container, appState) {
           const currentMapel = dokMapelSel.value;
           const selAtpId = dokDynamicSlot.querySelector('#ma-atp-sel')?.value || '';
           populateDokMapelOptions(currentMapel);
-          renderAtpSelectOptions(selAtpId);
           container.querySelector('#dok-f-id').value = '';
           container.querySelector('#dok-f-judul').value = '';
           const jsonInp = dokDynamicSlot.querySelector('#ma-web-json-input');
           if (jsonInp) jsonInp.value = '';
-          const picked = atpOptionsCache.find((x) => x.id === selAtpId);
+          const subInp = dokDynamicSlot.querySelector('#ma-submateri');
+          if (subInp) subInp.value = '';
+          const imgHidden = dokDynamicSlot.querySelector('#ma-ilustrasi-img');
+          const svgHidden = dokDynamicSlot.querySelector('#ma-ilustrasi-svg');
+          const capInp = dokDynamicSlot.querySelector('#ma-ilustrasi-caption');
+          if (imgHidden) imgHidden.value = '';
+          if (svgHidden) svgHidden.value = '';
+          if (capInp) capInp.value = '';
+          renderIlustrasiPreview();
+
+          const webBox = dokDynamicSlot.querySelector('#ma-web-prompt-box');
+          const curIdx = atpOptionsCache.findIndex((x) => x.id === selAtpId);
+          const picked = curIdx >= 0 ? atpOptionsCache[curIdx] : null;
+
           if (picked) {
             syncPertemuanSelector(picked, 0);
-            const nextPtn = Number(dokDynamicSlot.querySelector('#ma-ptn-ke')?.value || 1) || 1;
             const totalPtn = currentPromesSchedule?.jumlahPertemuan || 1;
             const existingForTp = getExistingModulsForAtp(currentMapel, picked);
             const doneCount = new Set(existingForTp.map((d) => Number(d.payload?.pertemuanKe || 0)).filter(Boolean)).size;
-            const webBox = dokDynamicSlot.querySelector('#ma-web-prompt-box');
+
+            if (doneCount >= totalPtn) {
+              // Cari TP / submateri berikutnya yang masih belum lengkap
+              const orderedCandidates = [
+                ...atpOptionsCache.slice(curIdx + 1),
+                ...atpOptionsCache.slice(0, curIdx)
+              ];
+              const nextIncomplete = orderedCandidates.find((cand) => {
+                const candSch = buildPertemuanScheduleFromPromes({ atpItem: cand, promesVm: promesVmCache, acuanJadwal: acuanJadwalCache });
+                const candDone = new Set(
+                  getExistingModulsForAtp(currentMapel, cand)
+                    .map((d) => Number(d.payload?.pertemuanKe || 0))
+                    .filter(Boolean)
+                ).size;
+                return candDone < (candSch.jumlahPertemuan || 1);
+              });
+
+              if (nextIncomplete) {
+                renderAtpSelectOptions(nextIncomplete.id);
+                syncPertemuanSelector(nextIncomplete, 0);
+                if (webBox && !webBox.hidden) refreshWebPromptPreview();
+                goToSlide(0);
+                const nextTopik = [nextIncomplete.materi, nextIncomplete.subMateri].filter(Boolean).join(' - ') || nextIncomplete.tp || '';
+                const promptNote = webBox && !webBox.hidden ? ' Kotak Prompt Web sudah otomatis diperbarui.' : '';
+                setAiStatus(
+                  `Tersimpan! Otomatis lanjut ke TP berikutnya: ${nextIncomplete.noAtp || '-'} (${nextTopik.slice(0, 60)}).${promptNote}`,
+                  'is-success'
+                );
+                return;
+              }
+
+              renderAtpSelectOptions(selAtpId);
+              if (webBox && !webBox.hidden) refreshWebPromptPreview();
+              goToSlide(0);
+              setAiStatus(`Tersimpan! Seluruh TP pada mapel ${currentMapel} (Semester ${filterSemDok}) sudah lengkap semua.`, 'is-success');
+              return;
+            }
+
+            renderAtpSelectOptions(selAtpId);
+            const nextPtn = Number(dokDynamicSlot.querySelector('#ma-ptn-ke')?.value || 1) || 1;
             if (webBox && !webBox.hidden) refreshWebPromptPreview();
             goToSlide(0);
-            if (doneCount >= totalPtn) {
-              setAiStatus(`Pertemuan ${savedPtnKe} tersimpan! Semua ${totalPtn} pertemuan pada TP ${picked.noAtp || ''} sudah lengkap. Pilih TP berikutnya atau klik Tutup.`, 'is-success');
-            } else {
-              const promptNote = webBox && !webBox.hidden ? ' Kotak Prompt Web sudah otomatis diperbarui.' : '';
-              setAiStatus(`Pertemuan ${savedPtnKe} tersimpan! Form otomatis siap untuk Pertemuan ${nextPtn} dari ${totalPtn}.${promptNote}`, 'is-success');
-            }
+            const promptNote = webBox && !webBox.hidden ? ' Kotak Prompt Web sudah otomatis diperbarui.' : '';
+            setAiStatus(`Pertemuan ${savedPtnKe} tersimpan! Form otomatis siap untuk Pertemuan ${nextPtn} dari ${totalPtn}.${promptNote}`, 'is-success');
           } else {
+            renderAtpSelectOptions(selAtpId);
             goToSlide(0);
             setAiStatus('Dokumen tersimpan! Silakan lanjut menyusun pertemuan berikutnya.', 'is-success');
           }
