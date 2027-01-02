@@ -5,6 +5,7 @@ import {
   buildModulAjarDraftFromAtp,
   buildModulAjarPrompt,
   buildPertemuanScheduleFromPromes,
+  buildSiblingSubmateriContext,
   extractFaseFromKelas,
   getAturanKhususMapel,
   hitungEstimasiPertemuan,
@@ -227,4 +228,27 @@ test('sanitizeModulSvg dan sanitizeImageDataUrl menyaring script berbahaya dan m
   const validImg = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB';
   assert.equal(sanitizeImageDataUrl(validImg), validImg);
   assert.equal(sanitizeImageDataUrl('javascript:alert(1)'), '');
+});
+
+test('buildSiblingSubmateriContext menghubungkan rangkaian submateri pada No. ATP sama dan membedakan judul', () => {
+  const list = [
+    { id: '1', noAtp: 'A.1.2.6', materi: 'NKRI', subMateri: 'Bendera negara', tp: 'Mengenal bendera negara Indonesia.', alokasiJp: 3 },
+    { id: '2', noAtp: 'A.1.2.6', materi: 'NKRI', subMateri: 'Bentuk dan ciri-ciri bendera Merah Putih', tp: 'Mengenal bendera negara Indonesia.', alokasiJp: 3 },
+    { id: '3', noAtp: 'A.1.2.6', materi: 'NKRI', subMateri: 'Arti warna merah', tp: 'Mengenal bendera negara Indonesia.', alokasiJp: 3 }
+  ];
+  const ctx = buildSiblingSubmateriContext(list[1], list);
+  assert.equal(ctx.urutanKe, 2);
+  assert.equal(ctx.totalBagian, 3);
+  assert.deepEqual(ctx.sudahDibahas, ['1. Bendera negara']);
+  assert.deepEqual(ctx.belumDibahas, ['3. Arti warna merah']);
+
+  const { prompt, baseDraft } = buildModulAjarPrompt({
+    kelas: 'Kelas 1 B',
+    mapel: 'Pendidikan Pancasila',
+    atpItem: list[1],
+    rangkaianSubmateri: ctx
+  });
+  assert.match(baseDraft.judul, /NKRI - Bentuk dan ciri-ciri bendera Merah Putih/);
+  assert.match(prompt, /BAGIAN 2 DARI 3/);
+  assert.match(prompt, /DILARANG mendahului/);
 });

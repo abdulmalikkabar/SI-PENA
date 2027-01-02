@@ -13,6 +13,7 @@ import {
   buildModulAjarDraftFromAtp,
   buildModulAjarPrompt,
   buildPertemuanScheduleFromPromes,
+  buildSiblingSubmateriContext,
   normalizeModulAjarPayload,
   parseExternalAiModulResponse,
   sanitizeImageDataUrl,
@@ -800,6 +801,7 @@ export function renderAdministrasiPage(container, appState) {
           pertemuanKe: ptnKe,
           jpPertemuan: jpPtn,
           fokusPertemuan: dokDynamicSlot.querySelector('#ma-submateri')?.value.trim() || '',
+          rangkaianSubmateri: buildSiblingSubmateriContext(picked, atpOptionsCache),
           catatanGuru: dokDynamicSlot.querySelector('#ma-catatan-ai')?.value.trim() || '',
           wrapInCodeBlock: true
         });
@@ -1047,7 +1049,8 @@ export function renderAdministrasiPage(container, appState) {
           promesSchedule: currentPromesSchedule,
           modelPembelajaran: dokDynamicSlot.querySelector('#ma-model')?.value,
           pertemuanKe: ptnKe,
-          jpPertemuan: jpPtn
+          jpPertemuan: jpPtn,
+          rangkaianSubmateri: buildSiblingSubmateriContext(picked, atpOptionsCache)
         });
         applyModulValuesToDom(draft.judul, draft.payload);
         setAiStatus(`Draf lengkap 6 bagian diisi dari ATP ${picked.noAtp || ''} (${draft.payload.alokasiWaktu}).`, 'is-success');
@@ -1082,6 +1085,7 @@ export function renderAdministrasiPage(container, appState) {
             pertemuanKe: ptnKe,
             jpPertemuan: jpPtn,
             fokusPertemuan: dokDynamicSlot.querySelector('#ma-submateri')?.value.trim() || '',
+            rangkaianSubmateri: buildSiblingSubmateriContext(picked, atpOptionsCache),
             catatanGuru: dokDynamicSlot.querySelector('#ma-catatan-ai')?.value.trim() || ''
           });
           applyModulValuesToDom(res.data?.judul, res.data?.payload || {});
@@ -1138,7 +1142,8 @@ export function renderAdministrasiPage(container, appState) {
               promesSchedule: currentPromesSchedule,
               modelPembelajaran: dokDynamicSlot.querySelector('#ma-model')?.value || MODEL_PEMBELAJARAN_OPTIONS[0],
               pertemuanKe: ptnKe,
-              jpPertemuan: jpPtn
+              jpPertemuan: jpPtn,
+              rangkaianSubmateri: buildSiblingSubmateriContext(picked, atpOptionsCache)
             })
           : null;
         const parsed = parseExternalAiModulResponse(rawText, baseDraft);
@@ -1212,6 +1217,7 @@ export function renderAdministrasiPage(container, appState) {
                 pertemuanKe: ptnKe,
                 jpPertemuan: slot.jpPertemuan,
                 ringkasanSebelumnya,
+                rangkaianSubmateri: buildSiblingSubmateriContext(picked, atpOptionsCache),
                 catatanGuru: catatanDipilih
               };
               for (let attempt = 1; attempt <= 2; attempt++) {
@@ -1247,7 +1253,8 @@ export function renderAdministrasiPage(container, appState) {
                 promesSchedule: sch,
                 modelPembelajaran: modelDipilih,
                 pertemuanKe: ptnKe,
-                jpPertemuan: slot.jpPertemuan
+                jpPertemuan: slot.jpPertemuan,
+                rangkaianSubmateri: buildSiblingSubmateriContext(picked, atpOptionsCache)
               });
               judulFinal = fallbackDraft.judul;
               payloadFinal = fallbackDraft.payload;

@@ -379,6 +379,7 @@ export default async function aiHandler(req, res) {
         jpPertemuan,
         fokusPertemuan,
         ringkasanSebelumnya,
+        rangkaianSubmateri: body.rangkaianSubmateri || null,
         catatanGuru
       });
       const p = baseDraft.payload;

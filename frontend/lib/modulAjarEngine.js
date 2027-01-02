@@ -433,6 +433,29 @@ function pickSubMateriForPertemuan(subMateriRaw, pertemuanKe, jumlahPertemuan) {
   return clean;
 }
 
+export function buildSiblingSubmateriContext(atpItem, allAtpList = []) {
+  if (!atpItem || !Array.isArray(allAtpList) || allAtpList.length < 2) return null;
+  const noKey = cleanStr(atpItem.noAtp).toLowerCase();
+  if (!noKey) return null;
+  const siblings = allAtpList.filter((x) => cleanStr(x?.noAtp).toLowerCase() === noKey);
+  if (siblings.length < 2) return null;
+
+  let idx = siblings.findIndex((x) => atpItem.id && x.id === atpItem.id);
+  if (idx < 0) {
+    const subKey = cleanStr(atpItem.subMateri).toLowerCase();
+    idx = siblings.findIndex((x) => cleanStr(x.subMateri).toLowerCase() === subKey);
+  }
+  if (idx < 0) idx = 0;
+
+  return {
+    urutanKe: idx + 1,
+    totalBagian: siblings.length,
+    sudahDibahas: siblings.slice(0, idx).map((s, i) => `${i + 1}. ${cleanStr(s.subMateri || s.materi || s.tp)}`),
+    fokusSekarang: cleanStr(atpItem.subMateri || atpItem.materi || ''),
+    belumDibahas: siblings.slice(idx + 1).map((s, i) => `${idx + i + 2}. ${cleanStr(s.subMateri || s.materi || s.tp)}`)
+  };
+}
+
 export function buildModulAjarDraftFromAtp({
   atpItem = {},
   kelas = '',
@@ -443,7 +466,8 @@ export function buildModulAjarDraftFromAtp({
   modelPembelajaran = MODEL_PEMBELAJARAN_OPTIONS[0],
   pertemuanKe = 1,
   jpPertemuan = 0,
-  fokusPertemuan = ''
+  fokusPertemuan = '',
+  rangkaianSubmateri = null
 } = {}) {
   const noAtp = cleanStr(atpItem.noAtp);
   const materi = cleanStr(atpItem.materi);
@@ -467,11 +491,15 @@ export function buildModulAjarDraftFromAtp({
   const dimensi = cleanStr(atpItem.dimensiProfil, DEFAULT_DIMENSI_PROFIL);
   const sumber = cleanStr(atpItem.sumberBelajar, 'Buku Siswa dan Buku Guru Kurikulum Merdeka Kemendikdasmen, papan tulis, kartu aktivitas, dan benda konkret di lingkungan sekolah.');
 
+  const materiUntukJudul = (rangkaianSubmateri && rangkaianSubmateri.totalBagian > 1 && subMateri && subMateri.toLowerCase() !== materi.toLowerCase())
+    ? [materi, subMateri].filter(Boolean).join(' - ').slice(0, 88)
+    : materi;
+
   const judulTopik = formatModulAjarJudul({
     mapel,
     kelas,
     noAtp,
-    materi,
+    materi: materiUntukJudul,
     pertemuanKe: r.pertemuanKe
   });
 
@@ -735,6 +763,7 @@ export function buildModulAjarPrompt({
   jpPertemuan = 0,
   fokusPertemuan = '',
   ringkasanSebelumnya = '',
+  rangkaianSubmateri = null,
   catatanGuru = '',
   wrapInCodeBlock = false
 } = {}) {
@@ -748,7 +777,8 @@ export function buildModulAjarPrompt({
     modelPembelajaran,
     pertemuanKe,
     jpPertemuan,
-    fokusPertemuan
+    fokusPertemuan,
+    rangkaianSubmateri
   });
   const p = baseDraft.payload;
   const rencana = hitungRencanaPertemuan(
@@ -792,6 +822,7 @@ export function buildModulAjarPrompt({
       dimensiProfil: p.dimensiProfil,
       sumberBelajarAtp: p.daftarPustaka,
       ringkasanPertemuanSebelumnya: ringkasanSebelumnya || 'Belum ada (awal rangkaian)',
+      ...(rangkaianSubmateri && rangkaianSubmateri.totalBagian > 1 ? { rangkaianSubmateri } : {}),
       catatanGuru
     }),
     '',
@@ -810,6 +841,11 @@ export function buildModulAjarPrompt({
     '9. LAMPIRAN LENGKAP: pengayaan (1 tantangan lanjutan), penyederhanaan (1 dukungan bertahap), refleksiGuru (2-3 pertanyaan), refleksiMurid (2-3 pertanyaan ramah anak), glosarium (3-5 istilah + arti), daftarPustaka (sumber belajar realistis tanpa mengarang URL/halaman palsu).',
     `10. BAHASA, NAMA SEKOLAH & JUDUL: Bahasa Indonesia baku, padat, ramah anak SD, tanpa tanda markdown (** atau #) di dalam isi teks JSON, tanpa em-dash, dan tidak mengosongkan bidang. Nama sekolah WAJIB ditulis "SDN 15 Bunga Pasang" (DILARANG memakai awalan "UPT"). Bidang "judul" WAJIB persis memakai format baku: "${baseDraft.judul}". Jika pertemuan > 1, bedakan fokus/aktivitas/produk secara substantif dari pertemuan sebelumnya.`,
     '11. TANPA CATATAN KAKI ATAU KOMENTAR META: DILARANG menulis catatan verifikasi guru, catatan kaki, komentar dalam kurung, atau instruksi seperti "(catatan verifikasi guru: ...)", "(sesuaikan tahun cetak/edisi ...)", "(catatan guru: ...)", atau "[isi sesuai ...]". Seluruh teks termasuk Daftar Pustaka dan Lampiran wajib bersih siap cetak final.',
+    ...(rangkaianSubmateri && rangkaianSubmateri.totalBagian > 1
+      ? [
+          `11b. KESINAMBUNGAN RANGKAIAN SUBMATERI (BAGIAN ${rangkaianSubmateri.urutanKe} DARI ${rangkaianSubmateri.totalBagian} PADA TP ${p.noAtp || ''}): Fokuskan seluruh isi kegiatan, bahan bacaan, LKPD, dan asesmen HANYA pada submateri "${rangkaianSubmateri.fokusSekarang}". ${rangkaianSubmateri.sudahDibahas.length ? `Gunakan submateri sebelumnya (${rangkaianSubmateri.sudahDibahas.join('; ')}) cukup sebagai apersepsi singkat.` : 'Ini adalah bagian pembuka rangkaian.'} ${rangkaianSubmateri.belumDibahas.length ? `DILARANG mendahului atau membahas mendalam submateri berikutnya (${rangkaianSubmateri.belumDibahas.join('; ')}) agar tidak tumpang-tindih antar-pertemuan.` : 'Ini adalah bagian penutup rangkaian sehingga boleh merangkum capaian utuh TP.'}`
+        ]
+      : []),
     '12. TABEL & ILUSTRASI VISUAL OTOMATIS: Jika materi/LKPD/asesmen membutuhkan tabel (misal tabel pengamatan IPAS, data Matematika, perbandingan konsep, atau lembar isian LKPD), tulis memakai format tabel Markdown rapi ("| Kolom 1 | Kolom 2 |" diikuti "| --- | --- |"). Jika materi sangat terbantu oleh diagram/gambar visual edukasi (misal bangun datar, pecahan, garis bilangan, jam analog, siklus air, rantai makanan, bagian tumbuhan, bagan alur ibadah/musyawarah, atau peta konsep), isi bidang opsional "ilustrasiCaption" (judul gambar) dan "ilustrasiSvg" berupa 1 elemen <svg viewBox="0 0 520 220" xmlns="http://www.w3.org/2000/svg">...</svg> sederhana, rapi, latar putih, palet warna navy (#16294d), biru (#1b4b91), emas (#a97c26), teks terbaca jelas, tanpa script/URL eksternal. Jika tidak perlu diagram, kosongkan "".',
     '',
     wrapInCodeBlock
