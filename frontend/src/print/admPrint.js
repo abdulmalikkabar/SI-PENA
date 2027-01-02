@@ -647,6 +647,7 @@ export function printJadwalKelas({
     </div>
   ` : '';
 
+  const hasShift2 = Boolean(shift2Html);
   const html = `<!doctype html>
 <html lang="id">
 <head>
@@ -661,12 +662,12 @@ export function printJadwalKelas({
       background: #ffffff;
       color: #191c21;
       font-family: 'Segoe UI Variable', 'Segoe UI', Arial, sans-serif;
-      font-size: 9pt;
+      font-size: 8.8pt;
     }
     .page-sheet {
       width: 297mm;
-      min-height: 210mm;
-      padding: 9mm 11mm 8mm;
+      ${hasShift2 ? 'min-height: 209mm;' : 'height: 209mm; max-height: 209mm; overflow: hidden;'}
+      padding: 7mm 10mm !important;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
@@ -676,55 +677,55 @@ export function printJadwalKelas({
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8mm;
-      padding: 3.5mm 5mm;
+      gap: 6mm;
+      padding: 2.8mm 4.5mm;
       background: #16294d;
       color: #ffffff;
       border-radius: 6px;
-      border-bottom: 3pt solid #a97c26;
-      margin-bottom: 3.5mm;
+      border-bottom: 2.5pt solid #a97c26;
+      margin-bottom: 2.6mm;
     }
     .hdr-left h1 {
       margin: 0;
-      font-size: 14pt;
+      font-size: 13pt;
       font-weight: 700;
-      letter-spacing: 0.6px;
+      letter-spacing: 0.5px;
       color: #ffffff;
     }
     .hdr-sub {
-      margin-top: 1mm;
-      font-size: 8.4pt;
+      margin-top: 0.8mm;
+      font-size: 8pt;
       color: #dbe6f7;
-      letter-spacing: 0.4px;
+      letter-spacing: 0.3px;
     }
     .hdr-badges {
       display: flex;
       align-items: center;
-      gap: 2.5mm;
+      gap: 2.2mm;
       flex-shrink: 0;
     }
     .hdr-pill {
       background: rgba(255, 255, 255, 0.14);
       border: 0.8pt solid rgba(255, 255, 255, 0.28);
       border-radius: 5px;
-      padding: 1.8mm 3.6mm;
+      padding: 1.4mm 3.2mm;
       text-align: center;
-      line-height: 1.25;
+      line-height: 1.22;
     }
     .hdr-pill small {
       display: block;
-      font-size: 6.8pt;
+      font-size: 6.5pt;
       text-transform: uppercase;
       letter-spacing: 0.5px;
       color: #cbd9f2;
     }
     .hdr-pill strong {
-      font-size: 9.8pt;
+      font-size: 9.4pt;
       color: #ffffff;
     }
     .shift-label {
-      margin: 3mm 0 1.2mm;
-      font-size: 8.8pt;
+      margin: 2.2mm 0 1mm;
+      font-size: 8.4pt;
       font-weight: 700;
       color: #16294d;
     }
@@ -737,19 +738,20 @@ export function printJadwalKelas({
     .jadwal-tbl th,
     .jadwal-tbl td {
       border: 0.6pt solid #cbd5e1;
-      padding: 2mm 2.2mm;
+      padding: 1.55mm 2mm;
       vertical-align: middle;
       overflow-wrap: anywhere;
+      line-height: 1.22;
     }
     .jadwal-tbl thead th {
       background: #1b4b91;
       color: #ffffff;
       font-weight: 700;
-      font-size: 9.2pt;
+      font-size: 8.8pt;
       text-align: center;
       letter-spacing: 0.3px;
       border-color: #163d78;
-      padding: 2.4mm 2mm;
+      padding: 2mm 2mm;
     }
     .jadwal-tbl thead th.th-time {
       width: ${isPelajaran ? '30mm' : '16mm'};
@@ -806,20 +808,20 @@ export function printJadwalKelas({
     .legend-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 4.5mm;
-      margin-top: 2.5mm;
-      font-size: 7.8pt;
+      gap: 4mm;
+      margin-top: 2mm;
+      font-size: 7.5pt;
       color: #475569;
     }
     .leg-item {
       display: inline-flex;
       align-items: center;
-      gap: 1.5mm;
+      gap: 1.4mm;
     }
     .sw {
       display: inline-block;
-      width: 3.2mm;
-      height: 3.2mm;
+      width: 3mm;
+      height: 3mm;
       border-radius: 2px;
       border: 0.6pt solid #94a3b8;
     }
@@ -828,11 +830,11 @@ export function printJadwalKelas({
     .sw-nonjp { background: #fef9e7; border-color: #facc15; }
     .sw-break { background: #eef2f7; border-color: #94a3b8; }
     .rekap-card {
-      margin-top: 2.8mm;
-      padding: 2.4mm 3.5mm;
+      margin-top: 2.2mm;
+      padding: 2mm 3.2mm;
       background: #f8fafc;
       border: 0.8pt solid #cbd5e1;
-      border-left: 3.2pt solid #16294d;
+      border-left: 3pt solid #16294d;
       border-radius: 5px;
     }
     .rekap-head {
@@ -841,21 +843,21 @@ export function printJadwalKelas({
       align-items: center;
       gap: 4mm;
       flex-wrap: wrap;
-      margin-bottom: 1.8mm;
+      margin-bottom: 1.4mm;
     }
     .rekap-title {
-      font-size: 8.4pt;
+      font-size: 8.2pt;
       font-weight: 700;
       color: #16294d;
     }
     .rekap-totals {
       display: flex;
-      gap: 2mm;
+      gap: 1.8mm;
       flex-wrap: wrap;
     }
     .tot-badge {
-      font-size: 7.8pt;
-      padding: 0.6mm 2.2mm;
+      font-size: 7.5pt;
+      padding: 0.5mm 2mm;
       border-radius: 4px;
       border: 0.6pt solid #cbd5e1;
       background: #ffffff;
@@ -866,11 +868,11 @@ export function printJadwalKelas({
     .rekap-chips {
       display: flex;
       flex-wrap: wrap;
-      gap: 1.4mm 2mm;
+      gap: 1.2mm 1.8mm;
     }
     .mapel-chip {
-      font-size: 7.6pt;
-      padding: 0.5mm 2mm;
+      font-size: 7.4pt;
+      padding: 0.45mm 1.8mm;
       background: #ffffff;
       border: 0.5pt solid #cbd5e1;
       border-radius: 3px;
@@ -880,22 +882,24 @@ export function printJadwalKelas({
     .ttd-wrap {
       display: flex;
       justify-content: space-between;
-      padding: 0 14mm;
-      margin-top: 4.5mm;
-      font-size: 8.8pt;
+      padding: 0 16mm;
+      margin-top: 2.5mm;
+      font-size: 8.5pt;
       page-break-inside: avoid;
+      break-inside: avoid;
     }
     .ttd-col {
       width: 72mm;
       text-align: center;
+      line-height: 1.3;
     }
-    .ttd-space { height: 13mm; }
+    .ttd-space { height: 11.5mm; }
     .ttd-name { font-weight: 700; text-decoration: underline; color: #16294d; }
-    .ttd-nip { font-size: 8.2pt; color: #334155; margin-top: 0.5mm; }
+    .ttd-nip { font-size: 8pt; color: #334155; margin-top: 0.4mm; }
   </style>
 </head>
 <body>
-  <div class="page-sheet">
+  <section class="page-sheet">
     <div>
       <header class="hdr-banner">
         <div class="hdr-left">
@@ -947,7 +951,7 @@ export function printJadwalKelas({
         <div class="ttd-nip">NIP. ${escapeHtml(wali.nip || '-')}</div>
       </div>
     </div>
-  </div>
+  </section>
 </body>
 </html>`;
 
