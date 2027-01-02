@@ -289,7 +289,7 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
         <div class="pnl-ws-utils">
           <button type="button" id="pnl-print-blanko-all" class="pnl-util-btn">
             ${iconSvg('print')}
-            <span>Bundel 5 Blanko</span>
+            <span>Cetak Blanko Penilaian</span>
           </button>
           <button type="button" id="pnl-reload-btn" class="pnl-util-btn" title="Muat ulang data">
             ${iconSvg('refresh')}
@@ -435,7 +435,8 @@ export function renderPenilaianPage(container, appState, initialTab = 'sumatif',
         tahunPelajaran: tp,
         semester: sem,
         user,
-        kepsek
+        kepsek,
+        config: cfg
       });
     } finally {
       if (btnEl) {

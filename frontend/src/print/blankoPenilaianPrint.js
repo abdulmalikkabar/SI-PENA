@@ -1,11 +1,133 @@
 import { resolveBlankoTpList } from '../../lib/blankoPenilaian.js';
 import { halamanRekap } from '../../lib/rekapMapel.js';
+import { extractTingkatKelas } from '../../lib/jadwalEngine.js';
 import { escapeHtml } from '../lib/ui.js';
 import { printHtmlDocument } from './absenPrint.js';
 
 function cleanKelasLabel(kelas) {
   const s = String(kelas || '').trim().replace(/^kelas\s*/i, '');
   return s ? `Kelas ${s}` : '-';
+}
+
+function resolveFaseFromKelas(kelas = '') {
+  const t = extractTingkatKelas(kelas);
+  if (t >= 1 && t <= 2) return 'A';
+  if (t >= 3 && t <= 4) return 'B';
+  if (t >= 5 && t <= 6) return 'C';
+  return '';
+}
+
+function buildBlankoCoverSection({
+  kelas = '',
+  mapel = '',
+  kktpMin = 70,
+  tahunPelajaran = '2026/2027',
+  semester = 'I',
+  user = null,
+  config = {}
+}) {
+  const namaSekolah = String(config.nama_sekolah || 'SDN 15 BUNGA PASANG').replace(/^UPT\s+/i, '').trim();
+  const alamatSekolah = config.alamat_sekolah || 'JL. BUNGA PASANG I';
+  const npsn = config.npsn || '10302160';
+  const fase = resolveFaseFromKelas(kelas);
+  const semClean = String(semester || 'I').toUpperCase() === 'II' ? 'II' : 'I';
+  const semLabel = semClean === 'II' ? 'II (Genap)' : 'I (Ganjil)';
+  const kelasLabel = `${cleanKelasLabel(kelas)}${fase ? ` (Fase ${fase})` : ''}`;
+  const isGuru = user && (user.role === 'WALI' || user.role === 'GURU_MAPEL');
+  const guruNama = isGuru && user.nama ? user.nama : '.........................';
+  const guruNip = isGuru && user.nip && user.nip !== '-' ? user.nip : '';
+  const guruRole = mapel && /PAI|AGAMA|PJOK/i.test(mapel) ? `Guru ${mapel}` : 'Guru Kelas';
+
+  return `
+    <section class="page-sheet blanko-cover-sheet">
+      <div class="b-cover-frame">
+        <header class="b-cover-top">
+          <div class="b-inst-1">PEMERINTAH KABUPATEN PESISIR SELATAN</div>
+          <div class="b-inst-2">DINAS PENDIDIKAN DAN KEBUDAYAAN</div>
+        </header>
+
+        <main class="b-cover-body">
+          <div class="b-cover-hero">
+            <div class="b-logo-ring">
+              <img
+                src="/logo-tutwuri.png"
+                alt="Logo Tut Wuri Handayani"
+                width="82"
+                height="82"
+                onerror="this.style.display='none';"
+              >
+            </div>
+            <div class="b-kicker">KURIKULUM MERDEKA · ASESMEN PEMBELAJARAN</div>
+            <h1 class="b-cover-title">BLANKO PENILAIAN</h1>
+            <div class="b-cover-sub">SEMESTER ${escapeHtml(semLabel.toUpperCase())}</div>
+            <div class="b-divider" aria-hidden="true">
+              <span class="bar"></span>
+              <span class="dot"></span>
+              <span class="bar"></span>
+            </div>
+            <div class="b-cover-mapel">${escapeHtml(mapel || '-')}</div>
+            <div class="b-cover-kelas">${escapeHtml(kelasLabel)}</div>
+          </div>
+
+          <div class="b-cover-right">
+            <div class="b-meta-card">
+              <table class="b-meta-tbl">
+                <tr>
+                  <td class="lbl">Satuan Pendidikan</td>
+                  <td class="sep">:</td>
+                  <td class="val">${escapeHtml(namaSekolah)}</td>
+                </tr>
+                <tr>
+                  <td class="lbl">Mata Pelajaran</td>
+                  <td class="sep">:</td>
+                  <td class="val">${escapeHtml(mapel || '-')}</td>
+                </tr>
+                <tr>
+                  <td class="lbl">Kelas / Fase</td>
+                  <td class="sep">:</td>
+                  <td class="val">${escapeHtml(kelasLabel)}</td>
+                </tr>
+                <tr>
+                  <td class="lbl">Semester / TP</td>
+                  <td class="sep">:</td>
+                  <td class="val">${escapeHtml(semLabel)} · ${escapeHtml(tahunPelajaran)}</td>
+                </tr>
+                <tr>
+                  <td class="lbl">KKTP Minimal</td>
+                  <td class="sep">:</td>
+                  <td class="val">${Number(kktpMin || 70)}</td>
+                </tr>
+                <tr>
+                  <td class="lbl">Disusun Oleh</td>
+                  <td class="sep">:</td>
+                  <td class="val">
+                    ${escapeHtml(guruNama)}
+                    <div class="b-meta-sub">${escapeHtml(guruRole)}${guruNip ? ` · NIP. ${escapeHtml(guruNip)}` : ''}</div>
+                  </td>
+                </tr>
+              </table>
+            </div>
+
+            <div class="b-toc-card">
+              <div class="b-toc-title">Daftar Isi Blanko Penilaian</div>
+              <ol class="b-toc-list">
+                <li>Blanko Daftar Tujuan Pembelajaran (TP)</li>
+                <li>Blanko Asesmen Formatif (Observasi per TP)</li>
+                <li>Blanko Nilai Sumatif Harian (Lingkup Materi)</li>
+                <li>Blanko Nilai Penilaian Tengah Semester (PTS)</li>
+                <li>Blanko Nilai Sumatif Akhir Semester (SAS)</li>
+              </ol>
+            </div>
+          </div>
+        </main>
+
+        <footer class="b-cover-footer">
+          <div class="b-foot-name">${escapeHtml(namaSekolah)}</div>
+          <div class="b-foot-addr">${escapeHtml(alamatSekolah)} · NPSN ${escapeHtml(npsn)} · TAHUN PELAJARAN ${escapeHtml(tahunPelajaran)}</div>
+        </footer>
+      </div>
+    </section>
+  `;
 }
 
 function renderTtdBlanko({ kepsek = null, user = null, labelKanan = 'Guru Mata Pelajaran' }) {
@@ -86,12 +208,175 @@ function buildBlankoShell(title, sectionsHtml) {
       white-space: nowrap;
     }
     table.b-tbl tbody th { text-align: left; font-weight: 400; padding-left: 1.4mm; }
+    table.b-tbl th.col-no, table.b-tbl td.col-no { width: 8mm; max-width: 9mm; text-align: center; white-space: nowrap; }
+    table.b-tbl th.col-nisn, table.b-tbl td.col-nisn { width: 22mm; max-width: 24mm; text-align: center; white-space: nowrap; font-family: 'Cascadia Mono', Consolas, monospace; font-size: 7.7pt; }
+    table.b-tbl th.col-nama, table.b-tbl tbody th.col-nama { width: 48mm; max-width: 54mm; text-align: left; }
     table.b-tbl tbody td.c { text-align: center; white-space: nowrap; }
-    table.b-tbl tbody td.fill { min-width: 12mm; }
+    table.b-tbl tbody td.fill { min-width: 14mm; }
     table.b-tbl tbody td.fill-wide { min-width: 34mm; }
     table.b-tbl tbody tr:nth-child(even) { background: #f8fafc; }
     table.b-tbl tr { break-inside: avoid; }
     table.b-tbl.tp-blank tbody td { height: 10mm; }
+    .blanko-cover-sheet {
+      width: 297mm;
+      height: 209mm;
+      max-height: 209mm;
+      padding: 8mm 10mm !important;
+      display: flex;
+      overflow: hidden;
+      font-family: 'Segoe UI Variable', 'Segoe UI', Arial, sans-serif;
+    }
+    .b-cover-frame {
+      width: 100%;
+      height: 100%;
+      border: 1.5pt solid #16294d;
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: #ffffff;
+    }
+    .b-cover-top {
+      background: #16294d;
+      color: #ffffff;
+      padding: 6mm 12mm 5.5mm;
+      text-align: center;
+      border-bottom: 3pt solid #a97c26;
+      flex-shrink: 0;
+    }
+    .b-inst-1 { font-size: 9.5pt; font-weight: 600; letter-spacing: 1.3px; color: #dbe6f7; }
+    .b-inst-2 { font-size: 11.5pt; font-weight: 700; letter-spacing: 1px; color: #ffffff; margin-top: 1mm; }
+    .b-cover-body {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1.05fr 1.15fr;
+      gap: 10mm;
+      align-items: center;
+      padding: 6mm 12mm;
+    }
+    .b-cover-hero {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+    .b-logo-ring {
+      width: 28mm;
+      height: 28mm;
+      border-radius: 50%;
+      border: 1.2pt solid #d8dee9;
+      background: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 4.5mm;
+    }
+    .b-kicker {
+      display: inline-block;
+      padding: 1.4mm 4.5mm;
+      border-radius: 99px;
+      background: #eef3fb;
+      border: 0.9pt solid #c9d8ef;
+      color: #1b4b91;
+      font-size: 8pt;
+      font-weight: 700;
+      letter-spacing: 0.9px;
+      margin-bottom: 3.5mm;
+    }
+    .b-cover-title {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: 24pt;
+      font-weight: 700;
+      color: #16294d;
+      letter-spacing: 0.8px;
+      line-height: 1.15;
+      margin: 0;
+    }
+    .b-cover-sub {
+      font-size: 9.8pt;
+      font-weight: 600;
+      color: #526071;
+      letter-spacing: 0.7px;
+      margin-top: 2mm;
+    }
+    .b-divider {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 2.5mm;
+      margin: 4.5mm 0 4mm;
+    }
+    .b-divider .bar { width: 22mm; height: 1.5pt; background: #a97c26; border-radius: 2px; }
+    .b-divider .dot { width: 2.2mm; height: 2.2mm; background: #16294d; transform: rotate(45deg); }
+    .b-cover-mapel { font-size: 13pt; font-weight: 700; color: #1b4b91; line-height: 1.3; }
+    .b-cover-kelas { font-size: 10.5pt; font-weight: 600; color: #343840; margin-top: 1.2mm; }
+    .b-cover-right {
+      display: flex;
+      flex-direction: column;
+      gap: 4mm;
+    }
+    .b-meta-card {
+      border: 0.9pt solid #cfd8e3;
+      border-left: 3.5pt solid #16294d;
+      border-radius: 7px;
+      background: #f8fafc;
+      padding: 3.8mm 6mm;
+    }
+    .b-meta-tbl { width: 100%; border-collapse: collapse; font-size: 9.4pt; }
+    .b-meta-tbl tr + tr td { border-top: 0.5pt solid #e2e8f0; }
+    .b-meta-tbl td { padding: 1.8mm 1mm; vertical-align: top; }
+    .b-meta-tbl td.lbl { width: 38mm; font-weight: 600; color: #475569; }
+    .b-meta-tbl td.sep { width: 3.5mm; color: #94a3b8; font-weight: 600; }
+    .b-meta-tbl td.val { font-weight: 700; color: #16294d; }
+    .b-meta-sub { font-size: 8.2pt; font-weight: 500; color: #526071; margin-top: 0.5mm; }
+    .b-toc-card {
+      border: 0.8pt solid #cbd5e1;
+      border-left: 3pt solid #a97c26;
+      border-radius: 6px;
+      background: #ffffff;
+      padding: 3mm 5.5mm;
+    }
+    .b-toc-title {
+      font-size: 8.4pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #16294d;
+      margin-bottom: 1.6mm;
+    }
+    .b-toc-list {
+      margin: 0;
+      padding-left: 4.5mm;
+      font-size: 8.6pt;
+      color: #334155;
+      line-height: 1.48;
+    }
+    .b-cover-footer {
+      background: #f4f6fa;
+      border-top: 2pt solid #a97c26;
+      min-height: 18mm;
+      padding: 3.2mm 12mm;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .b-foot-name {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: 12pt;
+      font-weight: 700;
+      color: #16294d;
+      letter-spacing: 0.6px;
+    }
+    .b-foot-addr {
+      font-size: 8.4pt;
+      color: #475569;
+      margin-top: 1mm;
+      letter-spacing: 0.3px;
+    }
     .tp-legend { margin-top: 2mm; padding: 1.4mm 2mm; border: 0.5pt solid #cbd5e1; background: #f8fafc; font-size: 7.3pt; line-height: 1.25; }
     .tp-legend-title { font-weight: 700; color: #16294d; margin-bottom: 0.6mm; }
     .tp-legend-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5mm 4mm; }
@@ -185,9 +470,9 @@ function buildBlankoFormatifSections({ siswaList, tpInfo, kelas, mapel, tahunPel
       <table class="b-tbl">
         <thead>
           <tr>
-            <th scope="col">No.</th>
-            <th scope="col">NISN</th>
-            <th scope="col">Nama Peserta Didik</th>
+            <th scope="col" class="col-no">No.</th>
+            <th scope="col" class="col-nisn">NISN</th>
+            <th scope="col" class="col-nama">Nama Peserta Didik</th>
             ${tpCols.map(t => `<th scope="col">${escapeHtml(t.kodeTp)}</th>`).join('')}
             <th scope="col">Catatan / Tindak Lanjut</th>
           </tr>
@@ -197,9 +482,9 @@ function buildBlankoFormatifSections({ siswaList, tpInfo, kelas, mapel, tahunPel
             ? `<tr><td colspan="${tpCols.length + 4}" class="c">Belum ada peserta didik pada kelas ini.</td></tr>`
             : siswa.map((s, i) => `
               <tr>
-                <td class="c">${awal + i + 1}</td>
-                <td class="c">${escapeHtml(s.nisn || '-')}</td>
-                <th scope="row">${escapeHtml(s.nama || '-')}</th>
+                <td class="col-no">${awal + i + 1}</td>
+                <td class="col-nisn">${escapeHtml(s.nisn || '-')}</td>
+                <th scope="row" class="col-nama">${escapeHtml(s.nama || '-')}</th>
                 ${tpCols.map(() => '<td class="fill"></td>').join('')}
                 <td class="fill-wide"></td>
               </tr>
@@ -238,9 +523,9 @@ function buildBlankoSumatifSections({ siswaList, tpInfo, kelas, mapel, kktpMin, 
       <table class="b-tbl">
         <thead>
           <tr>
-            <th scope="col" rowspan="3">No.</th>
-            <th scope="col" rowspan="3">NISN</th>
-            <th scope="col" rowspan="3">Nama Peserta Didik</th>
+            <th scope="col" rowspan="3" class="col-no">No.</th>
+            <th scope="col" rowspan="3" class="col-nisn">NISN</th>
+            <th scope="col" rowspan="3" class="col-nama">Nama Peserta Didik</th>
             ${tpCols.map(t => `<th scope="col">${escapeHtml(t.kodeTp)}</th>`).join('')}
             <th scope="col" rowspan="3">Rata-rata</th>
             <th scope="col" rowspan="3">Ket.</th>
@@ -257,9 +542,9 @@ function buildBlankoSumatifSections({ siswaList, tpInfo, kelas, mapel, kktpMin, 
             ? `<tr><td colspan="${tpCols.length + 5}" class="c">Belum ada peserta didik pada kelas ini.</td></tr>`
             : siswa.map((s, i) => `
               <tr>
-                <td class="c">${awal + i + 1}</td>
-                <td class="c">${escapeHtml(s.nisn || '-')}</td>
-                <th scope="row">${escapeHtml(s.nama || '-')}</th>
+                <td class="col-no">${awal + i + 1}</td>
+                <td class="col-nisn">${escapeHtml(s.nisn || '-')}</td>
+                <th scope="row" class="col-nama">${escapeHtml(s.nama || '-')}</th>
                 ${tpCols.map(() => '<td class="fill"></td>').join('')}
                 <td class="fill"></td>
                 <td class="fill"></td>
@@ -288,9 +573,9 @@ function buildBlankoPtsSections({ siswaList, tpInfo, kelas, mapel, kktpMin, tahu
       <table class="b-tbl">
         <thead>
           <tr>
-            <th scope="col">No.</th>
-            <th scope="col">NISN</th>
-            <th scope="col">Nama Peserta Didik</th>
+            <th scope="col" class="col-no">No.</th>
+            <th scope="col" class="col-nisn">NISN</th>
+            <th scope="col" class="col-nama">Nama Peserta Didik</th>
             <th scope="col">Rerata Harian PTS</th>
             <th scope="col">Nilai Ujian PTS</th>
             <th scope="col">Remedial</th>
@@ -303,9 +588,9 @@ function buildBlankoPtsSections({ siswaList, tpInfo, kelas, mapel, kktpMin, tahu
             ? `<tr><td colspan="8" class="c">Belum ada peserta didik pada kelas ini.</td></tr>`
             : siswa.map((s, i) => `
               <tr>
-                <td class="c">${awal + i + 1}</td>
-                <td class="c">${escapeHtml(s.nisn || '-')}</td>
-                <th scope="row">${escapeHtml(s.nama || '-')}</th>
+                <td class="col-no">${awal + i + 1}</td>
+                <td class="col-nisn">${escapeHtml(s.nisn || '-')}</td>
+                <th scope="row" class="col-nama">${escapeHtml(s.nama || '-')}</th>
                 <td class="fill"></td>
                 <td class="fill"></td>
                 <td class="fill"></td>
@@ -334,9 +619,9 @@ function buildBlankoSasSections({ siswaList, tpInfo, kelas, mapel, kktpMin, tahu
       <table class="b-tbl">
         <thead>
           <tr>
-            <th scope="col">No.</th>
-            <th scope="col">NISN</th>
-            <th scope="col">Nama Peserta Didik</th>
+            <th scope="col" class="col-no">No.</th>
+            <th scope="col" class="col-nisn">NISN</th>
+            <th scope="col" class="col-nama">Nama Peserta Didik</th>
             <th scope="col">Rerata Harian</th>
             <th scope="col">Nilai PTS</th>
             <th scope="col">Nilai SAS</th>
@@ -350,9 +635,9 @@ function buildBlankoSasSections({ siswaList, tpInfo, kelas, mapel, kktpMin, tahu
             ? `<tr><td colspan="9" class="c">Belum ada peserta didik pada kelas ini.</td></tr>`
             : siswa.map((s, i) => `
               <tr>
-                <td class="c">${awal + i + 1}</td>
-                <td class="c">${escapeHtml(s.nisn || '-')}</td>
-                <th scope="row">${escapeHtml(s.nama || '-')}</th>
+                <td class="col-no">${awal + i + 1}</td>
+                <td class="col-nisn">${escapeHtml(s.nisn || '-')}</td>
+                <th scope="row" class="col-nama">${escapeHtml(s.nama || '-')}</th>
                 <td class="fill"></td>
                 <td class="fill"></td>
                 <td class="fill"></td>
@@ -380,10 +665,11 @@ export function buildBlankoPenilaianHtml({
   tahunPelajaran = '2026/2027',
   semester = 'I',
   user = null,
-  kepsek = null
+  kepsek = null,
+  config = {}
 }) {
   const tpInfo = resolveBlankoTpList(masterTp, atpItems, 5);
-  const ctx = { siswaList, tpInfo, kelas, mapel, kktpMin, tahunPelajaran, semester, user, kepsek };
+  const ctx = { siswaList, tpInfo, kelas, mapel, kktpMin, tahunPelajaran, semester, user, kepsek, config };
 
   const builders = {
     tp: { title: `Blanko Daftar TP - ${kelas} - ${mapel}`, fn: buildBlankoTpSections },
@@ -395,13 +681,14 @@ export function buildBlankoPenilaianHtml({
 
   if (jenis === 'bundel') {
     const allSections = [
+      buildBlankoCoverSection(ctx),
       buildBlankoTpSections(ctx),
       buildBlankoFormatifSections(ctx),
       buildBlankoSumatifSections(ctx),
       buildBlankoPtsSections(ctx),
       buildBlankoSasSections(ctx)
     ].join('');
-    return buildBlankoShell(`Bundel 5 Blanko Penilaian - ${kelas} - ${mapel}`, allSections);
+    return buildBlankoShell(`Blanko Penilaian - ${kelas} - ${mapel}`, allSections);
   }
 
   const target = builders[jenis] || builders.sumatif;

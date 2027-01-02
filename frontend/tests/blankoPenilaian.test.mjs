@@ -64,7 +64,7 @@ test('Blanko Sumatif Harian memuat baris Tgl kosong, tanpa kop, dan membagi hala
   assert.equal(html.includes('\u2014'), false);
 });
 
-test('Bundel 5 Blanko menggabungkan TP, Formatif, Sumatif, PTS, dan SAS', () => {
+test('Cetak Blanko Penilaian (bundel) memuat Cover dan 5 blanko (TP, Formatif, Sumatif, PTS, SAS) dengan kolom Nama terukur', () => {
   const html = buildBlankoPenilaianHtml({
     jenis: 'bundel',
     siswaList: SISWA.slice(0, 10),
@@ -75,6 +75,10 @@ test('Bundel 5 Blanko menggabungkan TP, Formatif, Sumatif, PTS, dan SAS', () => 
     semester: 'I'
   });
 
+  assert.match(html, /blanko-cover-sheet/);
+  assert.match(html, /BLANKO PENILAIAN/);
+  assert.match(html, /Daftar Isi Blanko Penilaian/);
+  assert.match(html, /col-nama/);
   assert.match(html, /BLANKO DAFTAR TUJUAN PEMBELAJARAN/);
   assert.match(html, /BLANKO ASESMEN FORMATIF/);
   assert.match(html, /BLANKO NILAI SUMATIF HARIAN/);
