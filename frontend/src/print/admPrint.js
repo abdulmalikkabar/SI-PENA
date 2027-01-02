@@ -250,7 +250,7 @@ function buildModulAjarSectionsHtml(dok, namaGuru = '') {
 
   const rawJudul = String(dok.judul || '').trim();
   const topikRingkas = rawJudul.replace(/^Modul\s+Ajar[^:]*:\s*/i, '').trim() || rawJudul;
-  const sudahAdaTp = /\bTP\.?\s*\d/i.test(topikRingkas);
+  const sudahAdaTp = /\bTP\.?\s*[A-Z0-9]/i.test(topikRingkas);
 
   const bodyHtml = `
     <table class="tbl" style="margin-bottom:3mm;">

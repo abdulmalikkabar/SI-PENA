@@ -301,6 +301,29 @@ export function renderAdministrasiPage(container, appState) {
   let modulMetaDraft = {};
   let modulModalHooks = null;
 
+  function resolvePenandatanganDok(mapelName = '') {
+    if (user.role !== 'ADMIN' && user.role !== 'KEPSEK') {
+      return { nama: user.nama || '.........................', nip: user.nip || '-' };
+    }
+    const mLow = String(mapelName || '').trim().toLowerCase();
+    const gmList = Array.isArray(bootstrap?.guruMapelByKelas?.[selectedKelas])
+      ? bootstrap.guruMapelByKelas[selectedKelas]
+      : [];
+    if (mLow && gmList.length > 0) {
+      const matchedGm = gmList.find((g) => {
+        const gMapel = String(g.mapel || '').toLowerCase();
+        return gMapel && (mLow.includes(gMapel) || gMapel.includes(mLow) || (/pai|agama/.test(mLow) && /pai|agama/.test(gMapel)) || (/pjok|jasmani/.test(mLow) && /pjok|jasmani/.test(gMapel)));
+      });
+      if (matchedGm?.nama) {
+        return { nama: matchedGm.nama, nip: matchedGm.nip || '-' };
+      }
+    }
+    if (rosterMeta?.waliKelas?.nama) {
+      return { nama: rosterMeta.waliKelas.nama, nip: rosterMeta.waliKelas.nip || '-' };
+    }
+    return { nama: user.nama || '.........................', nip: user.nip || '-' };
+  }
+
   function getExistingModulsByMapel(mapelName) {
     return dokList.filter((d) => d.jenisDok === 'MODUL_AJAR' && d.mapel === mapelName);
   }
@@ -1715,20 +1738,22 @@ export function renderAdministrasiPage(container, appState) {
     });
 
     barRoot.querySelector('#btn-print-cover-ma')?.addEventListener('click', () => {
+      const signer = resolvePenandatanganDok(filterMapelDok || '');
       printCoverPerangkatAjar({
         jenis: 'MODUL_AJAR',
         kelas: selectedKelas,
         mapel: filterMapelDok || '',
         tahunPelajaran: tp,
         semester: filterSemDok,
-        namaGuru: user.nama || '.........................',
-        nipGuru: user.nip || '-',
+        namaGuru: signer.nama,
+        nipGuru: signer.nip,
         kepsek: bootstrap.kepsek,
         config: cfg
       });
     });
 
     barRoot.querySelector('#btn-print-bundel-ma')?.addEventListener('click', () => {
+      const signer = resolvePenandatanganDok(filterMapelDok || modulAjarList[0]?.mapel || '');
       printBundelModulAjar({
         list: modulAjarList,
         kelas: selectedKelas,
@@ -1737,8 +1762,8 @@ export function renderAdministrasiPage(container, appState) {
         semester: filterSemDok,
         tahunPelajaran: tp,
         config: cfg,
-        namaGuru: user.nama || '.........................',
-        nipGuru: user.nip || '-',
+        namaGuru: signer.nama,
+        nipGuru: signer.nip,
         kepsek: bootstrap.kepsek
       });
     });
@@ -1796,11 +1821,13 @@ export function renderAdministrasiPage(container, appState) {
     barRoot.querySelector('#btn-new-dok')?.addEventListener('click', () => openDokModal(null));
     stageSlot.querySelectorAll('.btn-print-dok').forEach((btn) => {
       btn.addEventListener('click', () => {
+        const dokObj = filtered[Number(btn.dataset.idx)];
+        const signer = resolvePenandatanganDok(dokObj?.mapel || '');
         printDokumenPembelajaran({
-          dok: filtered[Number(btn.dataset.idx)],
+          dok: dokObj,
           config: cfg,
-          namaGuru: user.nama || '.........................',
-          nipGuru: user.nip || '-',
+          namaGuru: signer.nama,
+          nipGuru: signer.nip,
           kepsek: bootstrap.kepsek
         });
       });
@@ -2210,6 +2237,7 @@ export function renderAdministrasiPage(container, appState) {
   container.querySelector('#dok-print-modal-btn')?.addEventListener('click', () => {
     const jenis = dokJenisSel.value;
     const judul = container.querySelector('#dok-f-judul').value.trim() || 'Dokumen Pembelajaran';
+    const signer = resolvePenandatanganDok(dokMapelSel.value);
     printDokumenPembelajaran({
       dok: {
         id: container.querySelector('#dok-f-id').value.trim(),
@@ -2222,8 +2250,8 @@ export function renderAdministrasiPage(container, appState) {
         payload: collectDokPayload(jenis)
       },
       config: cfg,
-      namaGuru: user.nama || '.........................',
-      nipGuru: user.nip || '-',
+      namaGuru: signer.nama,
+      nipGuru: signer.nip,
       kepsek: bootstrap.kepsek
     });
   });

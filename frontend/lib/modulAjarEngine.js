@@ -58,6 +58,7 @@ export function sanitizeImageDataUrl(rawUrl) {
 export function stripAiMetaNotes(value) {
   return String(value === null || value === undefined ? '' : value)
     .replace(/\(\s*(?:catatan(?:\s+(?:verifikasi|guru|penting|tambahan|ai|editor|penyusun|kaki)){0,3}|note|verifikasi\s+guru|sesuaikan(?:\s+dengan)?|isi\s+sesuai|ganti\s+sesuai|opsional)\s*[:,-][^)]{1,360}\)/gi, '')
+    .replace(/\(\s*simulasi\s+pembelajaran\s*\)/gi, '')
     .replace(/\[\s*(?:catatan(?:\s+(?:verifikasi|guru|penting|tambahan|ai|editor|penyusun|kaki)){0,3}|note|verifikasi\s+guru|sesuaikan(?:\s+dengan)?|isi\s+sesuai|ganti\s+sesuai)\s*[:,-]?[^\]]{1,360}\]/gi, '')
     .replace(/^\s*\*?\(?\s*(?:catatan(?:\s+(?:verifikasi|guru|penting|tambahan|ai|editor|penyusun|kaki)){0,3}|note)\s*:[^\n]*\)?\*?\s*$/gim, '')
     .replace(/[ \t]+\./g, '.')
@@ -805,7 +806,7 @@ export function buildModulAjarPrompt({
     `5. ASESMEN SIAP PAKAI: asesmenAwal (diagnostik singkat), asesmenFormatif (${jumlahSoal} soal/tugas nyata beserta kunci jawaban atau acuan respons lengkap), asesmenSumatif (tugas/produk/unjuk kerja konkret yang dinilai rubrik).`,
     '6. RUBRIK 3 ASPEK: rubrikPenilaian berisi array tepat 3 string format 5 kolom dipisah tanda "|": "Nama Aspek | Skor 4 (Sangat Baik) | Skor 3 (Baik) | Skor 2 (Cukup) | Skor 1 (Perlu Bimbingan)". Deskriptor operasional dan dapat diamati.',
     '7. LKPD SIAP CETAK: lkpdPetunjuk (2-3 petunjuk jelas), lkpdAktivitas (langkah kerja konkret siswa), lkpdPertanyaan (3-4 pertanyaan spesifik yang bisa dijawab langsung dari bahanBacaan), lkpdProduk (1 produk utama selaras KKTP).',
-    `8. BAHAN BACAAN / STIMULUS UTUH: bahanBacaan wajib berisi judul tematik + 2-3 paragraf mengalir ramah anak (${targetKataBacaan}) atau data/skenario konkret untuk Matematika/Koding yang cukup untuk menjawab seluruh soal LKPD dan Formatif. Jika memakai cerita/kasus rekaan, beri keterangan singkat "simulasi pembelajaran".`,
+    `8. BAHAN BACAAN / STIMULUS UTUH: bahanBacaan wajib berisi judul tematik + 2-3 paragraf mengalir ramah anak (${targetKataBacaan}) atau data/skenario konkret untuk Matematika/Koding yang cukup untuk menjawab seluruh soal LKPD dan Formatif. Tulis judul cerita secara alami tanpa label "(simulasi pembelajaran)".`,
     '9. LAMPIRAN LENGKAP: pengayaan (1 tantangan lanjutan), penyederhanaan (1 dukungan bertahap), refleksiGuru (2-3 pertanyaan), refleksiMurid (2-3 pertanyaan ramah anak), glosarium (3-5 istilah + arti), daftarPustaka (sumber belajar realistis tanpa mengarang URL/halaman palsu).',
     `10. BAHASA, NAMA SEKOLAH & JUDUL: Bahasa Indonesia baku, padat, ramah anak SD, tanpa tanda markdown (** atau #) di dalam isi teks JSON, tanpa em-dash, dan tidak mengosongkan bidang. Nama sekolah WAJIB ditulis "SDN 15 Bunga Pasang" (DILARANG memakai awalan "UPT"). Bidang "judul" WAJIB persis memakai format baku: "${baseDraft.judul}". Jika pertemuan > 1, bedakan fokus/aktivitas/produk secara substantif dari pertemuan sebelumnya.`,
     '11. TANPA CATATAN KAKI ATAU KOMENTAR META: DILARANG menulis catatan verifikasi guru, catatan kaki, komentar dalam kurung, atau instruksi seperti "(catatan verifikasi guru: ...)", "(sesuaikan tahun cetak/edisi ...)", "(catatan guru: ...)", atau "[isi sesuai ...]". Seluruh teks termasuk Daftar Pustaka dan Lampiran wajib bersih siap cetak final.',
