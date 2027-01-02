@@ -1,6 +1,6 @@
 import { escapeHtml } from '../lib/ui.js';
 import { printHtmlDocument, resolveKopSuratUrl } from './absenPrint.js';
-import { parseRubrikRows } from '../../lib/modulAjarEngine.js';
+import { parseRubrikRows, sanitizeImageDataUrl, sanitizeModulSvg } from '../../lib/modulAjarEngine.js';
 import { resolveOfficialCpForAtp } from '../../lib/cpCatalog046.js';
 import { naturalCompareNoAtp } from '../../lib/atpEngine.js';
 
@@ -33,6 +33,13 @@ const MODUL_PRINT_CSS = `
     .tbl th, .tbl td { border: 0.6pt solid #222; padding: 1.3mm 2mm; vertical-align: top; text-align: left; overflow-wrap: break-word; word-break: break-word; }
     .tbl tr { page-break-inside: avoid !important; break-inside: avoid !important; }
     .keep-together { page-break-inside: avoid; break-inside: avoid; }
+    .inline-tbl { width: 100%; border-collapse: collapse; margin: 1.8mm 0; font-size: 8.3pt; }
+    .inline-tbl th, .inline-tbl td { border: 0.5pt solid #475569; padding: 1.1mm 1.8mm; text-align: left; vertical-align: top; }
+    .inline-tbl thead th { background: #e8eef7; color: #16294d; font-weight: 700; text-align: center; }
+    .modul-figure { margin: 2.2mm 0 2.8mm; padding: 2.5mm 3mm; border: 0.6pt solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: center; page-break-inside: avoid; break-inside: avoid; }
+    .modul-figure img { max-width: 100%; max-height: 74mm; height: auto; object-fit: contain; display: block; margin: 0 auto; }
+    .modul-figure svg { max-width: 100%; max-height: 68mm; height: auto; display: block; margin: 0 auto; }
+    .modul-figure figcaption { margin-top: 1.5mm; font-size: 8pt; font-weight: 600; color: #334155; }
     .tbl thead th, .tbl tr > th { background: #e8eef7; font-weight: 700; }
     .tbl-rubrik { font-size: 8pt; }
     .tbl-rubrik thead th { text-align: center; }
@@ -109,12 +116,67 @@ function cleanAlokasiCetak(raw) {
     .trim() || '-';
 }
 
+function renderRichModulText(rawText) {
+  const text = String(rawText || '').replace(/\r\n/g, '\n').trim();
+  if (!text) return '-';
+  const lines = text.split('\n');
+  const blocks = [];
+  let i = 0;
+
+  const splitPipeRow = (line) => {
+    const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+    return trimmed.split('|').map((c) => c.trim());
+  };
+  const isDividerRow = (line) => /^\|?(\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?$/.test(line.trim());
+
+  while (i < lines.length) {
+    if (
+      lines[i].includes('|') &&
+      i + 1 < lines.length &&
+      isDividerRow(lines[i + 1])
+    ) {
+      const headers = splitPipeRow(lines[i]);
+      i += 2;
+      const bodyRows = [];
+      while (i < lines.length && lines[i].includes('|') && lines[i].trim()) {
+        bodyRows.push(splitPipeRow(lines[i]));
+        i += 1;
+      }
+      blocks.push(`
+        <table class="inline-tbl">
+          <thead><tr>${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>
+          <tbody>
+            ${bodyRows.map((row) => `<tr>${headers.map((_, idx) => `<td>${escapeHtml(row[idx] ?? '')}</td>`).join('')}</tr>`).join('')}
+          </tbody>
+        </table>
+      `);
+    } else {
+      const textBuf = [];
+      while (
+        i < lines.length &&
+        !(lines[i].includes('|') && i + 1 < lines.length && isDividerRow(lines[i + 1]))
+      ) {
+        textBuf.push(lines[i]);
+        i += 1;
+      }
+      const chunk = textBuf.join('\n').trim();
+      if (chunk) {
+        blocks.push(`<div style="white-space:pre-line;">${escapeHtml(chunk)}</div>`);
+      }
+    }
+  }
+  return blocks.join('') || '-';
+}
+
 function buildModulAjarSectionsHtml(dok, namaGuru = '') {
   const p = dok.payload || {};
   const rubrikRows = parseRubrikRows(p.rubrikPenilaian);
   const hasSplitAsesmen = Boolean(p.asesmenAwal || p.asesmenFormatif || p.asesmenSumatif);
   const hasLkpd = Boolean(p.lkpdPetunjuk || p.lkpdAktivitas || p.lkpdPertanyaan || p.lkpdProduk || p.lkpdRingkas);
-  const hasLampiranLain = Boolean(p.bahanBacaan || p.pengayaan || p.penyederhanaan || p.refleksiGuru || p.refleksiMurid || p.glosarium || p.daftarPustaka || p.sumberBelajar);
+  const cleanImg = sanitizeImageDataUrl(p.ilustrasiImageDataUrl);
+  const cleanSvg = sanitizeModulSvg(p.ilustrasiSvg);
+  const hasIlustrasi = Boolean(cleanImg || cleanSvg);
+  const hasLampiranLain = Boolean(p.bahanBacaan || hasIlustrasi || p.pengayaan || p.penyederhanaan || p.refleksiGuru || p.refleksiMurid || p.glosarium || p.daftarPustaka || p.sumberBelajar);
   const cpResolved = p.capaianPembelajaran || resolveOfficialCpForAtp({
     mapel: dok.mapel,
     kelas: dok.kelas,
@@ -147,11 +209,11 @@ function buildModulAjarSectionsHtml(dok, namaGuru = '') {
 
   const asesmenRows = hasSplitAsesmen
     ? [
-        p.asesmenAwal ? `<tr><th style="width:44mm;">1. Asesmen Awal</th><td style="white-space:pre-line;">${escapeHtml(p.asesmenAwal)}</td></tr>` : '',
-        p.asesmenFormatif ? `<tr><th style="width:44mm;">2. Asesmen Formatif</th><td style="white-space:pre-line;">${escapeHtml(p.asesmenFormatif)}</td></tr>` : '',
-        p.asesmenSumatif ? `<tr><th style="width:44mm;">3. Asesmen Sumatif</th><td style="white-space:pre-line;">${escapeHtml(p.asesmenSumatif)}</td></tr>` : ''
+        p.asesmenAwal ? `<tr><th style="width:44mm;">1. Asesmen Awal</th><td>${renderRichModulText(p.asesmenAwal)}</td></tr>` : '',
+        p.asesmenFormatif ? `<tr><th style="width:44mm;">2. Asesmen Formatif</th><td>${renderRichModulText(p.asesmenFormatif)}</td></tr>` : '',
+        p.asesmenSumatif ? `<tr><th style="width:44mm;">3. Asesmen Sumatif</th><td>${renderRichModulText(p.asesmenSumatif)}</td></tr>` : ''
       ].filter(Boolean).join('')
-    : `<tr><th style="width:44mm;">Rencana Asesmen</th><td style="white-space:pre-line;">${escapeHtml(p.rencanaAsesmen || '-')}</td></tr>`;
+    : `<tr><th style="width:44mm;">Rencana Asesmen</th><td>${renderRichModulText(p.rencanaAsesmen || '-')}</td></tr>`;
 
   const rubrikHtml = rubrikRows.length > 0 ? `
     <div class="keep-together">
@@ -214,9 +276,9 @@ function buildModulAjarSectionsHtml(dok, namaGuru = '') {
 
     <div class="sec-h">III. Pengalaman Belajar (Pembelajaran Mendalam)</div>
     <table class="tbl">
-      <tbody><tr><th style="width:44mm;">1. Memahami</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMemahami || '-')}</td></tr></tbody>
-      <tbody><tr><th style="width:44mm;">2. Mengaplikasi</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMengaplikasi || '-')}</td></tr></tbody>
-      <tbody><tr><th style="width:44mm;">3. Merefleksi &amp; Penutup</th><td style="white-space:pre-line;">${escapeHtml(p.tahapMerefleksi || '-')}</td></tr></tbody>
+      <tbody><tr><th style="width:44mm;">1. Memahami</th><td>${renderRichModulText(p.tahapMemahami || '-')}</td></tr></tbody>
+      <tbody><tr><th style="width:44mm;">2. Mengaplikasi</th><td>${renderRichModulText(p.tahapMengaplikasi || '-')}</td></tr></tbody>
+      <tbody><tr><th style="width:44mm;">3. Merefleksi &amp; Penutup</th><td>${renderRichModulText(p.tahapMerefleksi || '-')}</td></tr></tbody>
     </table>
 
     <div class="sec-h">IV. Asesmen Pembelajaran</div>
@@ -234,17 +296,23 @@ function buildModulAjarSectionsHtml(dok, namaGuru = '') {
           <div><strong>Mata Pelajaran:</strong> ${escapeHtml(dok.mapel)} &nbsp;&nbsp;|&nbsp;&nbsp; <strong>Topik:</strong> ${escapeHtml(p.subMateri || p.materi || dok.judul)}</div>
         </div>
         <table class="tbl">
-          ${p.lkpdPetunjuk ? `<tr><th style="width:36mm;">Petunjuk</th><td style="white-space:pre-line;">${escapeHtml(p.lkpdPetunjuk)}</td></tr>` : ''}
-          ${p.lkpdAktivitas ? `<tr><th>Aktivitas</th><td style="white-space:pre-line;">${escapeHtml(p.lkpdAktivitas)}</td></tr>` : ''}
-          ${p.lkpdPertanyaan ? `<tr><th>Pertanyaan / Tugas</th><td style="white-space:pre-line;">${escapeHtml(p.lkpdPertanyaan)}</td></tr>` : ''}
-          ${p.lkpdProduk ? `<tr><th>Produk Utama</th><td style="white-space:pre-line;">${escapeHtml(p.lkpdProduk)}</td></tr>` : ''}
-          ${(!p.lkpdAktivitas && p.lkpdRingkas) ? `<tr><th style="width:36mm;">LKPD</th><td style="white-space:pre-line;">${escapeHtml(p.lkpdRingkas)}</td></tr>` : ''}
+          ${p.lkpdPetunjuk ? `<tr><th style="width:36mm;">Petunjuk</th><td>${renderRichModulText(p.lkpdPetunjuk)}</td></tr>` : ''}
+          ${p.lkpdAktivitas ? `<tr><th>Aktivitas</th><td>${renderRichModulText(p.lkpdAktivitas)}</td></tr>` : ''}
+          ${p.lkpdPertanyaan ? `<tr><th>Pertanyaan / Tugas</th><td>${renderRichModulText(p.lkpdPertanyaan)}</td></tr>` : ''}
+          ${p.lkpdProduk ? `<tr><th>Produk Utama</th><td>${renderRichModulText(p.lkpdProduk)}</td></tr>` : ''}
+          ${(!p.lkpdAktivitas && p.lkpdRingkas) ? `<tr><th style="width:36mm;">LKPD</th><td>${renderRichModulText(p.lkpdRingkas)}</td></tr>` : ''}
         </table>
       ` : ''}
 
-      ${p.bahanBacaan ? `
-        <div class="sec-h">Lampiran 2: Bahan Bacaan / Stimulus Pembelajaran</div>
-        <div class="reading-box">${escapeHtml(p.bahanBacaan)}</div>
+      ${(p.bahanBacaan || hasIlustrasi) ? `
+        <div class="sec-h">Lampiran 2: Bahan Bacaan &amp; Ilustrasi Pembelajaran</div>
+        ${hasIlustrasi ? `
+          <figure class="modul-figure">
+            ${cleanImg ? `<img src="${cleanImg}" alt="${escapeHtml(p.ilustrasiCaption || 'Ilustrasi Pembelajaran')}">` : cleanSvg}
+            ${p.ilustrasiCaption ? `<figcaption>Gambar: ${escapeHtml(p.ilustrasiCaption)}</figcaption>` : ''}
+          </figure>
+        ` : ''}
+        ${p.bahanBacaan ? `<div class="reading-box">${renderRichModulText(p.bahanBacaan)}</div>` : ''}
       ` : ''}
 
       ${(p.pengayaan || p.penyederhanaan || p.refleksiGuru || p.refleksiMurid || p.glosarium || p.daftarPustaka || p.sumberBelajar) ? `

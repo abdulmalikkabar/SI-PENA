@@ -14,8 +14,43 @@ import {
   buildModulAjarPrompt,
   buildPertemuanScheduleFromPromes,
   normalizeModulAjarPayload,
-  parseExternalAiModulResponse
+  parseExternalAiModulResponse,
+  sanitizeImageDataUrl,
+  sanitizeModulSvg
 } from '../../lib/modulAjarEngine.js';
+
+function resizeModulImageToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('File bukan gambar PNG/JPG/WebP yang valid.'));
+      img.onload = () => {
+        const maxW = 900;
+        const scale = img.width > maxW ? (maxW / img.width) : 1;
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        let dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+        if (dataUrl.length > 340000) dataUrl = canvas.toDataURL('image/jpeg', 0.68);
+        if (dataUrl.length > 370000) {
+          reject(new Error('Ukuran gambar masih terlalu besar setelah kompresi. Gunakan gambar lebih kecil.'));
+          return;
+        }
+        resolve(dataUrl);
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
 import { buildPromesViewModel } from '../../lib/protaPromesEngine.js';
 
 async function callAiApi(action, payload = {}) {
@@ -602,8 +637,31 @@ export function renderAdministrasiPage(container, appState) {
             <textarea id="ma-lkpd-pertanyaan" rows="3">${escapeHtml(payload.lkpdPertanyaan || '')}</textarea>
           </div>
           <div class="field">
-            <label for="ma-bahan-bacaan">Bahan Bacaan / Stimulus Utuh Siap Pakai</label>
+            <label for="ma-bahan-bacaan">Bahan Bacaan / Stimulus Utuh Siap Pakai (Mendukung Tabel Markdown <code>| Kolom 1 | Kolom 2 |</code>)</label>
             <textarea id="ma-bahan-bacaan" rows="4">${escapeHtml(payload.bahanBacaan || '')}</textarea>
+          </div>
+
+          <div class="panel-muted" style="padding:12px 14px;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+              <div>
+                <strong style="font-size:0.875rem;">Gambar / Diagram Ilustrasi Pembelajaran (Opsional)</strong>
+                <div style="font-size:0.78rem;color:var(--ink-muted);">Terisi otomatis oleh diagram SVG dari AI atau unggah foto/ilustrasi JPG/PNG dari perangkat Anda.</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <label class="btn btn-secondary btn-sm" style="margin:0;cursor:pointer;">
+                  <span>+ Unggah Gambar</span>
+                  <input type="file" id="ma-ilustrasi-file" accept="image/png,image/jpeg,image/webp" style="display:none;">
+                </label>
+                <button type="button" id="ma-ilustrasi-clear" class="btn btn-ghost btn-sm">Hapus Gambar</button>
+              </div>
+            </div>
+            <div class="field" style="margin-bottom:8px;">
+              <label for="ma-ilustrasi-caption">Keterangan Gambar / Diagram</label>
+              <input type="text" id="ma-ilustrasi-caption" value="${escapeHtml(payload.ilustrasiCaption || '')}" placeholder="Contoh: Bagan Siklus Air / Ilustrasi Pecahan 1/2 dan 1/4">
+            </div>
+            <input type="hidden" id="ma-ilustrasi-svg" value="${escapeHtml(payload.ilustrasiSvg || '')}">
+            <input type="hidden" id="ma-ilustrasi-img" value="${escapeHtml(payload.ilustrasiImageDataUrl || '')}">
+            <div id="ma-ilustrasi-preview" style="border:1px dashed var(--hairline-strong);border-radius:var(--radius-md);padding:10px;background:var(--surface-card);text-align:center;min-height:48px;"></div>
           </div>
           <div class="split-2col">
             <div class="field">
@@ -767,6 +825,49 @@ export function renderAdministrasiPage(container, appState) {
         updateExistingNotice(atpItem, selectedPtn, sch);
       };
 
+      const renderIlustrasiPreview = () => {
+        const box = dokDynamicSlot.querySelector('#ma-ilustrasi-preview');
+        if (!box) return;
+        const imgUrl = sanitizeImageDataUrl(dokDynamicSlot.querySelector('#ma-ilustrasi-img')?.value || '');
+        const svgStr = sanitizeModulSvg(dokDynamicSlot.querySelector('#ma-ilustrasi-svg')?.value || '');
+        const cap = dokDynamicSlot.querySelector('#ma-ilustrasi-caption')?.value.trim() || '';
+        if (imgUrl) {
+          box.innerHTML = `<img src="${imgUrl}" alt="${escapeHtml(cap || 'Ilustrasi Pembelajaran')}" style="max-width:100%;max-height:220px;object-fit:contain;border-radius:6px;">${cap ? `<div style="font-size:0.78rem;color:var(--ink-muted);margin-top:6px;">${escapeHtml(cap)}</div>` : ''}`;
+        } else if (svgStr) {
+          box.innerHTML = `<div style="max-width:520px;margin:0 auto;">${svgStr}</div>${cap ? `<div style="font-size:0.78rem;color:var(--ink-muted);margin-top:6px;">Diagram AI: ${escapeHtml(cap)}</div>` : ''}`;
+        } else {
+          box.innerHTML = `<span style="font-size:0.8125rem;color:var(--ink-muted);">Belum ada gambar atau diagram. Otomatis terisi jika AI membuat diagram, atau klik "+ Unggah Gambar".</span>`;
+        }
+      };
+
+      dokDynamicSlot.querySelector('#ma-ilustrasi-file')?.addEventListener('change', async (ev) => {
+        const file = ev.target.files?.[0];
+        if (!file) return;
+        try {
+          const dataUrl = await resizeModulImageToDataUrl(file);
+          const imgHidden = dokDynamicSlot.querySelector('#ma-ilustrasi-img');
+          if (imgHidden) imgHidden.value = dataUrl;
+          renderIlustrasiPreview();
+        } catch (err) {
+          showBanner(err.message, 'is-error');
+        } finally {
+          ev.target.value = '';
+        }
+      });
+
+      dokDynamicSlot.querySelector('#ma-ilustrasi-clear')?.addEventListener('click', () => {
+        const imgHidden = dokDynamicSlot.querySelector('#ma-ilustrasi-img');
+        const svgHidden = dokDynamicSlot.querySelector('#ma-ilustrasi-svg');
+        const capInp = dokDynamicSlot.querySelector('#ma-ilustrasi-caption');
+        if (imgHidden) imgHidden.value = '';
+        if (svgHidden) svgHidden.value = '';
+        if (capInp) capInp.value = '';
+        renderIlustrasiPreview();
+      });
+
+      dokDynamicSlot.querySelector('#ma-ilustrasi-caption')?.addEventListener('input', renderIlustrasiPreview);
+      renderIlustrasiPreview();
+
       const applyModulValuesToDom = (judulText, nextPayload) => {
         if (judulText) container.querySelector('#dok-f-judul').value = judulText;
         modulMetaDraft = {
@@ -813,6 +914,10 @@ export function renderAdministrasiPage(container, appState) {
         setVal('#ma-lkpd-pertanyaan', nextPayload.lkpdPertanyaan);
         setVal('#ma-lkpd-produk', nextPayload.lkpdProduk);
         setVal('#ma-bahan-bacaan', nextPayload.bahanBacaan);
+        setVal('#ma-ilustrasi-caption', nextPayload.ilustrasiCaption);
+        setVal('#ma-ilustrasi-svg', nextPayload.ilustrasiSvg);
+        setVal('#ma-ilustrasi-img', nextPayload.ilustrasiImageDataUrl);
+        if (typeof renderIlustrasiPreview === 'function') renderIlustrasiPreview();
         setVal('#ma-pengayaan', nextPayload.pengayaan);
         setVal('#ma-penyederhanaan', nextPayload.penyederhanaan);
         setVal('#ma-ref-guru', nextPayload.refleksiGuru);
@@ -1370,6 +1475,9 @@ export function renderAdministrasiPage(container, appState) {
         lkpdPertanyaan: dokDynamicSlot.querySelector('#ma-lkpd-pertanyaan')?.value.trim() || '',
         lkpdProduk: dokDynamicSlot.querySelector('#ma-lkpd-produk')?.value.trim() || '',
         bahanBacaan: dokDynamicSlot.querySelector('#ma-bahan-bacaan')?.value.trim() || '',
+        ilustrasiCaption: dokDynamicSlot.querySelector('#ma-ilustrasi-caption')?.value.trim() || '',
+        ilustrasiSvg: dokDynamicSlot.querySelector('#ma-ilustrasi-svg')?.value || '',
+        ilustrasiImageDataUrl: dokDynamicSlot.querySelector('#ma-ilustrasi-img')?.value || '',
         pengayaan: dokDynamicSlot.querySelector('#ma-pengayaan')?.value.trim() || '',
         penyederhanaan: dokDynamicSlot.querySelector('#ma-penyederhanaan')?.value.trim() || '',
         refleksiGuru: dokDynamicSlot.querySelector('#ma-ref-guru')?.value.trim() || '',

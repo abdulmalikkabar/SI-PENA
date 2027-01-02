@@ -11,7 +11,9 @@ import {
   hitungRencanaPertemuan,
   normalizeModulAjarPayload,
   parseExternalAiModulResponse,
-  parseRubrikRows
+  parseRubrikRows,
+  sanitizeImageDataUrl,
+  sanitizeModulSvg
 } from '../lib/modulAjarEngine.js';
 import { buildPromesViewModel } from '../lib/protaPromesEngine.js';
 import { resolveOfficialCpForAtp } from '../lib/cpCatalog046.js';
@@ -213,4 +215,16 @@ test('parseRubrikRows dan normalizeModulAjarPayload menjaga rubrik dan karakteri
     { karakteristik: 'Peserta didik kelas tinggi mampu bernalar kritis dan berdiskusi mandiri.' }
   );
   assert.match(norm.karakteristik, /Peserta didik kelas tinggi/);
+});
+
+test('sanitizeModulSvg dan sanitizeImageDataUrl menyaring script berbahaya dan mempertahankan diagram SVG/gambar valid', () => {
+  const dirtySvg = '<svg viewBox="0 0 200 100" onclick="alert(1)"><script>evil()</script><rect width="100" height="50" fill="#1b4b91"/><text x="10" y="30">Pecahan 1/2</text></svg>';
+  const clean = sanitizeModulSvg(dirtySvg);
+  assert.match(clean, /<rect width="100"/);
+  assert.match(clean, /Pecahan 1\/2/);
+  assert.doesNotMatch(clean, /<script|onclick|evil/i);
+
+  const validImg = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB';
+  assert.equal(sanitizeImageDataUrl(validImg), validImg);
+  assert.equal(sanitizeImageDataUrl('javascript:alert(1)'), '');
 });

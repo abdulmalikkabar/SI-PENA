@@ -32,6 +32,29 @@ export function stripUptSchoolName(value) {
     .replace(/\bUPT\.?\s+(?=SDN\b|SD\s+Negeri\b)/gi, '');
 }
 
+export function sanitizeModulSvg(rawSvg) {
+  const s = String(rawSvg || '').trim();
+  if (!s || s.length > 14000) return '';
+  const match = s.match(/<svg\b[\s\S]*?<\/svg>/i);
+  if (!match) return '';
+  let svg = match[0]
+    .replace(/<(script|style|foreignObject|iframe|object|embed|image|use|audio|video)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(script|style|foreignObject|iframe|object|embed|image|use|audio|video)\b[^>]*\/?>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\s(?:xlink:)?href\s*=\s*(?:"[^"]*"|'[^']*')/gi, '');
+  if (!/\bxmlns=/i.test(svg)) {
+    svg = svg.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  }
+  return svg.trim();
+}
+
+export function sanitizeImageDataUrl(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  if (!s || s.length > 380000) return '';
+  if (!/^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(s)) return '';
+  return s.replace(/\s+/g, '');
+}
+
 export function stripAiMetaNotes(value) {
   return String(value === null || value === undefined ? '' : value)
     .replace(/\(\s*(?:catatan(?:\s+(?:verifikasi|guru|penting|tambahan|ai|editor|penyusun|kaki)){0,3}|note|verifikasi\s+guru|sesuaikan(?:\s+dengan)?|isi\s+sesuai|ganti\s+sesuai|opsional)\s*[:,-][^)]{1,360}\)/gi, '')
@@ -651,6 +674,9 @@ export function normalizeModulAjarPayload(raw = {}, fallback = {}) {
     refleksiGuru: pick('refleksiGuru'),
     refleksiMurid: pick('refleksiMurid'),
     bahanBacaan: pick('bahanBacaan'),
+    ilustrasiCaption: pick('ilustrasiCaption'),
+    ilustrasiSvg: sanitizeModulSvg(raw.ilustrasiSvg ?? fallback.ilustrasiSvg ?? ''),
+    ilustrasiImageDataUrl: sanitizeImageDataUrl(raw.ilustrasiImageDataUrl ?? fallback.ilustrasiImageDataUrl ?? ''),
     glosarium: pick('glosarium'),
     daftarPustaka
   };
@@ -783,11 +809,12 @@ export function buildModulAjarPrompt({
     '9. LAMPIRAN LENGKAP: pengayaan (1 tantangan lanjutan), penyederhanaan (1 dukungan bertahap), refleksiGuru (2-3 pertanyaan), refleksiMurid (2-3 pertanyaan ramah anak), glosarium (3-5 istilah + arti), daftarPustaka (sumber belajar realistis tanpa mengarang URL/halaman palsu).',
     `10. BAHASA, NAMA SEKOLAH & JUDUL: Bahasa Indonesia baku, padat, ramah anak SD, tanpa tanda markdown (** atau #) di dalam isi teks JSON, tanpa em-dash, dan tidak mengosongkan bidang. Nama sekolah WAJIB ditulis "SDN 15 Bunga Pasang" (DILARANG memakai awalan "UPT"). Bidang "judul" WAJIB persis memakai format baku: "${baseDraft.judul}". Jika pertemuan > 1, bedakan fokus/aktivitas/produk secara substantif dari pertemuan sebelumnya.`,
     '11. TANPA CATATAN KAKI ATAU KOMENTAR META: DILARANG menulis catatan verifikasi guru, catatan kaki, komentar dalam kurung, atau instruksi seperti "(catatan verifikasi guru: ...)", "(sesuaikan tahun cetak/edisi ...)", "(catatan guru: ...)", atau "[isi sesuai ...]". Seluruh teks termasuk Daftar Pustaka dan Lampiran wajib bersih siap cetak final.',
+    '12. TABEL & ILUSTRASI VISUAL OTOMATIS: Jika materi/LKPD/asesmen membutuhkan tabel (misal tabel pengamatan IPAS, data Matematika, perbandingan konsep, atau lembar isian LKPD), tulis memakai format tabel Markdown rapi ("| Kolom 1 | Kolom 2 |" diikuti "| --- | --- |"). Jika materi sangat terbantu oleh diagram/gambar visual edukasi (misal bangun datar, pecahan, garis bilangan, jam analog, siklus air, rantai makanan, bagian tumbuhan, bagan alur ibadah/musyawarah, atau peta konsep), isi bidang opsional "ilustrasiCaption" (judul gambar) dan "ilustrasiSvg" berupa 1 elemen <svg viewBox="0 0 520 220" xmlns="http://www.w3.org/2000/svg">...</svg> sederhana, rapi, latar putih, palet warna navy (#16294d), biru (#1b4b91), emas (#a97c26), teks terbaca jelas, tanpa script/URL eksternal. Jika tidak perlu diagram, kosongkan "".',
     '',
     wrapInCodeBlock
       ? 'WAJIB bungkus seluruh hasil JSON di dalam 1 blok kode markdown ```json ... ``` (agar muncul tombol Copy/Salin di chat), tanpa teks pembuka atau penutup di luar blok kode, dengan semua kunci berikut:'
       : 'Kembalikan HANYA 1 objek JSON murni (tanpa teks penjelasan lain di luar JSON) dengan semua kunci berikut:',
-    '{"judul":"...","karakteristik":"...","capaianPembelajaran":"...","kompetensiAwal":"...","dimensiProfil":"...","materi":"...","subMateri":"...","tujuanPembelajaran":"...","peranPertemuan":"...","kktp":"...","pemahamanBermakna":"...","pertanyaanPemantik":"...","modelPembelajaran":"...","kemitraanPembelajaran":"...","saranaPrasarana":"...","pemanfaatanDigital":"...","tahapMemahami":"...","tahapMengaplikasi":"...","tahapMerefleksi":"...","asesmenAwal":"...","asesmenFormatif":"...","asesmenSumatif":"...","rubrikPenilaian":["Aspek 1 | ... | ... | ... | ...","Aspek 2 | ... | ... | ... | ...","Aspek 3 | ... | ... | ... | ..."],"lkpdPetunjuk":"...","lkpdAktivitas":"...","lkpdPertanyaan":"...","lkpdProduk":"...","pengayaan":"...","penyederhanaan":"...","refleksiGuru":"...","refleksiMurid":"...","bahanBacaan":"...","glosarium":"...","daftarPustaka":"..."}'
+    '{"judul":"...","karakteristik":"...","capaianPembelajaran":"...","kompetensiAwal":"...","dimensiProfil":"...","materi":"...","subMateri":"...","tujuanPembelajaran":"...","peranPertemuan":"...","kktp":"...","pemahamanBermakna":"...","pertanyaanPemantik":"...","modelPembelajaran":"...","kemitraanPembelajaran":"...","saranaPrasarana":"...","pemanfaatanDigital":"...","tahapMemahami":"...","tahapMengaplikasi":"...","tahapMerefleksi":"...","asesmenAwal":"...","asesmenFormatif":"...","asesmenSumatif":"...","rubrikPenilaian":["Aspek 1 | ... | ... | ... | ...","Aspek 2 | ... | ... | ... | ...","Aspek 3 | ... | ... | ... | ..."],"lkpdPetunjuk":"...","lkpdAktivitas":"...","lkpdPertanyaan":"...","lkpdProduk":"...","pengayaan":"...","penyederhanaan":"...","refleksiGuru":"...","refleksiMurid":"...","bahanBacaan":"...","ilustrasiCaption":"...","ilustrasiSvg":"...","glosarium":"...","daftarPustaka":"..."}'
   ].join('\n');
 
   return { prompt, baseDraft, rencana, fase };
