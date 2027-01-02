@@ -457,6 +457,10 @@ export function printBundelModulAjar({
       if (mCmp !== 0) return mCmp;
       const aCmp = naturalCompareNoAtp(a.payload?.noAtp || '', b.payload?.noAtp || '');
       if (aCmp !== 0) return aCmp;
+      const subA = String(a.payload?.atpId || a.payload?.subMateri || a.payload?.materi || '');
+      const subB = String(b.payload?.atpId || b.payload?.subMateri || b.payload?.materi || '');
+      const sCmp = subA.localeCompare(subB, 'id');
+      if (sCmp !== 0) return sCmp;
       return (Number(a.payload?.pertemuanKe || 0) - Number(b.payload?.pertemuanKe || 0));
     });
 
