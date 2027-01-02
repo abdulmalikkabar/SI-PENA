@@ -305,14 +305,35 @@ export function renderAdministrasiPage(container, appState) {
     return dokList.filter((d) => d.jenisDok === 'MODUL_AJAR' && d.mapel === mapelName);
   }
 
-  function getExistingModulsForAtp(mapelName, noAtp) {
-    const key = String(noAtp || '').trim().toLowerCase();
-    if (!key) return [];
-    return dokList.filter(
-      (d) => d.jenisDok === 'MODUL_AJAR' &&
-        d.mapel === mapelName &&
-        String(d.payload?.noAtp || '').trim().toLowerCase() === key
-    );
+  function getExistingModulsForAtp(mapelName, atpItemOrNo) {
+    const isObj = atpItemOrNo && typeof atpItemOrNo === 'object';
+    const targetId = isObj ? String(atpItemOrNo.id || '').trim() : '';
+    const targetNo = String(isObj ? atpItemOrNo.noAtp : atpItemOrNo || '').trim().toLowerCase();
+    const targetMateri = isObj ? String(atpItemOrNo.materi || '').trim().toLowerCase() : '';
+    const targetSub = isObj ? String(atpItemOrNo.subMateri || '').trim().toLowerCase() : '';
+    if (!targetId && !targetNo) return [];
+
+    const hasDupNo = Boolean(targetNo) && atpOptionsCache.filter(
+      (x) => String(x.noAtp || '').trim().toLowerCase() === targetNo
+    ).length > 1;
+
+    return dokList.filter((d) => {
+      if (d.jenisDok !== 'MODUL_AJAR' || d.mapel !== mapelName) return false;
+      const docAtpId = String(d.payload?.atpId || '').trim();
+      if (targetId && docAtpId) {
+        return docAtpId === targetId;
+      }
+      const docNo = String(d.payload?.noAtp || '').trim().toLowerCase();
+      if (!targetNo || docNo !== targetNo) return false;
+      if (hasDupNo) {
+        const docSub = String(d.payload?.subMateri || '').trim().toLowerCase();
+        const docMateri = String(d.payload?.materi || '').trim().toLowerCase();
+        if (targetSub && docSub) return docSub === targetSub;
+        if (targetMateri && docMateri) return docMateri === targetMateri;
+        return false;
+      }
+      return true;
+    });
   }
 
   function populateDokMapelOptions(currentValue = '') {
@@ -345,7 +366,7 @@ export function renderAdministrasiPage(container, appState) {
       '<option value="">-- Pilih Tujuan Pembelajaran (ATP) --</option>',
       ...atpOptionsCache.map((it) => {
         const sch = buildPertemuanScheduleFromPromes({ atpItem: it, promesVm: promesVmCache, acuanJadwal: acuanJadwalCache });
-        const existingForTp = getExistingModulsForAtp(dokMapelSel.value, it.noAtp);
+        const existingForTp = getExistingModulsForAtp(dokMapelSel.value, it);
         const doneSet = new Set(existingForTp.map((d) => Number(d.payload?.pertemuanKe || 0)).filter(Boolean));
         const doneCount = doneSet.size;
         let statusTag = '[Belum]';
@@ -354,7 +375,8 @@ export function renderAdministrasiPage(container, appState) {
         } else if (doneCount > 0) {
           statusTag = `[Sebagian ${doneCount}/${sch.jumlahPertemuan}]`;
         }
-        const label = `${statusTag} ${it.noAtp || '-'} | ${String(it.materi || it.tp || '').slice(0, 50)} (${it.alokasiJp || 2} JP, ${sch.jumlahPertemuan} Ptn)`;
+        const topikPart = [it.materi, it.subMateri].filter(Boolean).join(' - ') || it.tp || '';
+        const label = `${statusTag} ${it.noAtp || '-'} | ${String(topikPart).slice(0, 65)} (${it.alokasiJp || 2} JP, ${sch.jumlahPertemuan} Ptn)`;
         return `<option value="${escapeHtml(it.id)}" ${it.id === preselectAtpId ? 'selected' : ''}>${escapeHtml(label)}</option>`;
       })
     ].join('');
@@ -776,7 +798,7 @@ export function renderAdministrasiPage(container, appState) {
           slot.innerHTML = '';
           return;
         }
-        const existingForTp = getExistingModulsForAtp(dokMapelSel.value, atpItem.noAtp);
+        const existingForTp = getExistingModulsForAtp(dokMapelSel.value, atpItem);
         const doneNums = Array.from(new Set(existingForTp.map((d) => Number(d.payload?.pertemuanKe || 0)).filter(Boolean))).sort((a, b) => a - b);
         if (doneNums.length === 0) {
           slot.innerHTML = '';
@@ -805,7 +827,7 @@ export function renderAdministrasiPage(container, appState) {
           acuanJadwal: acuanJadwalCache
         });
         currentPromesSchedule = sch;
-        const existingForTp = getExistingModulsForAtp(dokMapelSel.value, atpItem.noAtp);
+        const existingForTp = getExistingModulsForAtp(dokMapelSel.value, atpItem);
         const doneSet = new Set(existingForTp.map((d) => Number(d.payload?.pertemuanKe || 0)).filter(Boolean));
 
         let selectedPtn = Number(keepPtn || 0) || 0;
@@ -1273,7 +1295,7 @@ export function renderAdministrasiPage(container, appState) {
             syncPertemuanSelector(picked, 0);
             const nextPtn = Number(dokDynamicSlot.querySelector('#ma-ptn-ke')?.value || 1) || 1;
             const totalPtn = currentPromesSchedule?.jumlahPertemuan || 1;
-            const existingForTp = getExistingModulsForAtp(currentMapel, picked.noAtp);
+            const existingForTp = getExistingModulsForAtp(currentMapel, picked);
             const doneCount = new Set(existingForTp.map((d) => Number(d.payload?.pertemuanKe || 0)).filter(Boolean)).size;
             const webBox = dokDynamicSlot.querySelector('#ma-web-prompt-box');
             if (webBox && !webBox.hidden) refreshWebPromptPreview();
