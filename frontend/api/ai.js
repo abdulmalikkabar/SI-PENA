@@ -1,6 +1,11 @@
 import { promptTpEsensial, validasiPilihan } from '../lib/tpEsensial.js';
 import { buildPromptCatatanWali } from '../lib/catatanWaliEngine.js';
 import { normalizeStrukturKurikulum } from '../lib/strukturKurikulumEngine.js';
+import {
+  buildAtpGenerationPrompt,
+  normalizeCpEntry,
+  parseGeneratedAtpResponse
+} from '../lib/cpCatalog046.js';
 import { requireAuth } from '../lib/hybrid/authKalender.js';
 import { ApiError } from '../lib/hybrid/db.js';
 import { resolveActiveGeminiKey } from '../lib/hybrid/aiKeyStore.js';
@@ -475,6 +480,96 @@ export default async function aiHandler(req, res) {
       return ok(
         { model, struktur },
         `Struktur Kurikulum SD selesai dipindai oleh AI (${model}). Periksa angka JP Kelas 1-6 sebelum disimpan.`
+      );
+    }
+
+    if (action === 'extractCp') {
+      if (user.role !== 'ADMIN') {
+        throw new ApiError('FORBIDDEN: Hanya Operator (ADMIN) yang dapat memindai dokumen CP ke Katalog Sekolah.', 'FORBIDDEN', 403);
+      }
+      const textContent = String(body.textContent || '').trim().slice(0, 60000);
+      const base64Data = String(body.base64Data || '').replace(/^data:[^;]+;base64,/, '').trim();
+      const mimeType = String(body.mimeType || '').trim();
+      const mapelHint = String(body.mapelHint || '').trim();
+
+      if (!textContent && !base64Data) {
+        return fail(400, 'INVALID_INPUT', 'Teks atau berkas dokumen CP wajib dikirim.');
+      }
+      if (base64Data && base64Data.length > 5_500_000) {
+        return fail(413, 'TOO_LARGE', 'Ukuran berkas melebihi batas 4 MB untuk pemindaian AI.');
+      }
+
+      const prompt = [
+        'Anda adalah asisten ekstraksi Capaian Pembelajaran (CP) resmi Sekolah Dasar (SD/MI) Indonesia.',
+        'Ekstrak seluruh rumusan Capaian Pembelajaran per Mata Pelajaran, Fase (A, B, atau C), dan Elemen dari dokumen berikut menjadi JSON murni.',
+        mapelHint ? `Petunjuk nama mata pelajaran: ${mapelHint}.` : '',
+        'Aturan penting:',
+        '1. Fase HANYA salah satu dari "A" (Kelas 1-2), "B" (Kelas 3-4), atau "C" (Kelas 5-6). Abaikan Fase D/E/F atau PAUD.',
+        '2. Jangan mengubah makna rumusan CP resmi, dan jangan gunakan tanda baca em-dash.',
+        '3. Deteksi dasar hukum / nomor surat jika tertulis di dokumen (mis. KepKa BSKAP No. ... atau KMA No. ...).',
+        'Kembalikan HANYA objek JSON murni:',
+        '{"dasarHukum":"...","entries":[{"mapel":"Pendidikan Agama Islam","fase":"A","elemen":"Al-Qur\'an dan Hadis","cp":"..."}]}'
+      ].filter(Boolean).join('\n');
+
+      const parts = [{ text: prompt }];
+      if (textContent) {
+        parts.push({ text: `ISI DOKUMEN CP:\n${textContent}` });
+      } else {
+        parts.push({ inlineData: { mimeType: mimeType || 'application/pdf', data: base64Data } });
+      }
+
+      const { model, data } = await callGeminiJson(parts, apiKey, 8192, 20000, resolved.source, 52000);
+      const rawArr = Array.isArray(data) ? data : (Array.isArray(data?.entries) ? data.entries : []);
+      const entries = rawArr.map(normalizeCpEntry).filter(Boolean);
+      if (entries.length === 0) {
+        return fail(422, 'AI_EMPTY', 'AI belum menemukan rumusan CP SD (Fase A/B/C) yang valid pada berkas ini.');
+      }
+      return ok(
+        {
+          model,
+          dasarHukum: String(data?.dasarHukum || '').trim(),
+          entries
+        },
+        `Berhasil memindai ${entries.length} entri CP dari dokumen menggunakan AI (${model}).`
+      );
+    }
+
+    if (action === 'generateAtp') {
+      const mapel = String(body.mapel || '').trim();
+      const kelas = String(body.kelas || '').trim();
+      if (!mapel || !kelas) {
+        return fail(400, 'INVALID_INPUT', 'Mata pelajaran dan kelas wajib diisi untuk menyusun ATP.');
+      }
+      const prompt = buildAtpGenerationPrompt({
+        mapel,
+        kelas,
+        fase: body.fase || '',
+        tahunPelajaran: body.tahunPelajaran || '2026/2027',
+        semester: body.semester || 'I',
+        cakupan: body.cakupan || 'TAHUN',
+        jumlahTpPerSemester: body.jumlahTpPerSemester || 6,
+        targetJpS1: body.targetJpS1 || 0,
+        targetJpS2: body.targetJpS2 || 0,
+        cpEntries: Array.isArray(body.cpEntries) ? body.cpEntries : [],
+        cpTambahan: body.cpTambahan || '',
+        daftarMateri: body.daftarMateri || '',
+        dasarHukum: body.dasarHukum || ''
+      });
+
+      const { model, data } = await callGeminiJson([{ text: prompt }], apiKey, 8192, 22000, resolved.source, 52000);
+      const records = parseGeneratedAtpResponse(data, {
+        tahunPelajaran: body.tahunPelajaran || '2026/2027',
+        kelas,
+        fase: body.fase || '',
+        mapel,
+        semester: body.semester || 'I'
+      });
+      if (records.length === 0) {
+        return fail(422, 'AI_EMPTY', 'AI belum mengembalikan daftar ATP yang valid. Coba ulangi atau gunakan mode Salin Prompt ke AI Web.');
+      }
+      return ok(
+        { model, records },
+        `Berhasil menyusun ${records.length} baris ATP berbasis Katalog CP (${model}). Periksa di Pratinjau Staging sebelum disimpan.`
       );
     }
 

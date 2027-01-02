@@ -135,3 +135,47 @@ test('Parser ATP menyaring nomor kolom (1)(2), baris merge SEMESTER I/II, tanda 
   assert.equal(parsed[1].noAtp, 'A.1.2.1');
   assert.equal(parsed[1].alokasiJp, 6);
 });
+
+import {
+  buildAtpGenerationPrompt,
+  getCpEntriesForMapelFase,
+  parseCpCatalogConfig,
+  parseGeneratedAtpResponse
+} from '../lib/cpCatalog046.js';
+
+test('Katalog CP kustom mendukung penambahan PAI/BAM dan menyusun prompt serta parsing hasil Generate ATP AI', () => {
+  const customCfg = {
+    cp_catalog_json: JSON.stringify({
+      dasarHukum: 'SK Kurikulum Terbaru 2026',
+      entries: [
+        { mapel: 'Pendidikan Agama Islam', fase: 'A', elemen: 'Akidah', cp: 'Mengenal rukun iman dengan baik.' },
+        { mapel: 'BAM', fase: 'B', elemen: 'Adat', cp: 'Mengenal adat sopan santun Minangkabau.' }
+      ]
+    })
+  };
+  const catalog = parseCpCatalogConfig(customCfg);
+  assert.equal(catalog.dasarHukum, 'SK Kurikulum Terbaru 2026');
+  const paiEntries = getCpEntriesForMapelFase(catalog, 'PAIBP', 'Kelas 1 A');
+  assert.equal(paiEntries.length, 1);
+  assert.equal(paiEntries[0].elemen, 'Akidah');
+
+  const prompt = buildAtpGenerationPrompt({
+    mapel: 'Pendidikan Agama Islam',
+    kelas: 'Kelas 1 A',
+    fase: 'A',
+    cakupan: 'TAHUN',
+    jumlahTpPerSemester: 4,
+    targetJpS1: 54,
+    targetJpS2: 54,
+    cpEntries: paiEntries,
+    dasarHukum: catalog.dasarHukum
+  });
+  assert.ok(prompt.includes('54 JP'));
+  assert.ok(prompt.includes('Mengenal rukun iman'));
+
+  const aiText = '```json\n[{"noAtp":"1.1","semester":"I","tp":"Menyebutkan 6 rukun iman","kktp":"Menghafal 6 rukun iman","materi":"Rukun Iman","alokasiJp":6},{"noAtp":"2.1","semester":"II","tp":"Mempraktikkan adab bertamu","kktp":"Menunjukkan sikap sopan","materi":"Adab","alokasiJp":6}]\n```';
+  const rows = parseGeneratedAtpResponse(aiText, { kelas: 'Kelas 1 A', mapel: 'Pendidikan Agama Islam' });
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].semester, 'I');
+  assert.equal(rows[1].semester, 'II');
+});

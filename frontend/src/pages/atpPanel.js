@@ -10,6 +10,12 @@ import {
 import { extractDocxFromBuffer } from '../../lib/docxParser.js';
 import { extractTingkatKelas, isMapelApplicableForKelas } from '../../lib/jadwalEngine.js';
 import { canEditMapelForUser } from '../../lib/mapelAccess.js';
+import {
+  buildAtpGenerationPrompt,
+  getCpEntriesForMapelFase,
+  parseCpCatalogConfig,
+  parseGeneratedAtpResponse
+} from '../../lib/cpCatalog046.js';
 
 async function callAiApi(action, payload = {}) {
   const sess = getSession();
@@ -235,6 +241,7 @@ export function renderAtpPanel({
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
           ${canEdit ? `
             <button type="button" id="btn-atp-add" class="btn btn-primary btn-sm">${iconSvg('plus')}<span>Tambah ATP</span></button>
+            <button type="button" id="btn-atp-gen-ai" class="btn btn-secondary btn-sm">Buat ATP dengan AI</button>
             <button type="button" id="btn-atp-tpl" class="btn btn-ghost btn-sm">Template Excel</button>
             <label class="btn btn-tertiary btn-sm" style="margin:0;cursor:pointer;">
               <span>Impor Excel / Word</span>
@@ -509,6 +516,172 @@ export function renderAtpPanel({
     host.querySelector('#btn-atp-tpl')?.addEventListener('click', () => {
       downloadAtpTemplateExcel(kelas, selectedMapel, tahunPelajaran, selectedSem)
         .catch(err => showBanner(err.message, 'is-error'));
+    });
+
+    host.querySelector('#btn-atp-gen-ai')?.addEventListener('click', () => {
+      const cpCatalog = parseCpCatalogConfig(config);
+      const faseAktif = atpData?.fase || '';
+      const cpMatches = getCpEntriesForMapelFase(cpCatalog, selectedMapel, faseAktif || kelas);
+      const jadwalAcuan = atpData?.jadwalAcuan || null;
+      const targetJpS1 = Number(jadwalAcuan?.totalJpEfektifS1 || 0);
+      const targetJpS2 = Number(jadwalAcuan?.totalJpEfektifS2 || 0);
+
+      const dlg = document.createElement('dialog');
+      dlg.className = 'carbon-dialog';
+      dlg.style.maxWidth = '720px';
+      dlg.innerHTML = `
+        <div class="carbon-dialog-head">
+          <h2>Buat ATP Otomatis dengan AI</h2>
+          <button type="button" class="btn btn-ghost btn-sm btn-close-gen" aria-label="Tutup">${iconSvg('close')}</button>
+        </div>
+        <div class="carbon-dialog-body" style="display:flex;flex-direction:column;gap:14px;">
+          <div id="gen-atp-err"></div>
+          <div class="notice-banner ${cpMatches.length > 0 ? 'is-success' : 'is-warning'}" style="margin:0;">
+            <div>
+              <strong>${escapeHtml(selectedMapel)} · ${escapeHtml(kelas)}</strong>
+              ${cpMatches.length > 0
+                ? `<div style="font-size:0.8125rem;margin-top:2px;">Terdeteksi <strong>${cpMatches.length} elemen CP resmi</strong> dari Katalog CP (${escapeHtml(cpCatalog.dasarHukum)}).</div>`
+                : `<div style="font-size:0.8125rem;margin-top:2px;">Belum ada CP khusus untuk mapel ini di Katalog CP. Admin dapat menambahkannya di <strong>Panel Operator → 8. Katalog CP</strong>, atau isi singkat di kotak CP Tambahan di bawah.</div>`}
+              <div style="font-size:0.8125rem;margin-top:2px;">Target JP Jadwal: <strong>Sem I = ${targetJpS1 || '-'} JP</strong> · <strong>Sem II = ${targetJpS2 || '-'} JP</strong></div>
+            </div>
+          </div>
+
+          <div class="split-2col">
+            <div class="field">
+              <label for="gen-atp-scope">Cakupan ATP</label>
+              <select id="gen-atp-scope">
+                <option value="TAHUN">1 Tahun Penuh (Semester I &amp; II)</option>
+                <option value="SEMESTER">Hanya Semester ${escapeHtml(selectedSem)} Aktif</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="gen-atp-count">Perkiraan Jumlah TP per Semester</label>
+              <input type="number" id="gen-atp-count" min="3" max="14" value="6">
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="gen-atp-materi">Daftar Bab / Materi Buku Paket (Opsional)</label>
+            <textarea id="gen-atp-materi" rows="3" placeholder="Contoh (boleh dikosongkan agar AI mengacu ke Buku Siswa Kurikulum Merdeka):&#10;Bab 1: Bilangan Cacah&#10;Bab 2: Pecahan&#10;Bab 3: Pengukuran"></textarea>
+          </div>
+
+          <div class="field">
+            <label for="gen-atp-cp-extra">CP Tambahan / Catatan Khusus Guru (Opsional)</label>
+            <textarea id="gen-atp-cp-extra" rows="2" placeholder="Opsional: tempel CP tambahan (misal untuk PAI/BAM/Mulok) atau penekanan materi tertentu..."></textarea>
+          </div>
+
+          <details style="border:1px solid var(--hairline);border-radius:var(--radius-md);padding:10px 12px;background:var(--surface-1);">
+            <summary style="cursor:pointer;font-weight:600;font-size:0.875rem;">
+              Mode Cadangan: Pakai Gemini / ChatGPT Web (Gratis tanpa API Key &amp; Anti 503)
+            </summary>
+            <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px;">
+              <p style="margin:0;font-size:0.8125rem;color:var(--ink-muted);">
+                1. Klik <strong>Salin Prompt ATP</strong> lalu tempel di Gemini Web / ChatGPT.<br>
+                2. Salin hasil JSON dari AI Web, tempel di kotak bawah, lalu klik <strong>Muat Hasil JSON ke Staging</strong>.
+              </p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" id="gen-atp-copy-prompt" class="btn btn-secondary btn-sm">${iconSvg('copy')}<span>Salin Prompt ATP</span></button>
+              </div>
+              <div class="field">
+                <label for="gen-atp-web-json">Tempel Hasil JSON dari Gemini / ChatGPT Web</label>
+                <textarea id="gen-atp-web-json" rows="4" placeholder='Tempel jawaban AI mulai dari [ ... ] di sini...'></textarea>
+              </div>
+              <div>
+                <button type="button" id="gen-atp-import-json" class="btn btn-tertiary btn-sm">Muat Hasil JSON ke Staging</button>
+              </div>
+            </div>
+          </details>
+        </div>
+        <div class="carbon-dialog-foot">
+          <button type="button" class="btn btn-ghost btn-close-gen">Batal</button>
+          <button type="button" id="gen-atp-run-btn" class="btn btn-primary">Susun ATP dengan AI Sekarang</button>
+        </div>
+      `;
+      document.body.appendChild(dlg);
+      const closeDlg = () => { dlg.close(); dlg.remove(); };
+      dlg.querySelectorAll('.btn-close-gen').forEach((b) => b.addEventListener('click', closeDlg));
+
+      const readParams = () => ({
+        mapel: selectedMapel,
+        kelas,
+        fase: faseAktif,
+        tahunPelajaran,
+        semester: selectedSem,
+        cakupan: dlg.querySelector('#gen-atp-scope').value,
+        jumlahTpPerSemester: Number(dlg.querySelector('#gen-atp-count').value || 6),
+        targetJpS1,
+        targetJpS2,
+        cpEntries: cpMatches,
+        cpTambahan: dlg.querySelector('#gen-atp-cp-extra').value.trim(),
+        daftarMateri: dlg.querySelector('#gen-atp-materi').value.trim(),
+        dasarHukum: cpCatalog.dasarHukum
+      });
+
+      const showDlgErr = (msg) => {
+        dlg.querySelector('#gen-atp-err').innerHTML = `<div class="notice-banner is-error" style="margin:0;">${escapeHtml(msg)}</div>`;
+      };
+
+      dlg.querySelector('#gen-atp-copy-prompt').addEventListener('click', async (ev) => {
+        const promptText = buildAtpGenerationPrompt(readParams());
+        try {
+          await navigator.clipboard.writeText(promptText);
+          ev.currentTarget.textContent = 'Prompt Disalin!';
+          setTimeout(() => { ev.currentTarget.textContent = 'Salin Prompt ATP'; }, 2000);
+        } catch {
+          showDlgErr('Browser memblokir salin otomatis. Silakan beri izin clipboard atau gunakan tombol AI Langsung.');
+        }
+      });
+
+      dlg.querySelector('#gen-atp-import-json').addEventListener('click', () => {
+        const raw = dlg.querySelector('#gen-atp-web-json').value.trim();
+        if (!raw) {
+          showDlgErr('Tempel hasil JSON dari Gemini / ChatGPT Web terlebih dahulu.');
+          return;
+        }
+        try {
+          const parsed = parseGeneratedAtpResponse(raw, {
+            tahunPelajaran,
+            kelas,
+            fase: faseAktif,
+            mapel: selectedMapel,
+            semester: selectedSem
+          });
+          if (!parsed.length) throw new Error('Tidak ada baris ATP yang terbaca dari JSON tersebut.');
+          stagingRows = parsed;
+          const s1 = stagingRows.filter(r => r.semester === 'I').length;
+          const s2 = stagingRows.filter(r => r.semester === 'II').length;
+          closeDlg();
+          showBanner(`Berhasil memuat ${stagingRows.length} baris ATP dari AI Web (Sem I: ${s1}, Sem II: ${s2}) ke Pratinjau Staging.`, 'is-success');
+          draw();
+        } catch (err) {
+          showDlgErr(`Format JSON belum valid: ${err.message}`);
+        }
+      });
+
+      dlg.querySelector('#gen-atp-run-btn').addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        btn.disabled = true;
+        btn.textContent = 'Menyusun ATP dengan AI...';
+        dlg.querySelector('#gen-atp-err').innerHTML = '';
+        try {
+          const res = await callAiApi('generateAtp', readParams());
+          const records = res.data?.records || [];
+          if (!records.length) throw new Error('AI belum menghasilkan baris ATP.');
+          stagingRows = records;
+          const s1 = stagingRows.filter(r => r.semester === 'I').length;
+          const s2 = stagingRows.filter(r => r.semester === 'II').length;
+          closeDlg();
+          showBanner(`${res.message || 'ATP berhasil disusun AI'} (Sem I: ${s1}, Sem II: ${s2}).`, 'is-success');
+          draw();
+        } catch (err) {
+          showDlgErr(err.message);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Susun ATP dengan AI Sekarang';
+        }
+      });
+
+      openModal(dlg);
     });
 
     host.querySelectorAll('.stg-sem-sel').forEach(sel => {

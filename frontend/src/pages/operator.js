@@ -5,6 +5,7 @@ import { escapeHtml, openModal, iconSvg, announcePolite, formatRoleLabel, showCo
 import { openAiSettingsModal } from '../lib/aiSettingsModal.js';
 import { setGlobalKopSurat } from '../print/absenPrint.js';
 import { renderStrukturKurikulumPanel } from './strukturKurikulumPanel.js';
+import { renderCpCatalogPanel } from './cpCatalogPanel.js';
 import { getDefaultTingkatMapel } from '../../lib/jadwalEngine.js';
 
 function resizeKopImageToDataUrl(file) {
@@ -118,6 +119,9 @@ export function renderOperatorPage(container, appState) {
         </button>
         <button type="button" role="tab" class="carbon-tab" id="tab-btn-kurikulum" data-tab="kurikulum" aria-selected="false" aria-controls="op-tabpanel">
           7. Struktur Kurikulum
+        </button>
+        <button type="button" role="tab" class="carbon-tab" id="tab-btn-cp" data-tab="cp" aria-selected="false" aria-controls="op-tabpanel">
+          8. Katalog CP
         </button>
       </div>
     </div>
@@ -1062,6 +1066,7 @@ export function renderOperatorPage(container, appState) {
     else if (tabName === 'mapel') renderMapelTab();
     else if (tabName === 'mutasi') loadMutasiTab();
     else if (tabName === 'kurikulum') renderStrukturKurikulumPanel(panelSlot, { appState, showBanner });
+    else if (tabName === 'cp') renderCpCatalogPanel(panelSlot, { appState, showBanner });
     else if (tabName === 'sisfo' || tabName === 'migration') {
       if (!transferPanels.has(tabName)) transferPanels.set(tabName, createTransferPanel(tabName));
       panelSlot.replaceChildren(transferPanels.get(tabName));

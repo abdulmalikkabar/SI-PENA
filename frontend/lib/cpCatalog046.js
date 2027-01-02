@@ -89,7 +89,11 @@ export const OFFICIAL_CP_046_ENTRIES = Object.freeze([
   { mapel: 'Koding dan Kecerdasan Artifisial', fase: 'C', elemen: 'Pemanfaatan dan Pengembangan Kecerdasan Artifisial', cp: 'Menyimulasikan secara sederhana kerja KA saat mengenali pola, mengklasifikasi benda konkret berdasarkan sifatnya, dan mengetahui bagaimana prediksi sistem KA dipengaruhi input benda konkret.' }
 ]);
 
-function normMapelKey(mapel) {
+function cleanNoEmDash(val) {
+  return String(val ?? '').replace(/\u2014|\u2013/g, ' - ').replace(/\s+/g, ' ').trim();
+}
+
+export function normMapelKey(mapel) {
   const s = String(mapel || '').toLowerCase();
   if (/pancasila|ppkn|\bpkn\b/.test(s)) return 'Pendidikan Pancasila';
   if (/bahasa indonesia|b\.?\s*indonesia/.test(s)) return 'Bahasa Indonesia';
@@ -99,14 +103,18 @@ function normMapelKey(mapel) {
   if (/pjok|jasmani|olahraga/.test(s)) return 'PJOK';
   if (/koding|coding|kecerdasan artifisial|\bkka\b|informatika/.test(s)) return 'Koding dan Kecerdasan Artifisial';
   if (/seni/.test(s)) return 'Seni Budaya';
-  return '';
+  if (/pendidikan\s*al[\s-]*qur|al[\s-]*qur'?an|\bpq\b/.test(s)) return "Pendidikan Al-Qur'an";
+  if (/agama|\bpai\b|paibp|budi pekerti/.test(s)) return 'Pendidikan Agama Islam';
+  if (/\bbam\b|minangkabau/.test(s)) return 'Budaya Alam Minangkabau';
+  return cleanNoEmDash(mapel);
 }
 
-function normFaseLetter(kelasOrFase) {
+export function normFaseLetter(kelasOrFase) {
   const s = String(kelasOrFase || '').toUpperCase();
   if (/FASE\s*A|\b[12]\b/.test(s)) return 'A';
   if (/FASE\s*B|\b[34]\b/.test(s)) return 'B';
   if (/FASE\s*C|\b[56]\b/.test(s)) return 'C';
+  if (s === 'A' || s === 'B' || s === 'C') return s;
   return '';
 }
 
@@ -118,18 +126,72 @@ function tokenizeKeywords(text) {
     .filter((w) => w.length >= 4);
 }
 
-/**
- * Mencari CP Resmi BSKAP 046/H/KR/2025 yang paling cocok untuk pasangan (mapel, kelas/fase, TP/materi).
- * Mengembalikan string CP resmi (termasuk label elemen) atau '' bila mapel belum ada di katalog (mis. PAI/Mulok).
- */
-export function resolveOfficialCpForAtp({ mapel = '', kelas = '', fase = '', tp = '', materi = '', subMateri = '' } = {}) {
-  const canonicalMapel = normMapelKey(mapel);
-  const faseLetter = normFaseLetter(fase || kelas);
-  if (!canonicalMapel || !faseLetter) return '';
+export function getDefaultCpCatalog() {
+  return {
+    dasarHukum: CP_CATALOG_DECISION,
+    updatedAt: '',
+    entries: OFFICIAL_CP_046_ENTRIES.map((e) => ({ ...e }))
+  };
+}
 
-  const candidates = OFFICIAL_CP_046_ENTRIES.filter(
-    (item) => item.mapel === canonicalMapel && item.fase === faseLetter
+export function normalizeCpEntry(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const mapel = normMapelKey(raw.mapel || raw.mataPelajaran || '');
+  const fase = normFaseLetter(raw.fase || raw.kelas || '');
+  const elemen = cleanNoEmDash(raw.elemen || raw.element || 'Umum');
+  const cp = cleanNoEmDash(raw.cp || raw.capaianPembelajaran || raw.deskripsi || '');
+  if (!mapel || !fase || !cp) return null;
+  return { mapel, fase, elemen, cp };
+}
+
+export function normalizeCpCatalog(raw) {
+  const fallback = getDefaultCpCatalog();
+  if (!raw || typeof raw !== 'object') return fallback;
+  const rawList = Array.isArray(raw.entries) ? raw.entries : (Array.isArray(raw) ? raw : []);
+  const entries = [];
+  const seen = new Set();
+  for (const item of rawList) {
+    const clean = normalizeCpEntry(item);
+    if (!clean) continue;
+    const key = `${clean.mapel.toLowerCase()}|${clean.fase}|${clean.elemen.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    entries.push(clean);
+  }
+  return {
+    dasarHukum: cleanNoEmDash(raw.dasarHukum || raw.nomorSurat || fallback.dasarHukum) || fallback.dasarHukum,
+    updatedAt: String(raw.updatedAt || '').trim(),
+    entries: entries.length > 0 ? entries : fallback.entries
+  };
+}
+
+export function parseCpCatalogConfig(configObj = {}) {
+  const rawJson = configObj && typeof configObj === 'object' ? configObj.cp_catalog_json : '';
+  if (!rawJson) return getDefaultCpCatalog();
+  try {
+    const parsed = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+    return normalizeCpCatalog(parsed);
+  } catch {
+    return getDefaultCpCatalog();
+  }
+}
+
+export function getCpEntriesForMapelFase(catalog, mapel, kelasOrFase) {
+  const list = Array.isArray(catalog?.entries) ? catalog.entries : OFFICIAL_CP_046_ENTRIES;
+  const canonicalMapel = normMapelKey(mapel);
+  const faseLetter = normFaseLetter(kelasOrFase);
+  if (!canonicalMapel || !faseLetter) return [];
+  return list.filter(
+    (item) => normMapelKey(item.mapel) === canonicalMapel && normFaseLetter(item.fase) === faseLetter
   );
+}
+
+/**
+ * Mencari CP Resmi yang paling cocok untuk pasangan (mapel, kelas/fase, TP/materi).
+ * Mendukung katalog kustom sekolah (termasuk PAI, BAM, PQ) dengan fallback ke BSKAP 046/H/KR/2025.
+ */
+export function resolveOfficialCpForAtp({ mapel = '', kelas = '', fase = '', tp = '', materi = '', subMateri = '', catalog = null } = {}) {
+  const candidates = getCpEntriesForMapelFase(catalog || { entries: OFFICIAL_CP_046_ENTRIES }, mapel, fase || kelas);
   if (candidates.length === 0) return '';
   if (candidates.length === 1) {
     return `[Elemen: ${candidates[0].elemen}] ${candidates[0].cp}`;
@@ -152,4 +214,130 @@ export function resolveOfficialCpForAtp({ mapel = '', kelas = '', fase = '', tp 
   }
 
   return `[Elemen: ${best.elemen}] ${best.cp}`;
+}
+
+/**
+ * Menyusun prompt standar untuk menyusun ATP 1 Tahun / 1 Semester berbasis Katalog CP & Target JP Jadwal.
+ * Dapat dipakai oleh endpoint Gemini AI langsung maupun disalin ke Gemini/ChatGPT Web.
+ */
+export function buildAtpGenerationPrompt({
+  mapel = '',
+  kelas = '',
+  fase = '',
+  tahunPelajaran = '2026/2027',
+  semester = 'I',
+  cakupan = 'TAHUN',
+  jumlahTpPerSemester = 6,
+  targetJpS1 = 0,
+  targetJpS2 = 0,
+  cpEntries = [],
+  cpTambahan = '',
+  daftarMateri = '',
+  dasarHukum = CP_CATALOG_DECISION
+} = {}) {
+  const faseFinal = normFaseLetter(fase || kelas) || 'A';
+  const isFullYear = String(cakupan || 'TAHUN').toUpperCase() === 'TAHUN';
+  const semActive = String(semester || 'I').toUpperCase() === 'II' ? 'II' : 'I';
+  const jpS1 = Math.max(0, Math.round(Number(targetJpS1 || 0)));
+  const jpS2 = Math.max(0, Math.round(Number(targetJpS2 || 0)));
+  const tpCount = Math.max(3, Math.min(14, parseInt(jumlahTpPerSemester || 6, 10) || 6));
+
+  const cpBlock = [];
+  if (Array.isArray(cpEntries) && cpEntries.length > 0) {
+    cpEntries.forEach((c) => {
+      cpBlock.push(`- Elemen ${c.elemen}: ${c.cp}`);
+    });
+  }
+  if (String(cpTambahan || '').trim()) {
+    cpBlock.push(`- Catatan/CP Tambahan Guru: ${cleanNoEmDash(cpTambahan)}`);
+  }
+
+  const lines = [
+    'Anda adalah ahli penyusunan Alur Tujuan Pembelajaran (ATP) Kurikulum Merdeka & Pembelajaran Mendalam Sekolah Dasar (SD/MI) Indonesia.',
+    `Susun ATP lengkap untuk Mata Pelajaran: ${mapel}, ${kelas} (Fase ${faseFinal}), Tahun Pelajaran ${tahunPelajaran}.`,
+    isFullYear
+      ? `Cakupan: 1 Tahun Penuh (Semester I dan Semester II), masing-masing sekitar ${tpCount} TP (total sekitar ${tpCount * 2} TP).`
+      : `Cakupan: Semester ${semActive} saja, sekitar ${tpCount} TP.`,
+    jpS1 > 0 && (isFullYear || semActive === 'I')
+      ? `Target total Alokasi JP Semester I: HARUS tepat ${jpS1} JP (bagi secara proporsional ke seluruh TP Semester I).`
+      : '',
+    jpS2 > 0 && (isFullYear || semActive === 'II')
+      ? `Target total Alokasi JP Semester II: HARUS tepat ${jpS2} JP (bagi secara proporsional ke seluruh TP Semester II).`
+      : '',
+    `Acuan Capaian Pembelajaran (${dasarHukum}):`,
+    cpBlock.length > 0
+      ? cpBlock.join('\n')
+      : `- Gunakan Capaian Pembelajaran Kurikulum Merdeka SD Fase ${faseFinal} resmi Kemendikdasmen/Kemenag yang berlaku untuk mata pelajaran ${mapel}.`,
+    String(daftarMateri || '').trim()
+      ? `Daftar Bab / Lingkup Materi Acuan Buku Paket:\n${String(daftarMateri).trim()}`
+      : 'Urutkan materi secara logis dari konsep dasar ke penerapan sesuai Buku Siswa Kemendikdasmen.',
+    'Aturan wajib:',
+    '1. Gunakan penomoran No. ATP rapi (contoh: 1.1, 1.2, ... untuk Semester I; 2.1, 2.2, ... untuk Semester II).',
+    '2. Setiap TP harus operasional, terukur, sesuai perkembangan usia SD, dan diturunkan langsung dari CP di atas.',
+    '3. Sertakan KKTP (2-3 indikator ketercapaian terukur), Materi, Sub-Materi, Dimensi Profil Lulusan (mis. Penalaran Kritis, Kreativitas, Kolaborasi, Kemandirian, Komunikasi, Keimanan & Ketakwaan), garis besar pengalaman belajar (Memahami, Mengaplikasi, Merefleksi), serta Asesmen (Awal, Formatif, Sumatif).',
+    '4. Jangan sertakan baris PTS/STS/SAS/Total JP dan jangan gunakan tanda baca em-dash.',
+    '5. Kembalikan HANYA array JSON murni tanpa penjelasan atau markdown lain, dengan format:',
+    '[{"noAtp":"1.1","semester":"I","tp":"...","kktp":"1. ...\\n2. ...","materi":"...","subMateri":"...","alokasiJp":6,"dimensiProfil":"...","memahami":"...","mengaplikasi":"...","merefleksi":"...","asesmenAwal":"...","asesmenFormatif":"...","asesmenSumatif":"...","sumberBelajar":"...","capaianPembelajaran":"..."}]'
+  ].filter(Boolean);
+
+  return lines.join('\n');
+}
+
+/**
+ * Mengurai teks JSON hasil Generate AI (langsung maupun tempelan dari Gemini/ChatGPT Web)
+ * menjadi daftar baris ATP siap masuk ke Pratinjau Staging.
+ */
+export function parseGeneratedAtpResponse(rawTextOrData, hints = {}) {
+  let parsed = rawTextOrData;
+  if (typeof rawTextOrData === 'string') {
+    const trimmed = rawTextOrData.trim();
+    const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    const body = fenceMatch ? fenceMatch[1].trim() : trimmed;
+    const startArr = body.indexOf('[');
+    const endArr = body.lastIndexOf(']');
+    const jsonSlice = (startArr >= 0 && endArr > startArr) ? body.slice(startArr, endArr + 1) : body;
+    parsed = JSON.parse(jsonSlice);
+  }
+  const list = Array.isArray(parsed)
+    ? parsed
+    : (Array.isArray(parsed?.records) ? parsed.records : (Array.isArray(parsed?.items) ? parsed.items : []));
+
+  const faseDefault = normFaseLetter(hints.fase || hints.kelas || '');
+  const semDefault = String(hints.semester || 'I').toUpperCase() === 'II' ? 'II' : 'I';
+  const out = [];
+  list.forEach((r, idx) => {
+    if (!r || typeof r !== 'object') return;
+    const tp = cleanNoEmDash(r.tp || r.tujuanPembelajaran || '');
+    if (!tp) return;
+    const rawSem = String(r.semester || semDefault).toUpperCase();
+    const sem = /2|II|GENAP/.test(rawSem) ? 'II' : 'I';
+    const jp = Math.max(1, parseInt(String(r.alokasiJp || r.jp || '4').replace(/[^\d]/g, ''), 10) || 4);
+    const rec = {
+      tahunPelajaran: String(hints.tahunPelajaran || '2026/2027').trim(),
+      kelas: String(hints.kelas || '').trim(),
+      fase: faseDefault,
+      mapel: String(hints.mapel || '').trim(),
+      semester: sem,
+      noAtp: cleanNoEmDash(r.noAtp || `${sem === 'II' ? '2' : '1'}.${idx + 1}`),
+      tp,
+      kktp: String(r.kktp || '').replace(/\u2014|\u2013/g, ' - ').trim(),
+      materi: cleanNoEmDash(r.materi || ''),
+      subMateri: cleanNoEmDash(r.subMateri || ''),
+      alokasiJp: jp,
+      dimensiProfil: cleanNoEmDash(r.dimensiProfil || ''),
+      memahami: cleanNoEmDash(r.memahami || ''),
+      mengaplikasi: cleanNoEmDash(r.mengaplikasi || ''),
+      merefleksi: cleanNoEmDash(r.merefleksi || ''),
+      asesmenAwal: cleanNoEmDash(r.asesmenAwal || ''),
+      asesmenFormatif: cleanNoEmDash(r.asesmenFormatif || ''),
+      asesmenSumatif: cleanNoEmDash(r.asesmenSumatif || ''),
+      sumberBelajar: cleanNoEmDash(r.sumberBelajar || ''),
+      capaianPembelajaran: cleanNoEmDash(r.capaianPembelajaran || ''),
+      statusValidasi: 'SIAP',
+      errors: []
+    };
+    if (!rec.noAtp) rec.errors.push('No. ATP kosong');
+    out.push(rec);
+  });
+  return out;
 }
