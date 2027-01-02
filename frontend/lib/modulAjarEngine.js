@@ -32,8 +32,20 @@ export function stripUptSchoolName(value) {
     .replace(/\bUPT\.?\s+(?=SDN\b|SD\s+Negeri\b)/gi, '');
 }
 
+export function stripAiMetaNotes(value) {
+  return String(value === null || value === undefined ? '' : value)
+    .replace(/\(\s*(?:catatan(?:\s+(?:verifikasi|guru|penting|tambahan|ai|editor|penyusun|kaki)){0,3}|note|verifikasi\s+guru|sesuaikan(?:\s+dengan)?|isi\s+sesuai|ganti\s+sesuai|opsional)\s*[:,-][^)]{1,360}\)/gi, '')
+    .replace(/\[\s*(?:catatan(?:\s+(?:verifikasi|guru|penting|tambahan|ai|editor|penyusun|kaki)){0,3}|note|verifikasi\s+guru|sesuaikan(?:\s+dengan)?|isi\s+sesuai|ganti\s+sesuai)\s*[:,-]?[^\]]{1,360}\]/gi, '')
+    .replace(/^\s*\*?\(?\s*(?:catatan(?:\s+(?:verifikasi|guru|penting|tambahan|ai|editor|penyusun|kaki)){0,3}|note)\s*:[^\n]*\)?\*?\s*$/gim, '')
+    .replace(/[ \t]+\./g, '.')
+    .replace(/[ \t]+,/g, ',')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 function cleanStr(value, fallback = '') {
-  const s = stripUptSchoolName(value)
+  const s = stripAiMetaNotes(stripUptSchoolName(value))
     .replace(/\u2014|\u2013/g, '-')
     .replace(/\r\n/g, '\n')
     .trim();
@@ -770,6 +782,7 @@ export function buildModulAjarPrompt({
     `8. BAHAN BACAAN / STIMULUS UTUH: bahanBacaan wajib berisi judul tematik + 2-3 paragraf mengalir ramah anak (${targetKataBacaan}) atau data/skenario konkret untuk Matematika/Koding yang cukup untuk menjawab seluruh soal LKPD dan Formatif. Jika memakai cerita/kasus rekaan, beri keterangan singkat "simulasi pembelajaran".`,
     '9. LAMPIRAN LENGKAP: pengayaan (1 tantangan lanjutan), penyederhanaan (1 dukungan bertahap), refleksiGuru (2-3 pertanyaan), refleksiMurid (2-3 pertanyaan ramah anak), glosarium (3-5 istilah + arti), daftarPustaka (sumber belajar realistis tanpa mengarang URL/halaman palsu).',
     `10. BAHASA, NAMA SEKOLAH & JUDUL: Bahasa Indonesia baku, padat, ramah anak SD, tanpa tanda markdown (** atau #) di dalam isi teks JSON, tanpa em-dash, dan tidak mengosongkan bidang. Nama sekolah WAJIB ditulis "SDN 15 Bunga Pasang" (DILARANG memakai awalan "UPT"). Bidang "judul" WAJIB persis memakai format baku: "${baseDraft.judul}". Jika pertemuan > 1, bedakan fokus/aktivitas/produk secara substantif dari pertemuan sebelumnya.`,
+    '11. TANPA CATATAN KAKI ATAU KOMENTAR META: DILARANG menulis catatan verifikasi guru, catatan kaki, komentar dalam kurung, atau instruksi seperti "(catatan verifikasi guru: ...)", "(sesuaikan tahun cetak/edisi ...)", "(catatan guru: ...)", atau "[isi sesuai ...]". Seluruh teks termasuk Daftar Pustaka dan Lampiran wajib bersih siap cetak final.',
     '',
     wrapInCodeBlock
       ? 'WAJIB bungkus seluruh hasil JSON di dalam 1 blok kode markdown ```json ... ``` (agar muncul tombol Copy/Salin di chat), tanpa teks pembuka atau penutup di luar blok kode, dengan semua kunci berikut:'

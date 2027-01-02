@@ -275,7 +275,7 @@ export function buildAtpGenerationPrompt({
     '1. Gunakan penomoran No. ATP rapi (contoh: 1.1, 1.2, ... untuk Semester I; 2.1, 2.2, ... untuk Semester II).',
     '2. Setiap TP harus operasional, terukur, sesuai perkembangan usia SD, dan diturunkan langsung dari CP di atas.',
     '3. Sertakan KKTP (2-3 indikator ketercapaian terukur), Materi, Sub-Materi, Dimensi Profil Lulusan (mis. Penalaran Kritis, Kreativitas, Kolaborasi, Kemandirian, Komunikasi, Keimanan & Ketakwaan), garis besar pengalaman belajar (Memahami, Mengaplikasi, Merefleksi), serta Asesmen (Awal, Formatif, Sumatif).',
-    '4. Jangan sertakan baris PTS/STS/SAS/Total JP dan jangan gunakan tanda baca em-dash.',
+    '4. Jangan sertakan baris PTS/STS/SAS/Total JP, jangan gunakan tanda baca em-dash, dan DILARANG menulis catatan kaki atau catatan verifikasi guru dalam kurung.',
     '5. Kembalikan HANYA array JSON murni tanpa penjelasan atau markdown lain, dengan format:',
     '[{"noAtp":"1.1","semester":"I","tp":"...","kktp":"1. ...\\n2. ...","materi":"...","subMateri":"...","alokasiJp":6,"dimensiProfil":"...","memahami":"...","mengaplikasi":"...","merefleksi":"...","asesmenAwal":"...","asesmenFormatif":"...","asesmenSumatif":"...","sumberBelajar":"...","capaianPembelajaran":"..."}]'
   ].filter(Boolean);

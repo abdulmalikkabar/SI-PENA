@@ -157,6 +157,7 @@ test('buildModulAjarPrompt dan parseExternalAiModulResponse mendukung alur Gemin
     '```json',
     '{',
     '  "judul": "Modul Ajar Pendidikan Pancasila Kelas 6 UPT SDN 15 Bunga Pasang",',
+    '  "daftarPustaka": "Buku Siswa PAI Kelas 1 Kemendikbudristek (catatan verifikasi guru: sesuaikan tahun cetak dan edisi buku PAI Kelas 1 yang digunakan di SDN 15 Bunga Pasang).\\nCatatan guru: cek kembali edisi terbaru.",',
     '  "tahapMemahami": "(15 menit) Siswa UPT SDN 15 Bunga Pasang membaca ringkasan sidang BPUPKI.",',
     '  "rubrikPenilaian": ["Pemahaman | Sangat tepat | Tepat | Cukup | Perlu bimbingan",]',
     '}',
@@ -169,6 +170,8 @@ test('buildModulAjarPrompt dan parseExternalAiModulResponse mendukung alur Gemin
   assert.equal(res.judul, 'Modul Ajar Pendidikan Pancasila Kelas 6 A: TP.1.1 Sejarah Kelahiran Pancasila (Pertemuan 1)');
   assert.match(res.payload.tahapMemahami, /Siswa SDN 15 Bunga Pasang membaca ringkasan sidang BPUPKI/);
   assert.doesNotMatch(res.judul, /\bUPT\b/i);
+  assert.equal(res.payload.daftarPustaka, 'Buku Siswa PAI Kelas 1 Kemendikbudristek.');
+  assert.doesNotMatch(res.payload.daftarPustaka, /catatan verifikasi|catatan guru/i);
   assert.equal(parseRubrikRows(res.payload.rubrikPenilaian).length, 1);
 
   const bad = parseExternalAiModulResponse('Bukan JSON sama sekali', baseDraft);
