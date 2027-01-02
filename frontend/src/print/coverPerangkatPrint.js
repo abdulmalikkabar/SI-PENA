@@ -125,11 +125,12 @@ export function printCoverPerangkatAjar({
     }
     .cover-body {
       flex: 1;
-      padding: 12mm 16mm 10mm;
+      padding: 9mm 16mm 7mm;
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: space-between;
+      justify-content: center;
+      gap: 6mm;
       text-align: center;
     }
     .hero-block {
@@ -212,12 +213,12 @@ export function printCoverPerangkatAjar({
     .meta-card {
       width: 100%;
       max-width: 144mm;
-      margin: 8mm auto 0;
+      margin: 0 auto;
       border: 1pt solid #cfd8e3;
       border-left: 4pt solid #16294d;
       border-radius: 8px;
       background: #f8fafc;
-      padding: 6mm 8mm;
+      padding: 5mm 8mm;
       text-align: left;
     }
     .meta-table {
@@ -255,8 +256,14 @@ export function printCoverPerangkatAjar({
     .cover-footer {
       background: #f4f6fa;
       border-top: 2pt solid #a97c26;
-      padding: 6.5mm 14mm 7mm;
+      min-height: 25mm;
+      padding: 4.5mm 14mm;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
       text-align: center;
+      flex-shrink: 0;
     }
     .school-foot-name {
       font-family: Georgia, 'Times New Roman', serif;
