@@ -13,16 +13,24 @@ import { canEditMapelForUser } from '../../lib/mapelAccess.js';
 
 async function callAiApi(action, payload = {}) {
   const sess = getSession();
-  const res = await fetch('/api/ai', {
-    method: 'POST',
-    mode: 'same-origin',
-    redirect: 'error',
-    cache: 'no-store',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action, token: sess?.token || '', ...payload }),
-    signal: AbortSignal.timeout(55000)
-  });
-  const json = await res.json();
+  let res;
+  try {
+    res = await fetch('/api/ai', {
+      method: 'POST',
+      mode: 'same-origin',
+      redirect: 'error',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, token: sess?.token || '', ...payload }),
+      signal: AbortSignal.timeout(62000)
+    });
+  } catch (err) {
+    if (err?.name === 'TimeoutError' || /timed out|abort/i.test(String(err?.message || ''))) {
+      throw new Error('Waktu tunggu layanan AI habis karena server Google Gemini sedang lambat/padat. Coba ulang 1-2 menit lagi, atau gunakan tombol "Impor Excel / Word" (tanpa AI).');
+    }
+    throw new Error('Gagal terhubung ke server AI. Periksa koneksi internet lalu coba lagi.');
+  }
+  const json = await res.json().catch(() => null);
   if (!json || json.ok !== true) {
     throw new Error(json?.error || 'Permintaan AI gagal diproses.');
   }

@@ -31,13 +31,21 @@ function labelSumberKey(source) {
   return 'Kunci Server';
 }
 
-async function callGeminiJson(parts, apiKey, maxOutputTokens = 6144, perModelTimeoutMs = 26000, keySource = '') {
+async function callGeminiJson(parts, apiKey, maxOutputTokens = 6144, perModelTimeoutMs = 22000, keySource = '', totalBudgetMs = 52000) {
   let lastErr = 'Gagal menghubungi layanan Gemini AI.';
   let sawQuota = false;
   let sawAuth = false;
+  let sawBusy = false;
   const srcLabel = labelSumberKey(keySource);
+  const deadline = Date.now() + totalBudgetMs;
 
   for (const model of GEMINI_MODELS) {
+    const remaining = deadline - Date.now();
+    if (remaining < 4000) {
+      lastErr = `${model} melewati batas waktu tunggu server`;
+      break;
+    }
+    const timeoutThisTry = Math.min(perModelTimeoutMs, remaining);
     const { url, provider } = buildGeminiEndpoint(model);
     try {
       const res = await fetch(url, {
@@ -53,7 +61,7 @@ async function callGeminiJson(parts, apiKey, maxOutputTokens = 6144, perModelTim
             responseMimeType: 'application/json'
           }
         }),
-        signal: AbortSignal.timeout(perModelTimeoutMs)
+        signal: AbortSignal.timeout(timeoutThisTry)
       });
       if (!res.ok) {
         let detail = '';
@@ -64,6 +72,10 @@ async function callGeminiJson(parts, apiKey, maxOutputTokens = 6144, perModelTim
           // Abaikan bila body error bukan JSON
         }
         lastErr = `${model} HTTP ${res.status}${detail ? `: ${detail}` : ''}`;
+        if (res.status === 503 || res.status === 504 || /high demand|unavailable|overloaded/i.test(detail)) {
+          sawBusy = true;
+          continue;
+        }
         if (res.status === 429 || /quota|resource.?exhausted|rate.?limit/i.test(detail)) {
           sawQuota = true;
           continue;
@@ -79,7 +91,13 @@ async function callGeminiJson(parts, apiKey, maxOutputTokens = 6144, perModelTim
       const clean = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
       if (clean) return { model, provider, data: JSON.parse(clean) };
     } catch (err) {
-      lastErr = String(err?.message || lastErr);
+      const msg = String(err?.message || lastErr);
+      if (err?.name === 'TimeoutError' || /timed out|abort/i.test(msg)) {
+        sawBusy = true;
+        lastErr = `${model} waktu tunggu habis (${Math.round(timeoutThisTry / 1000)}d)`;
+      } else {
+        lastErr = msg;
+      }
     }
   }
 
@@ -95,6 +113,13 @@ async function callGeminiJson(parts, apiKey, maxOutputTokens = 6144, perModelTim
       `Kuota API Key AI (${srcLabel}) saat ini sudah habis atau mencapai batas permintaan harian/menit. Silakan tunggu beberapa menit, masukkan API Key pribadi lain di menu "Pengaturan API Key AI", atau gunakan tombol "Isi dari Data ATP" tanpa AI.`,
       'AI_QUOTA_EXCEEDED',
       429
+    );
+  }
+  if (sawBusy) {
+    throw new ApiError(
+      `Server Google Gemini AI sedang padat atau lambat merespons (${lastErr}). Silakan coba ulang 1-2 menit lagi, atau gunakan tombol "Impor Excel / Word" tanpa AI.`,
+      'AI_BUSY',
+      503
     );
   }
   throw new ApiError(`Layanan AI belum berhasil memproses permintaan (${lastErr}).`, 'AI_ERROR', 502);
@@ -171,7 +196,7 @@ export default async function aiHandler(req, res) {
         parts.push({ inlineData: { mimeType: mimeType || 'application/pdf', data: base64Data } });
       }
 
-      const { model, data } = await callGeminiJson(parts, apiKey, 8192, 26000, resolved.source);
+      const { model, data } = await callGeminiJson(parts, apiKey, 8192, 18000, resolved.source, 50000);
       const list = Array.isArray(data) ? data : (Array.isArray(data?.records) ? data.records : []);
       const records = list.map((r, idx) => {
         const rec = {
@@ -296,7 +321,7 @@ export default async function aiHandler(req, res) {
         parts.push({ inlineData: { mimeType: mimeType || 'application/pdf', data: base64Data } });
       }
 
-      const { model, data } = await callGeminiJson(parts, apiKey, 8192, 26000, resolved.source);
+      const { model, data } = await callGeminiJson(parts, apiKey, 8192, 18000, resolved.source, 50000);
       const list = Array.isArray(data) ? data : (Array.isArray(data?.events) ? data.events : []);
       const events = list.map(ev => {
         const mulai = normalizeIsoDate(ev?.mulai);
