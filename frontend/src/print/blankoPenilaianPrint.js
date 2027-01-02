@@ -176,18 +176,19 @@ function buildBlankoShell(title, sectionsHtml) {
   <style>
     @page { size: A4 landscape; margin: 0; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    html, body { margin: 0; padding: 0; background: #ffffff; color: #111111; font-family: Arial, Helvetica, sans-serif; font-size: 8.5pt; line-height: 1.2; }
-    .page-sheet { width: 297mm; padding: 8mm 10mm; margin: auto; }
+    html, body { margin: 0; padding: 0; background: #ffffff; color: #111111; font-family: Arial, Helvetica, sans-serif; font-size: 8.2pt; line-height: 1.16; }
+    .page-sheet { width: 297mm; padding: 5.5mm 9mm !important; margin: auto; }
     .page-sheet:not(:last-child) { break-after: page; }
-    .doc-head { text-align: center; margin: 0 0 2.5mm; }
-    .doc-title { font-size: 10.5pt; font-weight: 700; color: #16294d; letter-spacing: 0.2px; }
-    .doc-sub { font-size: 8.3pt; color: #222222; margin-top: 0.6mm; }
+    .doc-head { text-align: center; margin: 0 0 1.8mm; }
+    .doc-title { font-size: 10.2pt; font-weight: 700; color: #16294d; letter-spacing: 0.2px; }
+    .doc-sub { font-size: 8pt; color: #222222; margin-top: 0.4mm; }
     table.b-tbl { width: 100%; border-collapse: collapse; table-layout: auto; }
     table.b-tbl th, table.b-tbl td {
       border: 0.55pt solid #3b4a5e;
-      padding: 0.55mm 0.85mm;
-      height: 5.8mm;
-      font-size: 8.3pt;
+      padding: 0.4mm 0.8mm;
+      height: 5.1mm;
+      font-size: 8pt;
+      line-height: 1.15;
       vertical-align: middle;
       overflow-wrap: anywhere;
     }
@@ -196,15 +197,15 @@ function buildBlankoShell(title, sectionsHtml) {
       color: #16294d;
       font-weight: 700;
       text-align: center;
-      height: 6.8mm;
-      font-size: 8pt;
+      height: 5.8mm;
+      font-size: 7.8pt;
     }
     table.b-tbl thead tr.tgl-row th {
       background: #f4f7fb;
       color: #334155;
       font-weight: 400;
-      font-size: 7.4pt;
-      height: 5.6mm;
+      font-size: 7.1pt;
+      height: 4.8mm;
       white-space: nowrap;
     }
     table.b-tbl tbody th { text-align: left; font-weight: 400; padding-left: 1.4mm; }
@@ -377,33 +378,33 @@ function buildBlankoShell(title, sectionsHtml) {
       margin-top: 1mm;
       letter-spacing: 0.3px;
     }
-    .tp-legend { margin-top: 2mm; padding: 1.4mm 2mm; border: 0.5pt solid #cbd5e1; background: #f8fafc; font-size: 7.3pt; line-height: 1.25; }
-    .tp-legend-title { font-weight: 700; color: #16294d; margin-bottom: 0.6mm; }
-    .tp-legend-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5mm 4mm; }
+    .tp-legend { margin-top: 1.5mm; padding: 1.1mm 1.8mm; border: 0.5pt solid #cbd5e1; background: #f8fafc; font-size: 7pt; line-height: 1.18; }
+    .tp-legend-title { font-weight: 700; color: #16294d; margin-bottom: 0.4mm; }
+    .tp-legend-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4mm 4mm; }
     .teknik-strip {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 1.5mm 4mm;
-      margin: 0 0 1.8mm;
-      padding: 1.1mm 2mm;
+      gap: 1.2mm 3.5mm;
+      margin: 0 0 1.2mm;
+      padding: 0.85mm 1.8mm;
       border: 0.5pt solid #cbd5e1;
       background: #f8fafc;
-      font-size: 7.5pt;
+      font-size: 7.2pt;
       color: #1e293b;
     }
     .teknik-strip strong { color: #16294d; }
     .chk-box {
       display: inline-block;
-      width: 2.7mm;
-      height: 2.7mm;
+      width: 2.5mm;
+      height: 2.5mm;
       border: 0.55pt solid #334155;
       background: #ffffff;
-      vertical-align: -0.4mm;
-      margin-right: 0.8mm;
+      vertical-align: -0.35mm;
+      margin-right: 0.7mm;
     }
-    .ttd-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16mm; margin-top: 4mm; text-align: center; font-size: 8.2pt; page-break-inside: avoid; }
-    .ttd-space { height: 11mm; }
+    .ttd-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16mm; margin-top: 2.5mm; text-align: center; font-size: 8pt; line-height: 1.2; page-break-inside: avoid; break-inside: avoid; }
+    .ttd-space { height: 9.5mm; }
     .ttd-name { font-weight: 700; text-decoration: underline; }
     @media screen { .page-sheet + .page-sheet { border-top: 1px solid #cbd5e1; } }
   </style>
